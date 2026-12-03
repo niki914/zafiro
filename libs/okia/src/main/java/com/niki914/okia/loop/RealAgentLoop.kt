@@ -387,8 +387,18 @@ internal class RealAgentLoop : AgentLoop {
                     }
                 }
             }.getOrElse { e ->
-                // 网络错误（连接/超时/流中断前）：可重试
-                LLMError(LLMErrorCode.Transport, "stream failed", e)
+                // 请求构建失败（OkHttp 拒绝非法 header / URL，如密钥含换行）是确定性
+                // 客户端错误：重试必然复现，如实报 Parse 并带上原因，不伪装成网络错误。
+                if (e is IllegalArgumentException) {
+                    LLMError(
+                        LLMErrorCode.Parse,
+                        e.message?.take(MAX_ERROR_BODY_CHARS) ?: "invalid request",
+                        e
+                    )
+                } else {
+                    // 网络错误（连接/超时/流中断前）：可重试
+                    LLMError(LLMErrorCode.Transport, "stream failed", e)
+                }
             }
 
             if (failure.code.isRetryable && attempt < max) {
