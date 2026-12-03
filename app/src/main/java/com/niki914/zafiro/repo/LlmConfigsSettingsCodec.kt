@@ -170,8 +170,12 @@ internal object LlmConfigsSettingsCodec {
             id = id,
             name = obj.string(NAME_KEY).trim(),
             provider = obj.string(PROVIDER_KEY),
-            endpoint = obj.string(ENDPOINT_KEY),
-            apiKey = obj.string(API_KEY_KEY),
+            // 端点去尾斜杠：OpenAI 兼容网关对 /chat/completions/ 返回 404，
+            // 归一后读到的历史配置无需用户手动修改即可使用。
+            endpoint = obj.string(ENDPOINT_KEY).trim().trimEnd('/'),
+            // 粘贴的密钥常带尾随换行：OkHttp 拒绝含换行的 header 值
+            // （IllegalArgumentException），必须在读取边界归一。
+            apiKey = obj.string(API_KEY_KEY).trim(),
             model = obj.string(MODEL_KEY),
             availableModels = (obj[AVAILABLE_MODELS_KEY] as? JsonArray)?.mapNotNull { element ->
                 when (element) {
@@ -208,8 +212,8 @@ internal object LlmConfigsSettingsCodec {
                 ID_KEY to JsonPrimitive(config.id),
                 NAME_KEY to JsonPrimitive(config.name),
                 PROVIDER_KEY to JsonPrimitive(config.provider),
-                ENDPOINT_KEY to JsonPrimitive(config.endpoint),
-                API_KEY_KEY to JsonPrimitive(config.apiKey),
+                ENDPOINT_KEY to JsonPrimitive(config.endpoint.trim()),
+                API_KEY_KEY to JsonPrimitive(config.apiKey.trim()),
                 MODEL_KEY to JsonPrimitive(config.model),
                 AVAILABLE_MODELS_KEY to JsonArray(
                     config.availableModels.map { item ->

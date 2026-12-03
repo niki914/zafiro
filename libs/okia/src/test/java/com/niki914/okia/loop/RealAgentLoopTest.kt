@@ -206,6 +206,24 @@ class RealAgentLoopTest {
         assertEquals(LLMErrorCode.Transport, (result as TurnResult.Failed).error.code)
     }
 
+    // 保护：OkHttp 在构建请求时抛 IllegalArgumentException（如 Authorization 头含换行）
+    // 是确定性客户端错误。若归为可重试的 Transport，会白白重试且只报 "stream failed",
+    // 掩盖真正原因（真实回归：密钥尾随换行导致全部请求失败）。
+    @Test
+    fun streamFailureWithIllegalArgumentExceptionFailsAsParseWithoutRetry() = runTest {
+        val engine = FakeHttpEngine().apply {
+            streamError = IllegalArgumentException("Unexpected char 0x0a in Authorization value")
+        }
+        val emitted = mutableListOf<TurnEvent>()
+        val result = runLoop(loopRequest(listOf(completed()), engine = engine), emitted)
+
+        val failed = result as TurnResult.Failed
+        assertEquals(LLMErrorCode.Parse, failed.error.code)
+        assertTrue(failed.error.message.contains("Authorization"))
+        assertEquals(1, engine.streamedRequests.size)
+        assertTrue(emitted.none { it is TurnEvent.RetryScheduled })
+    }
+
     @Test
     fun abnormalCompletionStopReasonFails() = runTest {
         val result = runLoop(loopRequest(listOf<ProtocolEvent>(completed(StopReason.Error))))

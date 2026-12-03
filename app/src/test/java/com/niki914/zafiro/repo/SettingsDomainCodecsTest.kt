@@ -95,6 +95,21 @@ class SettingsDomainCodecsTest {
     }
 
     @Test
+    fun llmConfigsDocumentNormalizesPastedKeyWhitespaceAndTrailingSlashOnRead() {
+        // 保护：粘贴的密钥带尾随换行 / 端点带尾随斜杠时，读取必须归一。
+        // 不归一 → Authorization header 含 \n → OkHttp 抛 IllegalArgumentException，
+        // 全部请求在发出前失败（真实回归：Deploy 配置导致 "Network Error"）。
+        val json = """
+            {"active_id":"cfg-a","configs":[{"id":"cfg-a","name":"Primary","provider":"openai","endpoint":"https://api.deploy.com/api/v1/chat/completions/","api_key":"  sk-abc\n\n","model":"m","protocol":"openai-chat-completions","proxy":""}]}
+        """.trimIndent()
+
+        val config = LlmConfigsSettingsCodec.parse(json).configs.single()
+
+        assertEquals("sk-abc", config.apiKey)
+        assertEquals("https://api.deploy.com/api/v1/chat/completions", config.endpoint)
+    }
+
+    @Test
     fun llmConfigsDocumentLegacyConfigWithoutMaxTokensParsesAsUnset() {
         // 老数据（无 max_tokens 键）：空串 = 未设置，由 gateway 落云端/默认值
         val json = """
