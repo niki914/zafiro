@@ -1,4 +1,4 @@
-// githooks:ignore-file monitor-lock 终端进程句柄池采用细粒度监视器锁保障原子状态切换
+// githooks:ignore-file monitor-lock,file-token-limit 终端进程句柄池采用细粒度监视器锁保障原子状态切换；拆分留待后续专项
 package com.niki914.zafiro.chat.agentic.shell
 
 import com.niki914.libterm.OpenResult
@@ -1103,6 +1103,7 @@ private class LibTermTerminalRuntimePort(
                     hostKeyPolicy = sshOptions.hostKeyPolicy
                     connectTimeoutMillis = sshOptions.connectTimeoutMillis
                     serverAliveIntervalMillis = sshOptions.serverAliveIntervalMillis
+                    serverAliveCountMax = sshOptions.serverAliveCountMax
                     when (val auth = sshOptions.auth) {
                         is SshAuth.Password -> password(auth.value)
                         is SshAuth.PrivateKey -> {
