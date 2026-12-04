@@ -106,10 +106,14 @@ internal class RealAgentLoop : AgentLoop {
 
         while (true) {
             // 段执行（含回合层段首重试）；Finished = 回合终态已内部处理
-            val assistant = when (val outcome = runSegment(request, onEvent, history)) {
+            val rawAssistant = when (val outcome = runSegment(request, onEvent, history)) {
                 is SegmentOutcome.Finished -> return outcome.result
                 is SegmentOutcome.Success -> outcome.assistant
             }
+            // 抢救被当成正文吐出的工具调用（详见 ProseToolCallSalvager）。
+            // 只在没有任何结构化调用时尝试，避免误伤真实调用；采纳的名字必须已注册。
+            // 抢救出的调用随整条消息一起 commit，随后走正常工具执行 → 下一轮。
+            val assistant = salvageProseToolCalls(rawAssistant, request)
 
             // 整条 commit（含 ToolCall；§8.11 #1）
             request.onCommit(listOf(Message.Assistant(assistant)))
@@ -928,6 +932,51 @@ internal class RealAgentLoop : AgentLoop {
             this[textIndex] = ContentBlock.Text(newText)
         }
         return history.toMutableList().apply { this[index] = user.copy(content = content) }
+    }
+
+    /**
+     * 无结构化 ToolCall 时，尝试从文本/思考里抢救以 XML 文本形态吐出的工具调用。
+     * 没有抢救出任何调用（或本就存在结构化调用）时原样返回输入对象。
+     *
+     * 单次遍历：正文里命中的调用块被移除，调用统一编号为 `salvaged_<n>`，避免跨块 id 冲突。
+     */
+    private fun salvageProseToolCalls(
+        assistant: AssistantMessage,
+        request: LoopRequest,
+    ): AssistantMessage {
+        if (assistant.content.any { it is ContentBlock.ToolCall }) return assistant
+        val accept: (String) -> Boolean = { name -> request.toolRegistry.find(name) != null }
+        val salvagedCalls = mutableListOf<ContentBlock.ToolCall>()
+        var changed = false
+        val newContent = assistant.content.mapNotNull { block ->
+            val source = when (block) {
+                is ContentBlock.Text -> block.text
+                is ContentBlock.Thinking -> block.text
+                else -> null
+            } ?: return@mapNotNull block
+            val result = ProseToolCallSalvager.salvage(source, accept)
+            if (!result.hasCalls) return@mapNotNull block
+            changed = true
+            result.calls.forEach { call ->
+                salvagedCalls += call.copy(id = "salvaged_${salvagedCalls.size}")
+            }
+            val stripped = when (block) {
+                is ContentBlock.Text -> block.copy(text = result.text)
+                is ContentBlock.Thinking -> block.copy(text = result.text)
+                else -> block
+            }
+            val empty = when (stripped) {
+                is ContentBlock.Text -> stripped.text.isBlank()
+                is ContentBlock.Thinking -> stripped.text.isBlank()
+                else -> false
+            }
+            if (empty) null else stripped
+        }
+        if (!changed) return assistant
+        return assistant.copy(
+            content = newContent + salvagedCalls,
+            stopReason = if (assistant.stopReason == StopReason.Stop) StopReason.ToolUse else assistant.stopReason,
+        )
     }
 
     // 每轮消息完整：flush 后的最终 Assistant（stopReason null 默认 Stop）
