@@ -36,6 +36,7 @@ internal class JschSshShellAdapterFactory(
                 configureHostKeyPolicy(jsch, session, options.hostKeyPolicy)
                 configureAuth(session, options.auth)
                 session.setServerAliveInterval(options.serverAliveIntervalMillis)
+                session.setServerAliveCountMax(options.serverAliveCountMax)
                 session.connect(options.connectTimeoutMillis)
 
                 channel = session.openChannel("shell") as ChannelShell
