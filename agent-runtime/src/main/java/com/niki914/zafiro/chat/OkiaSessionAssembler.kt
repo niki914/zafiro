@@ -61,6 +61,7 @@ internal class OkiaSessionAssembler(
     private val imageLoader: AndroidImageLoader?,
     private val ensureImageSaver: suspend () -> ImageSaver?,
     private val conversationIdProvider: () -> String? = { null },
+    private val tenantId: String? = null,
 ) {
     internal companion object {
         const val LOG_TAG = "niki914_zafiro_OkiaSessionAssembler"
@@ -374,10 +375,21 @@ internal class OkiaSessionAssembler(
 
     private val killToolResourcesHook = object : Hooks {
         override suspend fun beforeStop(calls: List<ContentBlock.ToolCall>) {
-            Logger.i(LOG_TAG, "beforeStop killing tool resources dispatchedCalls=${calls.size}")
-            PyRuntime.kill()
-            TerminalSessionPool.closeAll()
-            SessionRegistry.clear()
+            Logger.i(
+                LOG_TAG,
+                "beforeStop killing tenant tool resources tenant=$tenantId dispatchedCalls=${calls.size}"
+            )
+            val tenant = tenantId
+            if (tenant == null) {
+                // 无租户上下文（测试 / 非 Agent 调用）：保留历史全局清理语义
+                PyRuntime.kill()
+                TerminalSessionPool.closeAll()
+                SessionRegistry.clear()
+                return
+            }
+            PyRuntime.kill(tenant)
+            TerminalSessionPool.closeTenantSessions(tenant)
+            SessionRegistry.clearTenant(tenant)
         }
     }
 }

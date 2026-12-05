@@ -29,6 +29,7 @@ object SessionRegistry {
         alias: String?,
         scope: String = SCOPE_LOCAL,
         metadata: Map<String, String> = emptyMap(),
+        tenantId: String? = null,
     ): SessionMeta {
         if (alias != null) {
             val existingSession = byAlias.putIfAbsent(aliasKey(scope, alias), sessionId)
@@ -43,6 +44,7 @@ object SessionRegistry {
             alias = alias,
             scope = scope,
             metadata = metadata,
+            tenantId = tenantId,
         )
         byId[sessionId] = meta
         return meta
@@ -81,6 +83,20 @@ object SessionRegistry {
 
     fun all(): List<SessionMeta> = byId.values.toList()
 
+    /** 移除指定租户的登记项，返回被移除的会话句柄（供调用方按池回收）。 */
+    fun clearTenant(tenantId: String): List<String> {
+        val removed = mutableListOf<String>()
+        for ((sessionId, meta) in byId.entries.toList()) {
+            if (meta.tenantId == tenantId && byId.remove(sessionId, meta)) {
+                if (meta.alias != null) {
+                    byAlias.remove(aliasKey(meta.scope, meta.alias), sessionId)
+                }
+                removed += sessionId
+            }
+        }
+        return removed
+    }
+
     fun clear() {
         byId.clear()
         byAlias.clear()
@@ -94,6 +110,8 @@ data class SessionMeta(
     val scope: String = SessionRegistry.SCOPE_LOCAL,
     val createdAt: Long = System.currentTimeMillis(),
     val metadata: Map<String, String> = emptyMap(),
+    /** 开辟该会话的 Agent 租户；null 表示未携带租户上下文（如测试或非 Agent 调用）。 */
+    val tenantId: String? = null,
     @Volatile var activeCommand: SessionCommandState? = null,
 )
 

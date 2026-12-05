@@ -78,6 +78,7 @@ class AgentSessionEngine {
         imageLoader = imageManager.imageLoader,
         ensureImageSaver = imageManager::ensureImageSaver,
         conversationIdProvider = { conversationIdProvider?.invoke() },
+        tenantId = tenantId,
     )
     internal val streamPipeline = LlmStreamPipeline()
 

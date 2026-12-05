@@ -1,3 +1,4 @@
+// githooks:ignore-file file-token-limit
 // 保护：BaseSessionBuiltin 的别名寻址映射、PTY回显环境下的Sentinel退出码提取、同步超时优雅降级、多会话生命周期解绑，
 // 以及交互输入的规则前检与已完成命令的重复读契约；输入错误别名、超时或回显干扰会破坏它
 package com.niki914.zafiro.chat
@@ -145,6 +146,23 @@ class BaseSessionBuiltinTest {
         val tool = TestSessionBuiltin()
         tool.sessionRegistry.register(sessionId = "sess_01", alias = "shared-alias")
         tool.sessionRegistry.register(sessionId = "sess_02", alias = "shared-alias")
+    }
+
+    // 保护：租户停止只清自己租户的登记 —— clearTenant 误清别的租户会让其别名失效、
+    // 后续命令落到错误会话或直接找不到会话。
+    @Test
+    fun sessionRegistry_clearTenantRemovesOnlyThatTenantsEntries() {
+        val tool = TestSessionBuiltin()
+        tool.sessionRegistry.register(sessionId = "a_1", alias = "a", tenantId = "tenant-a")
+        tool.sessionRegistry.register(sessionId = "b_1", alias = "b", tenantId = "tenant-b")
+
+        val removed = tool.sessionRegistry.clearTenant("tenant-a")
+
+        assertEquals(listOf("a_1"), removed)
+        assertNull(tool.sessionRegistry.findById("a_1"))
+        assertNull(tool.sessionRegistry.resolveSessionId("a"))
+        assertNotNull(tool.sessionRegistry.findById("b_1"))
+        assertEquals("b_1", tool.sessionRegistry.resolveSessionId("b"))
     }
 
     @Test

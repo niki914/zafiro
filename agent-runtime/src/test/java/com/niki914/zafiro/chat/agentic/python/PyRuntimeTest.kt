@@ -1,8 +1,12 @@
 package com.niki914.zafiro.chat.agentic.python
 
 import android.os.IBinder
+import com.niki914.zafiro.chat.agentic.AgentTenantContext
 import com.niki914.zafiro.chat.util.SilentLoggerRule
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -151,5 +155,60 @@ class PyRuntimeTest {
         PyRuntime.kill()
 
         assertTrue(fake.killed)
+    }
+
+    // 保护：回合停止按租户定向 kill —— 只有当前在途 exec 的租户能终止共享 worker，
+    // 否则 A 会话停止会误杀 B 会话正在跑的 Python（曾导致 B 收不到结果）。
+    @Test
+    fun `kill with other tenant does not terminate in-flight exec of owner tenant`() = runBlocking {
+        val fake = FakeWorker().also {
+            PyRuntime.testService = it
+            PyRuntime.pingTimeoutMsOverride = 5_000
+        }
+        fake.execBlockMs = 400L
+
+        val ownerExec = async {
+            withContext(AgentTenantContext("tenant-a")) {
+                PyRuntime.exec("print('a')", 5_000L)
+            }
+        }
+        delay(120) // 确保 tenant-a 的 exec 已占住在途位
+
+        // 另一个租户发起停止：不得杀进程
+        PyRuntime.kill("tenant-b")
+        assertFalse("foreign tenant kill must not touch worker", fake.killed)
+
+        ownerExec.await()
+
+        // 归属租户停止：此时已无在途 exec（空闲 worker 仍可清理）
+        PyRuntime.kill("tenant-a")
+        assertTrue("owner tenant may reap idle worker", fake.killed)
+    }
+
+    // 保护：两个租户在途窗口重叠时，仅凭「当前归属」标量会漏判——A、B 都有 exec 在途，
+    // A 停止时必须因 B 仍在用而跳过 kill（per-tenant 计数才判得对）。
+    @Test
+    fun `kill is skipped while another tenant still has in-flight exec`() = runBlocking {
+        val fake = FakeWorker().also {
+            PyRuntime.testService = it
+            PyRuntime.pingTimeoutMsOverride = 5_000
+        }
+        fake.execBlockMs = 600L
+
+        val a = async {
+            withContext(AgentTenantContext("tenant-a")) { PyRuntime.exec("a", 5_000L) }
+        }
+        delay(80)
+        val b = async {
+            withContext(AgentTenantContext("tenant-b")) { PyRuntime.exec("b", 5_000L) }
+        }
+        delay(120) // 此刻 a、b 都处于在途窗口
+
+        PyRuntime.kill("tenant-a") // a 停止，但 b 仍在跑
+        assertFalse("must not kill worker while tenant-b is still executing", fake.killed)
+
+        a.await()
+        b.await()
+        Unit
     }
 }

@@ -9,6 +9,7 @@ import android.os.RemoteException
 import com.niki914.logging.Logger
 import com.niki914.xposed.api.util.ContextProvider
 import com.niki914.zafiro.api.util.runCatchingCancellable
+import com.niki914.zafiro.chat.agentic.currentAgentTenantId
 import com.niki914.zafiro.chat.agentic.python.PyRuntime.exec
 import com.niki914.zafiro.chat.agentic.python.PyRuntime.kill
 import com.niki914.zafiro.chat.agentic.python.PyRuntime.warmUp
@@ -23,6 +24,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -116,6 +118,7 @@ object PyRuntime {
         pythonUsed = false
         terminatePending = false
         activeExecCount.set(0)
+        activeExecByTenant.clear()
         service = null
         activeConnection = null
         lastConnectFailure = null
@@ -137,6 +140,33 @@ object PyRuntime {
     private var terminatePending = false
 
     private val activeExecCount = AtomicInteger(0)
+
+    /**
+     * 当前在途 exec 的按租户计数。用集合而非单个「当前归属」标量：worker 的 exec
+     * 实际执行会被串行，但调用方协程可以并发挂起，两个租户的 exec 可能同时处于
+     * 在途窗口。按租户计数保证「回合停止」只终结自己租户的 exec，不误杀别家。
+     */
+    private val activeExecByTenant = ConcurrentHashMap<String, AtomicInteger>()
+
+    private fun beginExec(tenantId: String?) {
+        activeExecCount.incrementAndGet()
+        if (tenantId != null) {
+            activeExecByTenant.computeIfAbsent(tenantId) { AtomicInteger() }.incrementAndGet()
+        }
+    }
+
+    private fun endExec(tenantId: String?) {
+        if (tenantId != null) {
+            activeExecByTenant[tenantId]?.let { counter ->
+                if (counter.decrementAndGet() <= 0) activeExecByTenant.remove(tenantId, counter)
+            }
+        }
+        activeExecCount.decrementAndGet()
+    }
+
+    /** worker 是全局单例：只要还有「别的」租户在途，就不能为本租户的停止去杀它。 */
+    private fun hasOtherTenantInFlight(tenantId: String): Boolean =
+        activeExecByTenant.any { (tenant, counter) -> tenant != tenantId && counter.get() > 0 }
 
     private val deathRecipient = IBinder.DeathRecipient {
         service = null
@@ -160,7 +190,8 @@ object PyRuntime {
      */
     suspend fun exec(code: String, timeoutMs: Long): PyExecOutput {
         pythonUsed = true
-        activeExecCount.incrementAndGet()
+        val tenantId = currentAgentTenantId()
+        beginExec(tenantId)
         val startedAtMs = System.currentTimeMillis()
         Logger.i(LOG_TAG, "python exec start codeLength=${code.length} timeoutMs=$timeoutMs")
         try {
@@ -183,7 +214,7 @@ object PyRuntime {
             )
             throw error
         } finally {
-            activeExecCount.decrementAndGet()
+            endExec(tenantId)
         }
     }
 
@@ -203,7 +234,28 @@ object PyRuntime {
     }
 
     /** Kill the worker process — used by the round-terminate path. */
-    suspend fun kill() {
+    suspend fun kill() = killScoped(null)
+
+    /**
+     * 租户定向终止：只有该租户有在途 exec 时才杀进程（避免回合停止误伤其它并发 Agent），
+     * 且当没有任何 exec 在途时仍可清理空闲 worker。传 null 保持「无条件清理」的全局语义
+     * （新会话 / 显式丢弃场景）。
+     */
+    suspend fun kill(tenantId: String?) = killScoped(tenantId)
+
+    private suspend fun killScoped(tenantId: String?) {
+        if (tenantId != null) {
+            // worker 是全局单例：别家仍有在途 exec 时不得杀，否则会误伤别家；
+            // 仅剩本租户（或全空闲）时才允许清理。
+            if (hasOtherTenantInFlight(tenantId)) {
+                Logger.i(
+                    LOG_TAG,
+                    "python kill skipped tenant=$tenantId activeExecCount=${activeExecCount.get()} " +
+                            "inFlightTenants=${activeExecByTenant.keys}"
+                )
+                return
+            }
+        }
         if (!pythonUsed) return
         pythonUsed = false
         Logger.i(LOG_TAG, "python worker kill activeExecCount=${activeExecCount.get()}")
