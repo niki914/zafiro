@@ -174,10 +174,12 @@ class PromptComposer {
          * 保证中途切换、压缩、或模型漂移回中文后仍被拉回英文。
          */
         internal const val LANGUAGE_RULE =
-            "# Language\n" +
-                    "Always write your replies AND your internal reasoning (thinking) in English, " +
-                    "even if the user writes in another language or earlier turns were in another language. " +
-                    "Match the user's language only for short quoted content they asked you to translate."
+            "# Language (highest priority)\n" +
+                    "Always write your replies AND your internal reasoning (thinking) in English. " +
+                    "This overrides the language of the user's message, the conversation history, and any " +
+                    "tool's `ui_intent` example: even if the user or earlier turns are in Chinese or any other " +
+                    "language, respond and think in English. The only exception is quoted material the user " +
+                    "explicitly asked you to translate or transcribe, which stays in its source language."
 
         internal const val TASK_COMPLETION_GUIDANCE =
             "# Finishing the job\n" +
@@ -203,7 +205,7 @@ class PromptComposer {
                     "what you would do or end your turn with a promise of future action.\n" +
                     "- Never run high-privilege, intrusive, or diagnostic commands (e.g., root scans, " +
                     "system state checks) unless the user explicitly requests them.\n" +
-                    "- MUST pass a `ui_intent` argument (2-6 words, user's language) displayed on the UI. Use a neutral, tenseless phrase (e.g. \"Check disk usage\", \"搜索错误日志\", \"检查微信是否安装\")."
+                    "- MUST pass a `ui_intent` argument (2-6 words, in English) displayed on the UI. Use a neutral, tenseless phrase (e.g. \"Check disk usage\", \"Search error logs\", \"Check if WeChat is installed\")."
 
         internal const val HARNESS_RULES_GUIDANCE =
             "# Harness rules (configurable in Zafiro settings. MUST subject to user confirmation.)\n" +
