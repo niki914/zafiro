@@ -46,6 +46,7 @@ internal class LlmStreamPipeline {
         images: List<ContentBlock.Image>,
         systemPrompt: String,
         channel: SendChannel<LlmStreamEvent>,
+        onFailure: (suspend (LlmStreamEvent) -> Unit)? = null,
     ) {
         turnActiveFlow.value = true
         val startedAtMs = System.currentTimeMillis()
@@ -57,6 +58,16 @@ internal class LlmStreamPipeline {
             if (event is LlmStreamEvent.Error) streamErrorReported = true
             if (event is LlmStreamEvent.Error || event is LlmStreamEvent.Completed) {
                 streamTerminated = true
+            }
+            if (event is LlmStreamEvent.ToolFailed || event is LlmStreamEvent.Error) {
+                // 失败分流观察者：不阻塞/不影响事件转发，异常自吞。
+                try {
+                    onFailure?.invoke(event)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) { // githooks:ignore bare-catch
+                    Logger.w(LOG_TAG, "onFailure observer failed: ${e.message}")
+                }
             }
             channel.send(event)
         }
