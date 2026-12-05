@@ -78,12 +78,23 @@ class ToolManager(
         servers: List<McpServer>,
     ): List<McpServerDefinition> {
         return servers.map { server ->
-            McpServerDefinition.Http(
-                name = server.name,
-                url = server.url,
-                enabled = server.enabled,
-                headers = server.headers,
-            )
+            // 约定：url 以 "py:" 前缀 = 运行在 App 内置 Chaquopy 的 Python stdio
+            // 服务器（approach A），其余按 HTTP。无需引入新持久化字段。
+            val module = server.url.trim().removePrefix("py:").trim()
+            if (server.url.trim().startsWith("py:") && module.isNotEmpty()) {
+                McpServerDefinition.PythonStdio(
+                    name = server.name,
+                    moduleName = module,
+                    enabled = server.enabled,
+                )
+            } else {
+                McpServerDefinition.Http(
+                    name = server.name,
+                    url = server.url,
+                    enabled = server.enabled,
+                    headers = server.headers,
+                )
+            }
         }
     }
 

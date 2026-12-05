@@ -225,6 +225,23 @@ object PyRuntime {
         }
     }
 
+    /**
+     * 在当前 worker 进程内启动一个 Python MCP stdio 服务器（approach A）。
+     * 阻塞：调用方必须自行放到后台线程——Python 侧打开 FIFO 会阻塞直到
+     * 客户端并发打开对端（见 ChaquopyStdioLauncher）。
+     */
+    suspend fun startStdioServer(serverDir: String, moduleName: String): String? {
+        ensureConnected()
+        val svc = testService ?: service ?: throw PythonWorkerUnavailableException(lastConnectFailure)
+        return withContext(Dispatchers.IO) { svc.startStdioServer(serverDir, moduleName) }
+    }
+
+    /** 停止并清理 stdio 服务器（幂等）。 */
+    suspend fun stopStdioServer(serverDir: String): String? {
+        val svc = testService ?: service ?: return null
+        return withContext(Dispatchers.IO) { svc.stopStdioServer(serverDir) }
+    }
+
     private fun pingTimeoutMs(): Long = pingTimeoutMsOverride ?: PING_TIMEOUT_MS
 
     private suspend fun isHealthy(svc: IPythonWorkerService): Boolean =

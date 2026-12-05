@@ -231,6 +231,11 @@ internal class McpWire(
     ): HttpResponse {
         val url = when (val transport = server.transport) {
             is McpTransport.Http -> transport.url
+            // HTTP 线缆层只处理 HTTP 传输；stdio 由 McpStdioClient 处理，
+            // 若误派发到此层说明分派逻辑有误，明确失败而非猜测。
+            is McpTransport.Stdio -> throw McpProtocolException(
+                "stdio transport cannot be used by the HTTP MCP wire (server '${server.name}')"
+            )
         }
         // 会话头 + 协商版本头（同一锁内读取保持一致）；默认头可被服务器级
         // headers 覆盖（host 注入认证等）。initialize 本身无缓存版本，不带头——

@@ -38,6 +38,9 @@ chaquopy {
         pip {
             install("requests==2.34.2")
             install("beautifulsoup4==4.15.0")
+            // 注意：官方 mcp SDK 依赖 pydantic-core（原生轮子），Chaquopy 无法安装。
+            // approach A 的 Python stdio 服务器走纯标准库 shim（见 mcp_stdio.py /
+            // zafiro_mcp.py），零第三方依赖。
         }
     }
 }

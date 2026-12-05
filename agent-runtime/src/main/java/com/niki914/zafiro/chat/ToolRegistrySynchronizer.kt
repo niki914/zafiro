@@ -101,6 +101,14 @@ internal class ToolRegistrySynchronizer(
                         headers = server.headers,
                         enabled = server.enabled,
                     )
+
+                is McpServerDefinition.PythonStdio ->
+                    McpServer(
+                        name = server.name,
+                        transport = McpTransport.Stdio(command = server.moduleName),
+                        headers = emptyMap(),
+                        enabled = server.enabled,
+                    )
             }
         }
     }
@@ -119,6 +127,9 @@ internal class ToolRegistrySynchronizer(
                             .joinToString(separator = "&") { (key, value) -> "$key=$value" }
                         "${server.name}|${server.url}|${server.enabled}|$headers"
                     }
+
+                    is McpServerDefinition.PythonStdio ->
+                        "${server.name}|py:${server.moduleName}|${server.enabled}"
                 }
             }
     }
