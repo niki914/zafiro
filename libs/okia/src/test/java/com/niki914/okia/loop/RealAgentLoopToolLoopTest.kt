@@ -172,6 +172,73 @@ class RealAgentLoopToolLoopTest {
     }
 
     @Test
+    fun proseToolCallInTextIsSalvagedAndExecuted() = runTest {
+        // 回归：模型把调用写成 XML 正文（无结构化 ToolCall）时，必须被抢救执行，
+        // 而不是当作最终答复结束回合。
+        val executor = RecordingToolExecutor()
+        val registry = DefaultToolRegistry().apply { register(localTool("shell"), executor) }
+        val commits = mutableListOf<List<Message>>()
+        val mapper = FakeProtocolMapper(
+            listOf(
+                listOf(
+                    ProtocolEvent.TextDelta(
+                        "<function_calls><invoke name=\"shell\">" +
+                            "<parameter name=\"command\">ls</parameter>" +
+                            "</invoke></function_calls>"
+                    ),
+                    ProtocolEvent.Completed(stopReason = StopReason.Stop)
+                ),
+                listOf(
+                    ProtocolEvent.TextDelta("done"),
+                    ProtocolEvent.Completed(stopReason = StopReason.Stop)
+                )
+            )
+        )
+
+        val result = runLoop(
+            loopRequest(emptyList(), toolRegistry = registry) { commits += it }
+                .copy(protocolMapper = mapper)
+        )
+
+        assertEquals(TurnResult.Completed(CompletionReason.Stop), result)
+        assertEquals(1, executor.calls.size)
+        assertEquals("shell", executor.calls.single().name)
+        assertEquals("""{"command":"ls"}""", executor.calls.single().argumentsJson)
+        // 抢救出的调用被 commit，后续有配对 ToolResult
+        assertTrue(commits.any { batch -> batch.any { it is Message.ToolResult } })
+        assertEquals(
+            "done",
+            (commits.last().single() as Message.Assistant).message.content
+                .filterIsInstance<ContentBlock.Text>().single().text
+        )
+    }
+
+    @Test
+    fun proseToolCallWithUnknownToolIsNotSalvagedAndTurnCompletes() = runTest {
+        // 未注册名字当作普通文本：不执行、不留悬空调用，回合正常结束。
+        val executor = RecordingToolExecutor()
+        val registry = DefaultToolRegistry().apply { register(localTool("shell"), executor) }
+        val mapper = FakeProtocolMapper(
+            listOf(
+                listOf(
+                    ProtocolEvent.TextDelta(
+                        "<function_calls><invoke name=\"nonexistent\">" +
+                            "<parameter name=\"x\">1</parameter></invoke></function_calls>"
+                    ),
+                    ProtocolEvent.Completed(stopReason = StopReason.Stop)
+                )
+            )
+        )
+
+        val result = runLoop(
+            loopRequest(emptyList(), toolRegistry = registry).copy(protocolMapper = mapper)
+        )
+
+        assertEquals(TurnResult.Completed(CompletionReason.Stop), result)
+        assertTrue(executor.calls.isEmpty())
+    }
+
+    @Test
     fun secondRoundHistoryIncludesToolResult() = runTest {
         val executor = RecordingToolExecutor()
         val registry = DefaultToolRegistry().apply { register(localTool("tool"), executor) }
