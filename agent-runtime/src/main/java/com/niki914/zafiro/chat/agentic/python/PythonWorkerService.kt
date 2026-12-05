@@ -98,6 +98,24 @@ class PythonWorkerService : Service() {
             return PyExecResult(status, filePath, inlineText)
         }
 
+        override fun startStdioServer(serverDir: String?, moduleName: String?): String? {
+            awaitReady()
+            if (serverDir.isNullOrEmpty() || moduleName.isNullOrEmpty()) {
+                return "missing serverDir/moduleName"
+            }
+            val module = Python.getInstance().getModule("mcp_stdio")
+            val result = module.callAttr("start_stdio_server", serverDir, moduleName)
+            return result?.toString()
+        }
+
+        override fun stopStdioServer(serverDir: String?): String? {
+            awaitReady()
+            if (serverDir.isNullOrEmpty()) return "missing serverDir"
+            val module = Python.getInstance().getModule("mcp_stdio")
+            val result = module.callAttr("stop_stdio_server", serverDir)
+            return result?.toString()
+        }
+
         override fun ping(): String? {
             awaitReady()
             val py = Python.getInstance()

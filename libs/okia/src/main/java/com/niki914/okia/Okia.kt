@@ -12,6 +12,10 @@ import com.niki914.okia.mcp.AutoDetectMcpClient
 import com.niki914.okia.mcp.DiscoveryStreamableHttpMcpClient
 import com.niki914.okia.mcp.LegacyStreamableHttpMcpClient
 import com.niki914.okia.mcp.McpClient
+import com.niki914.okia.mcp.McpStdioClient
+import com.niki914.okia.mcp.StdioProcessLauncher
+import com.niki914.okia.mcp.TransportDispatchMcpClient
+import com.niki914.okia.mcp.UnsupportedStdioClient
 import com.niki914.okia.mcp.McpDiscoverySnapshot
 import com.niki914.okia.mcp.McpRefreshResult
 import com.niki914.okia.message.ContentBlock
@@ -134,7 +138,7 @@ interface Okia {
             val dependencies = DefaultDependencies(
                 agentLoop = RealAgentLoop(),
                 protocolMapper = ProtocolCompatMapper.from(protocol),
-                mcpClient = buildDefaultMcpClient(config.httpEngine ?: OkHttpEngine())
+                mcpClient = buildDefaultMcpClient(config.httpEngine ?: OkHttpEngine(), config.stdioLauncher)
             )
             return RealOkia(dependencies, restore, config)
         }
@@ -158,8 +162,11 @@ internal class DefaultDependencies(
 
 // 默认 MCP 客户端装配：AutoDetect 包装两协议类（线缆共享 engine）。
 // engine 为 config.httpEngine 或新建默认（Q7 裁决：复用 host 注入的传输入口）。
-private fun buildDefaultMcpClient(engine: HttpEngine): McpClient {
+private fun buildDefaultMcpClient(engine: HttpEngine, stdioLauncher: StdioProcessLauncher?): McpClient {
     val legacy = LegacyStreamableHttpMcpClient(engine)
     val discovery = DiscoveryStreamableHttpMcpClient(engine)
-    return AutoDetectMcpClient(legacy, discovery)
+    val http = AutoDetectMcpClient(legacy, discovery) as McpClient
+    // 宿主未提供进程能力时不注册 stdio 传输：分派到占位客户端按需报「不支持」。
+    val stdio = stdioLauncher?.let { McpStdioClient(it) } ?: UnsupportedStdioClient
+    return TransportDispatchMcpClient(http = http, stdio = stdio)
 }

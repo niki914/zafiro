@@ -28,6 +28,9 @@ import com.niki914.zafiro.chat.agentic.python.PyRuntime
 import com.niki914.zafiro.chat.agentic.shell.SessionRegistry
 import com.niki914.zafiro.chat.agentic.shell.TerminalSessionPool
 import com.niki914.zafiro.chat.compaction.ContextPruner
+import com.niki914.zafiro.chat.agentic.python.ChaquopyStdioLauncher
+import com.niki914.xposed.api.util.ContextProvider
+import com.niki914.okia.mcp.StdioProcessLauncher
 import com.niki914.zafiro.envcontext.DeviceStateProvider
 import com.niki914.zafiro.envcontext.DeviceStateSnapshot
 import com.niki914.zafiro.envcontext.EnvContextInjectionHook
@@ -239,7 +242,18 @@ internal class OkiaSessionAssembler(
             proxy = config.proxy
             requestLogger = androidRequestLogger
             repetitionConfig = config.repetitionSensitivity.toRepetitionConfig()
+            stdioLauncher = chaquopyStdioLauncher
         }
+    }
+
+    // approach A：Python stdio MCP 服务器跑在 App 内置 Chaquopy 进程内。
+    // 惰性构造（需要 cacheDir + PyRuntime），只有配置了 py: 服务器才会用到。
+    private val chaquopyStdioLauncher: StdioProcessLauncher by lazy {
+        ChaquopyStdioLauncher(
+            cacheDir = { ContextProvider.awaitIfAvailable()?.applicationContext?.cacheDir },
+            startServer = { dir, module -> PyRuntime.startStdioServer(dir, module) },
+            stopServer = { dir -> PyRuntime.stopStdioServer(dir) },
+        )
     }
 
     internal fun isImageSupported(configSupportsImages: Boolean): Boolean {

@@ -90,4 +90,15 @@ sealed interface McpServerDefinition {
         override val enabled: Boolean = true,
         val headers: Map<String, String> = emptyMap(),
     ) : McpServerDefinition
+
+    /**
+     * 运行在 App 自带 Chaquopy 解释器内的 Python stdio MCP 服务器（approach A）。
+     * [moduleName] 是 app Python 路径上的模块名，模块需暴露 `server`（FastMCP
+     * 或 low-level Server）。不依赖 Termux / root / Shizuku。
+     */
+    data class PythonStdio(
+        override val name: String,
+        val moduleName: String,
+        override val enabled: Boolean = true,
+    ) : McpServerDefinition
 }

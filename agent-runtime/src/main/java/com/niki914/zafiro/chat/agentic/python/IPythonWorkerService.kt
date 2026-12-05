@@ -68,6 +68,16 @@ interface IPythonWorkerService : IInterface {
     fun ping(): String?
     fun kill()
 
+    /**
+     * 在 worker 进程内启动一个 Python MCP stdio 服务器（approach A）：
+     * 服务器读写 [serverDir] 下的 in/out FIFO，模块由 [moduleName] 指定。
+     * 返回状态（started / import_error / ...）供上层诊断。非阻塞。
+     */
+    fun startStdioServer(serverDir: String?, moduleName: String?): String?
+
+    /** 停止并清理 [serverDir] 上的 stdio 服务器；返回状态串。 */
+    fun stopStdioServer(serverDir: String?): String?
+
     abstract class Stub : Binder(), IPythonWorkerService {
         init {
             attachInterface(this, DESCRIPTOR)
@@ -102,6 +112,22 @@ interface IPythonWorkerService : IInterface {
                     return true
                 }
 
+                TRANSACTION_startStdio -> {
+                    data.enforceInterface(DESCRIPTOR)
+                    val result = startStdioServer(data.readString(), data.readString())
+                    reply?.writeNoException()
+                    reply?.writeString(result)
+                    return true
+                }
+
+                TRANSACTION_stopStdio -> {
+                    data.enforceInterface(DESCRIPTOR)
+                    val result = stopStdioServer(data.readString())
+                    reply?.writeNoException()
+                    reply?.writeString(result)
+                    return true
+                }
+
                 else -> return super.onTransact(code, data, reply, flags)
             }
         }
@@ -112,6 +138,8 @@ interface IPythonWorkerService : IInterface {
             private const val TRANSACTION_exec = 1
             private const val TRANSACTION_ping = 2
             private const val TRANSACTION_kill = 3
+            private const val TRANSACTION_startStdio = 4
+            private const val TRANSACTION_stopStdio = 5
 
             fun asInterface(obj: IBinder?): IPythonWorkerService? {
                 if (obj == null) return null
@@ -161,6 +189,37 @@ interface IPythonWorkerService : IInterface {
                     data.writeInterfaceToken(DESCRIPTOR)
                     remote.transact(TRANSACTION_kill, data, reply, 0)
                     reply.readException()
+                } finally {
+                    reply.recycle()
+                    data.recycle()
+                }
+            }
+
+            override fun startStdioServer(serverDir: String?, moduleName: String?): String? {
+                val data = Parcel.obtain()
+                val reply = Parcel.obtain()
+                try {
+                    data.writeInterfaceToken(DESCRIPTOR)
+                    data.writeString(serverDir)
+                    data.writeString(moduleName)
+                    remote.transact(TRANSACTION_startStdio, data, reply, 0)
+                    reply.readException()
+                    return reply.readString()
+                } finally {
+                    reply.recycle()
+                    data.recycle()
+                }
+            }
+
+            override fun stopStdioServer(serverDir: String?): String? {
+                val data = Parcel.obtain()
+                val reply = Parcel.obtain()
+                try {
+                    data.writeInterfaceToken(DESCRIPTOR)
+                    data.writeString(serverDir)
+                    remote.transact(TRANSACTION_stopStdio, data, reply, 0)
+                    reply.readException()
+                    return reply.readString()
                 } finally {
                     reply.recycle()
                     data.recycle()
