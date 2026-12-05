@@ -87,12 +87,13 @@ private data object VolcengineCodingPlanSpec : ProviderSpec {
 private data object DeepSeekSpec : ProviderSpec {
     override val id: String = "deepseek"
     override val brandName: String = "DeepSeek"
-    override val officialEndpoint: String = "https://api.deepseek.com/responses"
+    override val officialEndpoint: String = "https://api.deepseek.com/chat/completions"
     override val exampleModelId: String = "deepseek-v4-pro"
     override val allowsCustomEndpointInNewConfig: Boolean = false
 
-    // DeepSeek 官方 /responses 网关兼容 OpenAI Responses 协议（实测可用，2026-02）
-    override val defaultProtocol: String = "openai-responses"
+    // DeepSeek 原生协议（chat-completions 方言 + reasoning_content 回带 + 结构化 tool_calls），
+    // 而不是 OpenAI Responses。用 /responses 会让部分网关/模型把工具调用写成文本，导致复读与伪造结果。
+    override val defaultProtocol: String = "deepseek"
     override val iconRes: Int = R.drawable.deepseek
     override val tintIcon: Boolean = true
     override val visualTokens: ProviderVisualTokens = ProviderVisualTokens(

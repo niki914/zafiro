@@ -377,8 +377,10 @@ internal fun ConfigureProtocolSettingsBlock(
         }
     }
 
-    // "deepseek" 协议与 openai-chat-completions 同壳，仅作存量存储值兼容，不再提供新选
-    val selectableProtocols = LlmProtocol.entries.filter { it != LlmProtocol.DeepSeek }
+    // "deepseek" 与 openai-chat-completions 并非同一壳：前者以 reasoning_content
+    // 保留思考并结构化回放 tool_calls；后者会把思考折叠成正文（requiresThinkingAsText），
+    // 是“工具调用变文本→复读”的根因之一。因此必须可选。
+    val selectableProtocols = LlmProtocol.entries
     ZafiroSingleChoiceDialog(
         visible = showProtocolDialog,
         onDismissRequest = { showProtocolDialog = false },
