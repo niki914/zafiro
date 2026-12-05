@@ -4,6 +4,7 @@ import com.niki914.libterm.SshAuth
 import com.niki914.libterm.SshHostKeyPolicy
 import com.niki914.libterm.SshOpenOptions
 import com.niki914.zafiro.chat.agentic.ToolExecutionPreflight
+import com.niki914.zafiro.chat.agentic.currentAgentTenantId
 import com.niki914.zafiro.chat.agentic.shell.SessionRegistry
 import com.niki914.zafiro.chat.agentic.shell.TerminalInteractiveReadOutcome
 import com.niki914.zafiro.chat.agentic.shell.TerminalOpenOutcome
@@ -237,6 +238,7 @@ open class SshBuiltin(
                     alias = explicitAlias,
                     scope = sessionScope,
                     metadata = mapOf(SessionRegistry.META_IDENTITY to "ssh", "host" to host, "user" to username),
+                    tenantId = currentAgentTenantId(),
                 )
                 SessionTarget.Resolved(outcome.session)
             }

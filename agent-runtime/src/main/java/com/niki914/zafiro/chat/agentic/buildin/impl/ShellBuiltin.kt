@@ -1,6 +1,7 @@
 package com.niki914.zafiro.chat.agentic.buildin.impl
 
 import com.niki914.zafiro.chat.agentic.ToolExecutionPreflight
+import com.niki914.zafiro.chat.agentic.currentAgentTenantId
 import com.niki914.zafiro.chat.agentic.shell.SessionRegistry
 import com.niki914.zafiro.chat.agentic.shell.SessionMeta
 import com.niki914.zafiro.chat.agentic.shell.TerminalOpenOutcome
@@ -111,6 +112,7 @@ open class ShellBuiltin(
                         sessionId = outcome.session,
                         alias = explicitAlias,
                         metadata = mapOf(SessionRegistry.META_IDENTITY to identity),
+                        tenantId = currentAgentTenantId(),
                     )
                     SessionTarget.Resolved(outcome.session)
                 }
@@ -171,6 +173,7 @@ open class ShellBuiltin(
                     sessionId = outcome.session,
                     alias = alias,
                     metadata = mapOf(SessionRegistry.META_IDENTITY to identity),
+                    tenantId = currentAgentTenantId(),
                 )
                 SessionTarget.Resolved(outcome.session)
             }
