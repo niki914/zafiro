@@ -52,10 +52,12 @@ object AppLauncher {
             ?: return LaunchEvent.Failed("NO_LAUNCHER_ACTIVITY")
 
         val componentName = launchIntent.component?.flattenToString()
+        // -W: 等待目标 Activity 真正成为前台再返回，避免紧随其后的
+        // screen_operation read 抢在窗口切换之前读到 Zafiro 自己。
         val command = if (componentName != null) {
-            "am start -n '$componentName'"
+            "am start -W -n '$componentName'"
         } else {
-            "am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p '$packageName'"
+            "am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p '$packageName'"
         }
 
         for (identity in listOf("root", "shizuku")) {
