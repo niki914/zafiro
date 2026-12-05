@@ -86,4 +86,46 @@ class ProseToolCallSalvagerTest {
 
         assertEquals("{}", result.calls.single().argumentsJson)
     }
+
+    @Test
+    fun bareInvokeWithoutWrapperIsSalvagedAndStripped() {
+        // 真实失败案例：模型直接吐 <invoke>（无 <function_calls>）并捏造 <result>
+        val text = "Let me look.\n" +
+            "<invoke name=\"screen_operation\"><parameter name=\"operation\">read</parameter>" +
+            "<parameter name=\"screen\">phone</parameter></invoke>\n" +
+            "<result>{\"ok\":true,\"data\":{\"fake\":1}}</result>\nDone."
+
+        val result = ProseToolCallSalvager.salvage(text, acceptAll)
+
+        assertEquals(1, result.calls.size)
+        assertEquals("screen_operation", result.calls.single().name)
+        assertTrue("fabricated <result> must be stripped", "<result>" !in result.text)
+        assertTrue("invoke markup must be stripped", "<invoke" !in result.text)
+        assertTrue(result.text.contains("Done."))
+    }
+
+    @Test
+    fun bareInvokeForUnknownToolIsLeftAsText() {
+        val text = "Use <invoke name=\"does_not_exist\"><parameter name=\"x\">1</parameter></invoke> here"
+        val result = ProseToolCallSalvager.salvage(text) { it == "shell" }
+        assertFalse(result.hasCalls)
+        assertTrue(result.text.contains("<invoke"))
+    }
+
+    @Test
+    fun resultBlockWithoutAnyInvokeIntentIsPreserved() {
+        // 纯正文提到 <result>，且没有工具意图 —— 不改写（避免误吞正常文本）
+        val text = "The HTML shows <result> tags in the docs."
+        val result = ProseToolCallSalvager.salvage(text, acceptAll)
+        assertEquals(text, result.text)
+    }
+
+    @Test
+    fun wrappedBlockAlsoStripsFabricatedResult() {
+        val text = "<function_calls><invoke name=\"shell\"><parameter name=\"command\">ls</parameter></invoke></function_calls>" +
+            "<result>fake output</result>"
+        val result = ProseToolCallSalvager.salvage(text, acceptAll)
+        assertEquals(1, result.calls.size)
+        assertTrue("<result>" !in result.text)
+    }
 }

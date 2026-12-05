@@ -21,6 +21,8 @@ internal object ProseToolCallSalvager {
 
     private const val OPEN_CALLS = "<function_calls>"
     private const val CLOSE_CALLS = "</function_calls>"
+    private const val RESULT_OPEN = "<result>"
+    private const val RESULT_CLOSE = "</result>"
 
     /** 解析结果。text 为移除已采纳调用块后的正文；calls 为抢救出的调用。 */
     data class Result(
@@ -35,6 +37,23 @@ internal object ProseToolCallSalvager {
      * @param accept 名字是否是可执行工具（通常 = registry 已注册的 wireName）
      */
     fun salvage(
+        text: String,
+        accept: (String) -> Boolean,
+    ): Result {
+        // 两种形态互斥，避免同一段 <invoke> 被处理两次：
+        // - 有 <function_calls> 包裹 → 只走 wrapped 分支；
+        // - 无包裹的裸 <invoke>    → 走 bare 分支。
+        // 最后统一剔除模型凭空捏造的 <result> 块（会在幻觉数据上继续推理）。
+        val hadToolIntent = "<invoke" in text || OPEN_CALLS in text
+        if (OPEN_CALLS in text) {
+            val wrapped = salvageWrapped(text, accept)
+            return Result(stripFabricatedResults(wrapped.text, hadToolIntent), wrapped.calls)
+        }
+        val bare = salvageBareInvocations(text, accept, idSeed = 0)
+        return Result(stripFabricatedResults(bare.text, hadToolIntent), bare.calls)
+    }
+
+    private fun salvageWrapped(
         text: String,
         accept: (String) -> Boolean,
     ): Result {
@@ -62,6 +81,68 @@ internal object ProseToolCallSalvager {
         }
         kept.append(text, cursor, text.length)
         return Result(kept.toString(), calls)
+    }
+
+    /**
+     * 裸 `<invoke ...>...</invoke>`（无 `<function_calls>` 包裹）——部分模型直接
+     * 只吐 invoke。命中已注册工具的取出并从正文移除；未注册的保留原文。
+     */
+    private fun salvageBareInvocations(
+        text: String,
+        accept: (String) -> Boolean,
+        idSeed: Int,
+    ): Result {
+        if ("<invoke" !in text) return Result(text, emptyList())
+        val calls = mutableListOf<ContentBlock.ToolCall>()
+        val kept = StringBuilder()
+        var cursor = 0
+        while (true) {
+            val open = text.indexOf("<invoke", cursor)
+            if (open < 0) break
+            val openTagEnd = text.indexOf('>', open)
+            if (openTagEnd < 0) break
+            val close = text.indexOf("</invoke>", openTagEnd)
+            if (close < 0) break
+            val blockEnd = close + "</invoke>".length
+            val openTag = text.substring(open, openTagEnd)
+            val name = attribute(openTag, "name")
+            val body = text.substring(openTagEnd + 1, close)
+            if (name != null && accept(name)) {
+                kept.append(text, cursor, open)
+                calls += ContentBlock.ToolCall(
+                    id = "salvaged_${idSeed}_${calls.size}",
+                    name = name,
+                    argumentsJson = parametersToJson(body),
+                )
+            } else {
+                kept.append(text, cursor, blockEnd)
+            }
+            cursor = blockEnd
+        }
+        kept.append(text, cursor, text.length)
+        return Result(kept.toString(), calls)
+    }
+
+    /**
+     * 剔除模型捏造的 `<result>...</result>` 块。模型有时把工具「结果」也写成正文，
+     * 随后基于这段幻觉继续推理——这是最危险的退化：它会在假数据上继续做决定。
+     * 仅当同时存在 invoke/工具意图时才视为捏造并删除；纯文本里的 result 标签保留。
+     */
+    private fun stripFabricatedResults(text: String, hadToolIntent: Boolean): String {
+        if (RESULT_OPEN !in text) return text
+        if (!hadToolIntent) return text
+        val out = StringBuilder()
+        var cursor = 0
+        while (true) {
+            val open = text.indexOf(RESULT_OPEN, cursor)
+            if (open < 0) break
+            val close = text.indexOf(RESULT_CLOSE, open + RESULT_OPEN.length)
+            if (close < 0) break
+            out.append(text, cursor, open)
+            cursor = close + RESULT_CLOSE.length
+        }
+        out.append(text, cursor, text.length)
+        return out.toString()
     }
 
     private fun parseInvocations(
