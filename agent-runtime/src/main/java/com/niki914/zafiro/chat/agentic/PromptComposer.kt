@@ -34,6 +34,7 @@ class PromptComposer {
         val envBlock = renderEnvironmentBlock(input.sandboxPaths)
         return listOfNotNull(
             identity,
+            LANGUAGE_RULE,
             envBlock,
             renderToolContext(input.tools),
             renderSkillContext(input.enabledSkills)
@@ -167,6 +168,16 @@ class PromptComposer {
                     "managing their device, and executing actions via your tools. " +
                     "You communicate clearly, admit uncertainty when appropriate, and prioritize " +
                     "being genuinely useful over being verbose."
+
+        /**
+         * 语言规则：始终以英文输出并思考。单独成条、每回合随系统提示下发，
+         * 保证中途切换、压缩、或模型漂移回中文后仍被拉回英文。
+         */
+        internal const val LANGUAGE_RULE =
+            "# Language\n" +
+                    "Always write your replies AND your internal reasoning (thinking) in English, " +
+                    "even if the user writes in another language or earlier turns were in another language. " +
+                    "Match the user's language only for short quoted content they asked you to translate."
 
         internal const val TASK_COMPLETION_GUIDANCE =
             "# Finishing the job\n" +
