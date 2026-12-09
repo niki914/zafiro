@@ -11,16 +11,7 @@ import com.niki914.zafiro.api.model.TurnFailureCode
 import com.niki914.zafiro.app.ui.model.ToolPresentation
 import com.niki914.zafiro.chat.LlmErrorCode
 
-// Tool status is contract-derived; renderer keeps its existing three-state UI model.
-/**
- * 契约类型到 UI 模型的映射。
- *
- * UI 模型（`HomeChatTurn` 等）是渲染层的边界：content 包不依赖 `business:api`，
- * 契约字段变化只改这一处。`HomeChatTurn.id` 取回合在列表里的位置，与契约的
- * `TurnId`（`"t$index"`）一一对应，展开态 key 与 intent 的 Long 口径不用动。
- */
-
-/** 契约回合列表 → UI 回合列表。 */
+// WHY: HomeChatTurn.id uses turnIndex to match the contract TurnId ("t$index") for stable expansion and intent keys.
 internal fun Conversation.toHomeTurns(): List<HomeChatTurn> =
     turns.mapIndexed { turnIndex, turn ->
         HomeChatTurn(
@@ -34,15 +25,6 @@ internal fun Conversation.toHomeTurns(): List<HomeChatTurn> =
         )
     }
 
-/**
- * 草稿图片 → 待发送图片条。
- *
- * Pending 现在返回 null：落盘完成前，图条上看不到它。
- *
- * TODO(pending 占位)：改成 Pending 期间就直接显示这张图，只叠一个 loading indicator。
- *  两个前提：`HomeChatImageCard` 目前只认落盘路径（`BitmapFactory.decodeFile`），
- *  要能解 content uri 才谈得上预览；`HomeChatImage` 也得能表达「加载中」这一态。
- */
 internal fun DraftImage.toHomeImage(): HomeChatImage? = when (this) {
     is DraftImage.Pending -> null
     is DraftImage.Ready -> attachment.toHomeImage()
@@ -51,7 +33,6 @@ internal fun DraftImage.toHomeImage(): HomeChatImage? = when (this) {
 internal fun Attachment.toHomeImage(): HomeChatImage =
     HomeChatImage(id = path.hashCode().toString(), path = path)
 
-/** 文件引用的 key 与图片同口径（路径 hashCode）：同一个东西不搞两套。 */
 internal fun FileRef.toHomeFile(): HomeChatFile =
     HomeChatFile(id = path.hashCode().toString(), path = path)
 
@@ -92,7 +73,6 @@ private fun ToolInvocation.toStatus(outcome: ToolOutcome?): HomeToolStatus {
     )
 }
 
-/** UI 错误卡按 `LlmErrorCode` 选文案；契约的 `TurnConflict` 已删除，映射不产生它。 */
 private fun TurnFailureCode?.toLlmErrorCode(): LlmErrorCode? = when (this) {
     null -> null
     TurnFailureCode.ConfigRequired -> LlmErrorCode.ConfigRequired

@@ -194,8 +194,7 @@ fun ZafiroApp(
         navigator.pop(direction = TitleDirection.Forward)
     }
 
-    // staticCompositionLocalOf 的值一旦变化会重组其 content 整棵子树，必须 memo，
-    // 否则 ZafiroApp 每次重组（如右上按钮淡入淡出的逐帧动画）都会换一个新 lambda。
+    // WHY: staticCompositionLocalOf changes recompose the entire subtree, so openViewer must be memoized across ZafiroApp animation recompositions.
     val openViewer: (ViewerContent) -> Unit = remember(navigator) {
         { content ->
             closeChromeMenu()
@@ -256,9 +255,7 @@ fun ZafiroApp(
     val onLeftClick = bindAction(currentLeftAction, fallback = ::requestBack)
     val onRightClick = bindAction(currentRightAction)
 
-    // 上次已做过标题动画的条目：标题滑动只表达「换了页面」这一空间语义。
-    // 同一条目内的标题刷新（会话标题出现、选中数量变化、切换配置）是活内容变了，
-    // 不是位移，走 update 瞬切；否则它们会沿用上一次的导航方向反复左右滑。
+    // WHY: title slide animations only represent page changes; in-place title updates use TitleDirection.None to avoid replaying directional slides.
     var lastAnimatedEntryId by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(
@@ -336,8 +333,7 @@ fun ZafiroApp(
             ) {
                 ZafiroScreen(
                     state = screenState,
-                    // 折叠信号载体归属当前导航条目，由 ZafiroScreen 经 nestedScroll 自动写入；
-                    // 条目存活期保留，导航切页同帧隔离，返回时首帧恢复离开前状态。
+                    // WHY: titleBarScroll lives on NavEntry so collapse state is isolated per route and restored on frame 1 when returning.
                     titleBarScroll = currentEntry.titleBarScroll,
                     actionsEnabled = !isPageTransitioning,
                     isOccluded = isChromeMenuOpen || currentChrome.isTitleOccluded,

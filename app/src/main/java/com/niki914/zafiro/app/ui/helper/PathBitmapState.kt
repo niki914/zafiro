@@ -10,19 +10,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/**
- * 磁盘图片异步解码状态。
- */
 sealed interface PathBitmapState {
     data object Loading : PathBitmapState
     data class Success(val bitmap: ImageBitmap) : PathBitmapState
     data object Error : PathBitmapState
 }
 
-/**
- * 落盘路径 → 异步解码 ImageBitmap（IO dispatcher，主线程零阻塞）。
- * 区分加载中、成功与失败/失效兜底态。
- */
 @Composable
 fun rememberPathBitmapState(path: String): PathBitmapState =
     produceState<PathBitmapState>(initialValue = PathBitmapState.Loading, path) {

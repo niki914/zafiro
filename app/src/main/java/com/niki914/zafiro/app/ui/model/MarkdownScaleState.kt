@@ -8,7 +8,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-/** Markdown 排版缩放允许的范围（百分比与浮点比率），UI 与 VM 共用。 */
 const val MinScalePercent = 60
 const val MaxScalePercent = 140
 const val MinScaleRatio = 0.6f

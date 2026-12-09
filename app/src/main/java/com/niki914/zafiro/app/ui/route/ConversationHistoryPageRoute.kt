@@ -57,7 +57,6 @@ internal fun ConversationHistoryPageRoute(
                 is ConversationHistoryEffect.OpenConversation ->
                     latestOnConversationSelected(effect.id)
 
-                // 活动会话的删除由宿主（ZafiroApp）执行，完成后回报结果，再走与普通删除一致的收尾。
                 is ConversationHistoryEffect.DeleteActiveConversation ->
                     runCatching { latestOnCurrentConversationDeleted(effect.id) }
                         .onSuccess {
@@ -76,7 +75,6 @@ internal fun ConversationHistoryPageRoute(
         }
     }
 
-    // 选择态只在列表有内容时进入才有意义；加载 / 出错时不给入口。
     val canEnterSelection =
         uiState.conversations.isNotEmpty() && !uiState.isLoading && uiState.errorMessage == null
 
@@ -163,7 +161,6 @@ internal fun ConversationHistoryPageRoute(
                 ),
             )
         } else if (isSearchEffective) {
-            // 搜索激活态：左右按钮全部退下隐藏，全宽显示搜索条，拦截返回手势退出搜索
             PageChromeContribution(
                 titleKey = "conversation_search",
                 titleContent = searchTitleContent,
@@ -177,7 +174,6 @@ internal fun ConversationHistoryPageRoute(
                 ),
             )
         } else {
-            // 默认态：居中胶囊搜索条，左右保留多选与返回按钮
             PageChromeContribution(
                 titleKey = "conversation_search",
                 titleContent = searchTitleContent,

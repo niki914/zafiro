@@ -17,7 +17,6 @@ import com.niki914.zafiro.app.ui.content.ThemeSettingsContent
 import com.niki914.zafiro.app.ui.nav.ProviderPickPage
 import com.niki914.zafiro.app.ui.nav.ZafiroPage
 
-/** onboarding 第二步：先定外观与语言，再选提供商。选项选中即落盘，按钮只负责推进流程。 */
 @Composable
 internal fun OnboardingThemeRoute(
     onPush: (ZafiroPage) -> Unit,
@@ -26,7 +25,6 @@ internal fun OnboardingThemeRoute(
         ThemeSettingsContent(
             showExistingBackupHint = true,
             onPush = onPush,
-            // 为吸底按钮留位，否则最后一张卡片会被盖住
             contentBottomPadding = zafiroScreenBottomPadding() +
                     SettingsDetailPageDefaults.RootVerticalSpacing +
                     SettingsDetailPageDefaults.ActionButtonReservedHeight,

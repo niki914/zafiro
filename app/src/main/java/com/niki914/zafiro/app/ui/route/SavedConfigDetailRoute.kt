@@ -24,7 +24,7 @@ internal fun SavedConfigDetailRoute(
                 )
             )
         },
-        // 新建保存后连 pop 两层，跳过品牌选择页直接回到 Model Configuration 顶级页
+        // WHY: pop 2 routes on create-save to skip provider selection and return directly to Model Configuration.
         onSaveCompleted = {
             if (page.isCreating) onPopMultiple(2) else onBack()
         },

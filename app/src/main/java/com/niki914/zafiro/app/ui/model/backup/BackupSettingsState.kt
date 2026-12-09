@@ -4,7 +4,6 @@ import androidx.annotation.StringRes
 import com.niki914.zafiro.backup.BackupGroup
 import com.niki914.zafiro.backup.BackupStrategy
 
-/** 备份单里可勾的项，顺序和名字以这个列表为准。 */
 val backupSheetOptions: List<BackupGroup> = listOf(
     BackupGroup.Conversations,
     BackupGroup.Config,

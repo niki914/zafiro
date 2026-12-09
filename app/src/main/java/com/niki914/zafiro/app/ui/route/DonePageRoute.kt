@@ -15,8 +15,7 @@ internal fun DonePageRoute(
     onPush: (ZafiroPage) -> Unit,
     onResetTo: (ZafiroPage) -> Unit,
 ) {
-    // 到达本页即视为 onboarding 完成：provider 已在上一页保存并置为 active，
-    // 冷启动不该因为用户没点到"进入 Zafiro"而重新走一遍 onboarding。
+    // WHY: entering DonePage marks onboarding complete so cold start does not replay onboarding if the user exits before tapping Enter.
     LaunchedEffect(Unit) {
         completeOnboarding()
     }

@@ -26,12 +26,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
-/**
- * 历史对话页的界面状态。
- *
- * [activeConversationId] 由 route 经 [ConversationHistoryIntent.SetActiveConversation] 同步进来：
- * 它既驱动活动行的高亮脉冲，也决定删除 / 重命名走「当前活动会话」的宿主通路还是普通仓储通路。
- */
 data class ConversationHistoryUiState(
     val isLoading: Boolean = false,
     val conversations: List<ConversationSummary> = emptyList(),
@@ -43,13 +37,9 @@ data class ConversationHistoryUiState(
     val selecting: Boolean = false,
     val selectedIds: Set<String> = emptySet(),
     val showBatchDeleteConfirmation: Boolean = false,
-    /** 搜索框是否处于激活展开态。 */
     val isSearchActive: Boolean = false,
-    /** 搜索输入框的当前文本。非空时列表切换为搜索结果模式。 */
     val searchQuery: String = "",
-    /** 搜索异步执行中（防抖后发起、结果到达前）。 */
     val isSearching: Boolean = false,
-    /** 搜索结果列表；[searchQuery] 为空时始终为空。 */
     val searchResults: List<ConversationSearchResult> = emptyList(),
 )
 
@@ -68,31 +58,16 @@ sealed interface ConversationHistoryIntent {
     data object RequestBatchDelete : ConversationHistoryIntent
     data object DismissBatchDeleteConfirmation : ConversationHistoryIntent
     data object ConfirmBatchDelete : ConversationHistoryIntent
-
-    /** 宿主已删除活动会话：route 转发 [ConversationHistoryEffect.DeleteActiveConversation] 后回报结果。 */
     data class ActiveConversationDeleted(val id: String) : ConversationHistoryIntent
-
-    /** 会话删除失败（含活动会话删除失败）。 */
     data class DeleteFailed(val message: String) : ConversationHistoryIntent
-
-    /** 搜索输入文本变更：立即更新输入框文本，防抖后异步查询。 */
     data class UpdateSearchQuery(val query: String) : ConversationHistoryIntent
-
-    /** 进入搜索激活态。 */
     data object EnterSearch : ConversationHistoryIntent
-
-    /** 退出搜索模式并清空状态。 */
     data object ExitSearch : ConversationHistoryIntent
-
-    /** 清空搜索：取消在途搜索任务，重置搜索状态。 */
     data object ClearSearch : ConversationHistoryIntent
 }
 
 sealed interface ConversationHistoryEffect {
-    /** 打开某个会话；分叉产生的新会话也走这里。 */
     data class OpenConversation(val id: String) : ConversationHistoryEffect
-
-    /** 删除的是当前活动会话，须交由 route 转给宿主（ZafiroApp）处理。 */
     data class DeleteActiveConversation(val id: String) : ConversationHistoryEffect
 }
 
@@ -220,7 +195,7 @@ class ConversationHistoryViewModel internal constructor(
         updateState { copy(isSearching = true) }
         searchDebouncer.debounce {
             val results = dependencies.searchConversations(query)
-            // 防抖回调到达时，若用户已清空搜索则丢弃结果
+            // WHY: discard stale debounced search results if searchQuery changed before completion.
             if (currentState.searchQuery == query) {
                 updateState { copy(isSearching = false, searchResults = results) }
             }
@@ -322,7 +297,6 @@ class ConversationHistoryViewModel internal constructor(
     private fun resolveConversation(id: String): ConversationSummary? =
         currentState.conversations.firstOrNull { it.id == id || it.rootId == id }
 
-    /** 删除成功后的收尾：解置顶；活动会话由宿主删完后经同样路径收尾。列表行变动由 Room Flow 自动推送。 */
     private suspend fun afterDelete(id: String, rootId: String = resolveConversation(id)?.rootId ?: id) {
         val branchId = id.takeIf { it != rootId }
         tryIgnore { dependencies.setConversationPinned(rootId, false) }
