@@ -8,12 +8,9 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.InputStream
 
-/** 一次导入对所选全组使用同一种策略。 */
 enum class BackupStrategy {
-    /** 本地没有的 id 新增；同 id 保留本地。 */
     Merge,
 
-    /** 同 id 换成导入的。对话不删本地独有项，其余列表整份换成导入内容。 */
     Overwrite,
 }
 
@@ -43,16 +40,9 @@ sealed interface BackupApplyResult {
     data class Report(val report: BackupApplyReport) : BackupApplyResult
     data class Rejected(val reason: ApplyRejectReason) : BackupApplyResult
 
-    /** 停在下一组之前，已经写上的按快照写回去了。 */
     data object Cancelled : BackupApplyResult
 }
 
-/**
- * 把 `.zafiro` 应用到存储。
- *
- * 第 3 步把系统文件选择器给的 [File] 或 [InputStream] 交到这里。
- * 决策在 [planPartition]，写入在 [BackupStore]。快照用导出同一套写入器，并且带上密钥。
- */
 internal object BackupImporter {
 
     suspend fun apply(
@@ -311,7 +301,7 @@ private fun updateLocalSnapshot(local: BackupSnapshot, write: PartitionWrite): B
     }
 }
 
-/** 对外 MCP 服务把配置缓存在内存里，写盘不会通知正在跑的服务。 */
+// WHY: external MCP service caches config in memory and does not reload on disk writes.
 internal fun restartRequired(partitions: Collection<BackupPartition>): List<String> {
     return partitions.mapNotNull { partition ->
         if (partition == BackupPartition.McpService) partition.id else null

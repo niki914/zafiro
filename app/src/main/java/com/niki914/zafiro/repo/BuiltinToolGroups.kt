@@ -5,10 +5,8 @@ import com.niki914.zafiro.app.R
 import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolRegistry
 
 enum class BuiltinToolGroupMode {
-    // 绑定式：一级页 Switch 写穿全组成员，成员无独立入口
     WHOLE,
 
-    // 不绑定：一级页导航行，二级页逐工具开关
     PER_TOOL,
 }
 
@@ -20,8 +18,7 @@ data class BuiltinToolGroup(
     val members: List<String>,
 )
 
-// 组是纯展示与批量编辑的代码内元数据：id 永不落盘，落盘只有 per-tool 布尔，
-// 因此增删成员、调整分组、组改名对持久化配置零影响。
+// WHY: group IDs are UI-only metadata and never persisted; storage only records per-tool booleans.
 object BuiltinToolGroups {
     private val registry = BuiltinToolRegistry.default()
 

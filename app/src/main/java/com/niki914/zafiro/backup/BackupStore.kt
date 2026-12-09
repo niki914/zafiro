@@ -12,10 +12,6 @@ import com.niki914.zafiro.repo.XRepo
 import java.io.File
 import java.nio.file.Files
 
-/**
- * 导入要写的存储。测试用内存实现，真机用 [LiveBackupStore]。
- * 读数和导出共用 [BackupSnapshot]，这样快照和应用前看到的是同一份数据。
- */
 internal interface BackupStore {
     suspend fun read(groups: Set<BackupGroup> = BackupGroup.entries.toSet()): BackupSnapshot
     fun imageDir(): File
@@ -54,7 +50,6 @@ internal fun BackupPartition.storeId(): String? {
     }
 }
 
-/** 同内容的图片缓存已经在就跳过。文件名沿用图片管线的前 8 位哈希。 */
 internal fun writeImageIfAbsent(imageDir: File, path: String, bytes: ByteArray): Boolean {
     val root = imageDir.canonicalFile
     root.mkdirs()
@@ -66,7 +61,6 @@ internal fun writeImageIfAbsent(imageDir: File, path: String, bytes: ByteArray):
     return true
 }
 
-/** 把技能目录和 status.json 写回 files/skills。每个要写入的技能先清空目录再落盘，.seed 原样保留。 */
 internal fun writeSkillTree(
     skillsRoot: File,
     statusJson: String,
@@ -132,7 +126,7 @@ internal class LiveBackupStore(
     }
 }
 
-/** 偏好里的响应式开关和主题内存快照，走现成的冷启动回填。 */
+// WHY: reload in-memory settings and theme state after writing preference files.
 internal suspend fun syncPreferenceRuntime() {
     XRepo.hydrateSettings()
     ThemeController.load()

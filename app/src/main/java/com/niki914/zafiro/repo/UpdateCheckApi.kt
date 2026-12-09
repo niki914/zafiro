@@ -19,7 +19,6 @@ data class UpdateCheckResult(
     val hasUpdate: Boolean,
     val remoteVersion: String?,
     val releaseUrl: String?,
-    /** GitHub release 正文原文（markdown）；为 null 时弹窗只显示标题与提示行。 */
     val releaseNotes: String?,
 )
 
@@ -33,17 +32,16 @@ object UpdateCheckHolder {
         if (fired) return
         fired = true
         val r = UpdateCheckApi.check(currentVersion)
-        // 同一版本只打扰一次：上次已经弹过（用户关掉弹窗）就不再弹
+        // WHY: notify at most once per remoteVersion; skip if already dismissed.
         if (r.remoteVersion != null && r.remoteVersion == XRepo.lastNotifiedUpdateVersion()) return
         _result.value = r
     }
 
-    /** 关掉弹窗即记账：记住该版本已经提示过，下次冷启动不再弹。 */
     suspend fun dismiss() {
         val version = _result.value?.remoteVersion
         _result.value = null
         if (version != null) {
-            // 记账失败只意味着下次可能再弹一次，不值得让写盘异常冒到 UI
+            // WHY: persisting dismissal is best-effort; do not surface disk errors to UI.
             withContext(Dispatchers.IO) {
                 tryIgnore { XRepo.setLastNotifiedUpdateVersion(version) }
             }
@@ -69,8 +67,7 @@ private object UpdateCheckApi {
     }
 
     private fun resolveUpdateOrNull(currentVersion: String): UpdateCheckResult {
-        // 先看最新 stable release；无更新时兜底看最新 release（含 prerelease，
-        // preview 分发线靠它才能被检测到）
+        // WHY: check stable /releases/latest first, then fall back to /releases?per_page=1 so preview prereleases are detected.
         return checkRelease(fetchLatestRelease(), currentVersion, includePrerelease = false)
             ?: checkRelease(fetchLatestReleaseAny(), currentVersion, includePrerelease = true)
             ?: noUpdate()

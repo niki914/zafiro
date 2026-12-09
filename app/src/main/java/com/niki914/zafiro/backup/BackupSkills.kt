@@ -1,9 +1,6 @@
 package com.niki914.zafiro.backup
 
-/**
- * 改过的内置技能必须带上 `.seed`，且标记不能等于当前正文。
- * 否则下次启动会把目录当成未修改并覆盖。
- */
+// WHY: modified built-in skills require a .seed marker different from current SKILL.md hash or startup overwrites them.
 internal fun packSkillFiles(skill: SkillSnapshot): Map<String, ByteArray> {
     val files = LinkedHashMap<String, ByteArray>(skill.files.size + 1)
     skill.files.forEach { (name, bytes) ->

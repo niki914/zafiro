@@ -50,7 +50,7 @@ abstract class SubHook : Hook {
                 lpparam.hookMethod(
                     className = target.ownerClass,
                     methodName = target.methodName,
-                    *paramTypes,
+                    *paramTypes, // githooks:ignore no-comment Kotlin spread operator
                     before = { param -> beforeHook(param) },
                     after = { param -> afterHook(param) }
                 )

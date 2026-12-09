@@ -81,15 +81,7 @@ class SkillApi internal constructor(
         result
     }
 
-    /**
-     * Seeds default skills bundled in assets into the skills directory.
-     *
-     * Copies a skill when its target directory does not exist. When the target
-     * already exists, the skill is updated only if the user has not modified
-     * it: a `.seed` sidecar records the sha256 of the last seeded SKILL.md, and
-     * the current file is overwritten only while its hash still matches.
-     * A missing `.seed` marks a pre-sidecar install and is updated once.
-     */
+    // WHY: .seed records sha256 of last seeded SKILL.md so user-modified skills are not overwritten (missing .seed updates once).
     suspend fun seedDefaults() {
         withContext(Dispatchers.IO) {
             val context = repo.context()
@@ -151,15 +143,6 @@ class SkillApi internal constructor(
         private const val SEED_MARKER_FILE_NAME = ".seed"
         private const val SKILL_FILE_NAME = "SKILL.md"
 
-        /**
-         * Seeds or updates one default skill in [targetDir].
-         *
-         * Copies the skill when its target directory does not exist. When the target
-         * already exists, the skill is updated only if the user has not modified
-         * it: a `.seed` sidecar records the sha256 of the last seeded SKILL.md, and
-         * the current file is overwritten only while its hash still matches.
-         * A missing `.seed` marks a pre-sidecar install and is updated once.
-         */
         internal fun reseedSkill(
             targetDir: File,
             assetFiles: List<String>,
@@ -169,8 +152,6 @@ class SkillApi internal constructor(
             val skillFile = File(targetDir, SKILL_FILE_NAME)
 
             if (targetDir.isDirectory) {
-                // Update only an unmodified install: current content must still
-                // match the last seeded hash (a missing marker counts as unmodified).
                 val marker = seedFile.takeIf { it.isFile }?.readText(Charsets.UTF_8)?.trim()
                 val currentHash = hashFile(skillFile)
                 val unmodified = marker == null || currentHash != null && marker == currentHash
@@ -190,7 +171,7 @@ class SkillApi internal constructor(
                 }
                 hashFile(skillFile)?.let { seedFile.writeText(it) }
             } catch (_: IOException) {
-                // ponytail: partial copy stays — next seed run re-copies unmodified installs
+                // WHY: partial copy is left as-is because missing .seed causes next seed run to re-copy.
             }
         }
 

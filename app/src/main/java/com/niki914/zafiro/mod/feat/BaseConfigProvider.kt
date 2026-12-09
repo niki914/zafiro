@@ -10,19 +10,12 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
-/**
- * 抽象的配置提供者基类，用于规范各个语音助手的配置包装器
- *
- * 当前配置从 res/raw/legacy_xposed_hooks/ 加载，由 Entrance 注入 BaseConfigProvider.config。
- * 未来若恢复网络/远程配置源，只需改写此处 getElement() 的实现。
- */
 abstract class BaseConfigProvider {
 
     companion object {
         const val LOG_TAG = "niki914_zafiro_BaseConfigProvider"
 
-        // 由 Entrance.kt 在拿到 raw 配置后注入。
-        // TODO 未来切回远程配置源时，改回 XRepo.web.await().configOrNull()。
+        // WHY: populated by Entrance after loading raw host config.
         @Volatile
         var config: JsonObject? = null
     }

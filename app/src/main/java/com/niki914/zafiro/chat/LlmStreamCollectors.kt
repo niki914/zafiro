@@ -74,12 +74,10 @@ private sealed interface RenderSegment {
         val label: String,
     ) : RenderSegment
 
-    /** 思考状态行：label 为 Thinking（思考中）或 Thought（完成），渲染为 `[label]`。 */
     data class Thinking(val label: String) : RenderSegment
 
     data class Error(val value: String) : RenderSegment
 
-    /** 瞬时重试状态行：流恢复即移除。 */
     data class Retrying(val event: LlmStreamEvent.Retrying) : RenderSegment
 }
 
@@ -105,7 +103,6 @@ private class FullTextProjector(
                 listOf(LlmTextFrame(renderSegments(), isFirst = false, isFinal = false))
             }
 
-            // 思考状态行：思考中 `[Thinking]`，完成（含被掐）更新为 `[Thought]`。空文本不发。
             is LlmStreamEvent.ThinkingStarted -> {
                 if (!thinkingShown && event.text.isNotBlank()) {
                     thinkingShown = true
@@ -157,7 +154,6 @@ private class FullTextProjector(
             }
 
             is LlmStreamEvent.Retrying -> {
-                // 瞬时状态行：与工具/思考行同层展示，流恢复后由后续事件自然覆盖消失
                 segments += RenderSegment.Retrying(event)
                 listOf(LlmTextFrame(renderSegments(), isFirst = false, isFinal = false))
             }
@@ -169,7 +165,6 @@ private class FullTextProjector(
 
     private fun appendText(text: String) {
         if (text.isEmpty()) return
-        // 流恢复（重试成功 / 正常续传）：瞬时 retry 状态行退场
         segments.removeAll { it is RenderSegment.Retrying }
         assistantText.append(text)
         val last = segments.lastOrNull()
@@ -181,8 +176,7 @@ private class FullTextProjector(
     }
 
     private fun appendError(event: LlmStreamEvent.Error) {
-        // message 为空（IdleTimeout/守卫错误等无原文场景）时不注入空 Error 块：
-        // code 类型由宿主侧状态行不表达，本路径只呈现原文，空 = 静默终态
+        // WHY: blank error messages (e.g. IdleTimeout/guard errors) are omitted because this path renders raw text only.
         val normalized = event.message?.trim() ?: return
         if (normalized.isEmpty()) return
         segments += RenderSegment.Error(normalized)
@@ -223,7 +217,6 @@ private class ChunkTextProjector(
                 listOf(LlmTextFrame(fullText.toString(), isFirst = false, isFinal = false))
             }
 
-            // 思考状态行：思考中 `[Thinking]`；完成后追加 `[Thought]`（增量流只追加，与工具行一致）。
             is LlmStreamEvent.ThinkingStarted -> {
                 if (!thinkingShown && event.text.isNotBlank()) {
                     thinkingShown = true
@@ -285,7 +278,6 @@ private class ChunkTextProjector(
 
     private fun appendText(text: String) {
         if (text.isEmpty()) return
-        // 流恢复：瞬时 retry 状态行退场
         if (retryLineStart >= 0 && retryLineStart <= fullText.length) {
             fullText.delete(retryLineStart, fullText.length)
             retryLineStart = -1
@@ -322,7 +314,7 @@ private class ChunkTextProjector(
     private var retryLineStart = -1
 
     private fun appendRetryLine(event: LlmStreamEvent.Retrying) {
-        // 同回合只有一行 retry 状态：替换旧行（记录行起点），流恢复时移除
+        // WHY: keep at most one retry status line per turn by overwriting from retryLineStart.
         if (retryLineStart >= 0 && retryLineStart <= fullText.length) {
             fullText.delete(retryLineStart, fullText.length)
         }
@@ -336,7 +328,6 @@ private class ChunkTextProjector(
     }
 
     private fun appendErrorLine(event: LlmStreamEvent.Error) {
-        // 同 Full 路径：message 为空不注入空错误行
         val normalized = event.message?.trim() ?: return
         if (normalized.isEmpty()) return
         if (fullText.isNotEmpty() && fullText.last() != '\n') {
@@ -355,7 +346,7 @@ private fun MutableList<RenderSegment>.render(): String {
             is RenderSegment.Tool -> builder.appendToolSegment(segment)
             is RenderSegment.Thinking -> builder.appendThinkingSegment(segment.label)
             is RenderSegment.Retrying -> builder.appendThinkingSegment("Retrying ${segment.event.attempt}/${segment.event.maxAttempts}")
-            // "## Error" 是注入宿主 markdown 的代码块结构标题，本地化会破坏注入内容一致性，保持原样
+            // WHY: "## Error" is a structural markdown heading for host injection and must stay unlocalized.
             is RenderSegment.Error -> builder.appendTextSegment("## Error\n```\n${segment.value}\n```")
         }
     }

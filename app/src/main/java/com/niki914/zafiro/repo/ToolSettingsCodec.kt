@@ -14,8 +14,7 @@ import kotlinx.serialization.json.longOrNull
 import com.niki914.zafiro.settings.model.RuntimeCustomPyTool as CustomPyTool
 
 internal object ToolSettingsCodec {
-    // v2：一个工具一个布尔，缺失回退 defaultEnabled；未知工具名由调用方按 registry 过滤（读端忽略、写端 GC）。
-    // version 仅审计，不参与解析。旧 enabled_for_agents 键不识别 = 空配置，无迁移。
+    // WHY: v2 stores per-tool booleans only; version is for audit and unknown tool names are ignored on read.
     fun parseBuiltinEnabled(json: String): Map<String, Boolean> {
         val enabled = parseObject(json)[ENABLED_KEY] as? JsonObject ?: return emptyMap()
         return enabled.mapNotNull { (toolName, value) ->
@@ -46,7 +45,7 @@ internal object ToolSettingsCodec {
                     description = obj.string(DESCRIPTION_KEY),
                     schemaJson = obj.string(SCHEMA_KEY),
                     enabled = (obj[ENABLED_KEY] as? JsonPrimitive)?.booleanOrNull ?: true,
-                    // 读盘侧夹逼：手改磁盘负值会导致 withTimeout 抛错，极大值会导致永不超时。
+                    // WHY: clamp timeoutMs on read because negative values throw in withTimeout and huge values never time out.
                     timeoutMs = obj.longClamped(
                         TIMEOUT_KEY,
                         default = CustomPyTool.DEFAULT_CUSTOM_PY_TOOL_TIMEOUT_MS,

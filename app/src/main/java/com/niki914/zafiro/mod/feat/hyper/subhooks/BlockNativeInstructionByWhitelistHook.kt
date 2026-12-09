@@ -10,7 +10,6 @@ import com.niki914.zafiro.mod.feat.SubHook
 import com.niki914.zafiro.mod.feat.hyper.XiaoaiConfigProvider
 import de.robv.android.xposed.XC_MethodHook
 
-/** 在 InjectedLLM 模式下按白名单放行必要原生 Instruction，其余原生样式默认拦截。 */
 class BlockNativeInstructionByWhitelistHook : SubHook() {
 
     private companion object {

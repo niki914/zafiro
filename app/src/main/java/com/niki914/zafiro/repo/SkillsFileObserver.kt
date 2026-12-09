@@ -11,12 +11,6 @@ import kotlinx.coroutines.SupervisorJob
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
-/**
- * 监控 skills 目录及其直接子目录文件变更的文件观察器。
- *
- * 当 Agent 通过终端命令、Python 脚本或外部进程写入/删除/修改 SKILL.md 时，
- * 通过 Linux inotify 事件感知文件变更，并经由防抖触发 [onChanged] 回调。
- */
 internal class SkillsFileObserver(
     private val skillsRoot: File,
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
