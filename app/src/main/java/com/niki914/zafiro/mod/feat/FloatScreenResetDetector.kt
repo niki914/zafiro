@@ -113,14 +113,14 @@ class FloatScreenResetDetector(
             "before" -> lpparam.hookMethod(
                 className = target.ownerClass,
                 methodName = target.methodName,
-                *paramTypes, // githooks:ignore no-comment Kotlin spread operator
+                *paramTypes,
                 before = { param -> onObserved(target, param.thisObject) }
             )
 
             "after" -> lpparam.hookMethod(
                 className = target.ownerClass,
                 methodName = target.methodName,
-                *paramTypes, // githooks:ignore no-comment Kotlin spread operator
+                *paramTypes,
                 after = { param -> onObserved(target, param.thisObject) }
             )
 

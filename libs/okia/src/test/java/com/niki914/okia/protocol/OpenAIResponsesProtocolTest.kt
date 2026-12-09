@@ -234,7 +234,7 @@ class OpenAIResponsesProtocolTest {
                 "response.reasoning_text.delta",
                 """{"type":"response.reasoning_text.delta","delta":"考"}"""
             ),
-            *textTurnStream("答").toTypedArray() // githooks:ignore no-comment Kotlin spread operator
+            *textTurnStream("答").toTypedArray()
         )
         assertEquals(
             listOf(
@@ -254,7 +254,7 @@ class OpenAIResponsesProtocolTest {
                 "response.reasoning_summary_text.delta",
                 """{"type":"response.reasoning_summary_text.delta","delta":"摘要"}"""
             ),
-            *textTurnStream("答").toTypedArray() // githooks:ignore no-comment Kotlin spread operator
+            *textTurnStream("答").toTypedArray()
         )
         assertEquals(
             listOf(
@@ -624,7 +624,7 @@ class OpenAIResponsesProtocolTest {
             ),
             ev("response.content_part.done", """{"type":"response.content_part.done"}"""),
             ev("response.output_text.done", """{"type":"response.output_text.done"}"""),
-            *textTurnStream("好").toTypedArray() // githooks:ignore no-comment Kotlin spread operator
+            *textTurnStream("好").toTypedArray()
         )
         assertEquals(
             listOf(

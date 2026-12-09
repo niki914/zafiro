@@ -93,7 +93,10 @@ class InlineFqnTest(unittest.TestCase):
         self.assertEqual(rules_hit("import java.security.MessageDigest\n"), [])
 
     def test_kdoc_link_is_not_flagged(self):
-        self.assertEqual(rules_hit(" * 见 [com.niki914.zafiro.api.TurnStart]\n", ("inline-fqn",)), [])
+        self.assertEqual(
+            rules_hit("/**\n * 见 [com.niki914.zafiro.api.TurnStart]\n */\n", ("inline-fqn",)),
+            [],
+        )
 
 
 class IgnoreMarkerTest(unittest.TestCase):

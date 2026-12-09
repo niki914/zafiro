@@ -129,13 +129,39 @@ class NoCommentTest(unittest.TestCase):
         )
 
     def test_shell_and_kts_comments(self):
-        sh = "#!/bin/sh\n# plain shell comment\n# WHY: keep POSIX sh compatibility\necho ok\n"
-        sh_res = check_code_files({"scripts/run.sh": sh}, {"scripts/run.sh": [1, 2, 3, 4]})
-        self.assertEqual([(f.lineno, f.rule) for f in sh_res.findings], [(2, "no-comment")])
+        sh = (
+            "#!/bin/sh\n"
+            "# plain shell comment\n"
+            "# WHY: keep POSIX sh compatibility\n"
+            "while [[ $# -gt 0 ]]; do\n"
+            "  n=${#arr[@]}\n"
+            '  echo "${x#*/}"\n'
+            "  echo ok # trailing shell comment\n"
+            "done\n"
+        )
+        sh_lines = list(range(1, len(sh.splitlines()) + 1))
+        sh_res = check_code_files({"scripts/run.sh": sh}, {"scripts/run.sh": sh_lines})
+        self.assertEqual(
+            [(f.lineno, f.rule) for f in sh_res.findings],
+            [(2, "no-comment"), (7, "no-comment")],
+        )
 
         kts = "// build comment\n// WHY: pin plugin version\nplugins {}\n"
         kts_res = check_code_files({"build.gradle.kts": kts}, {"build.gradle.kts": [1, 2, 3]})
         self.assertEqual([(f.lineno, f.rule) for f in kts_res.findings], [(1, "no-comment")])
+
+    def test_kotlin_spread_operator_and_multiplication_are_not_flagged(self):
+        src = (
+            "val x = call(\n"
+            "    *paramTypes,\n"
+            "    *items.toTypedArray()\n"
+            ")\n"
+            "val y = 2\n"
+            "    * 3\n"
+            "// WHY: /* literal in line comment does not open block\n"
+            "val z = 1\n"
+        )
+        self.assertEqual(rules_hit(src), [])
 
 
 class LegacyCommentTest(unittest.TestCase):
@@ -168,7 +194,10 @@ class InlineFqnTest(unittest.TestCase):
         self.assertEqual(rules_hit("import java.security.MessageDigest\n"), [])
 
     def test_kdoc_link_is_not_flagged(self):
-        self.assertEqual(rules_hit(" * 见 [com.niki914.zafiro.api.TurnStart]\n", {"inline-fqn"}), [])
+        self.assertEqual(
+            rules_hit("/**\n * 见 [com.niki914.zafiro.api.TurnStart]\n */\n", {"inline-fqn"}),
+            [],
+        )
 
 
 class LogApiTest(unittest.TestCase):

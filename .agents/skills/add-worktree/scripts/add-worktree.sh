@@ -26,13 +26,13 @@ EOF
 BRANCH=""
 BASE_REF="origin/main"
 
-while [[ $# -gt 0 ]]; do # githooks:ignore no-comment bash $# arg count
+while [[ $# -gt 0 ]]; do
     case "$1" in
         -h|--help)
             usage
             ;;
         -b|--base)
-            if [[ $# -lt 2 ]]; then # githooks:ignore no-comment bash $# arg count
+            if [[ $# -lt 2 ]]; then
                 echo "Error: --base requires a reference argument." >&2
                 exit 1
             fi

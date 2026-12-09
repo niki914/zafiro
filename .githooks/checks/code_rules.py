@@ -30,6 +30,7 @@ NARRATIVE = re.compile(
 ALLOWED_COMMENT_PREFIX = re.compile(
     r"^(?:///|//|#)\s*(?:WHY:|githooks:ignore(?:-file)?\b|noqa\b|type:\s*ignore\b|pragma:|ktlint|noinspection\b)"
 )
+SHELL_COMMENT_HASH = re.compile(r"(?:^|(?<=[\s;|&()]))#")
 
 IMPORT = re.compile(r"^\s*import\s+([\w.]+)")
 MONITOR_LOCK = re.compile(r"\bsynchronized\s*\(|@Synchronized\b")
@@ -147,7 +148,7 @@ def is_general_code_path(path: str) -> bool:
 
 
 def hit_store_backup_pairing(line: str, ctx: LineContext) -> bool:
-    if not ctx.is_kotlin or is_comment(line):
+    if not ctx.is_kotlin or is_comment(line, in_block_comment=ctx.in_block_comment):
         return False
     path = ctx.path.replace("\\", "/")
     if not path.endswith(STORE_REGISTRY_SUFFIX):
@@ -172,24 +173,62 @@ class LineContext:
     path: str = ""
     is_kotlin: bool = True
     is_hash_lang: bool = False
+    is_shell: bool = False
+    in_block_comment: bool = False
     py_docstrings: frozenset[int] = frozenset()
 
 
-def is_comment(line: str, is_hash_lang: bool = False) -> bool:
+def is_comment(
+    line: str,
+    is_hash_lang: bool = False,
+    in_block_comment: bool = False,
+) -> bool:
+    if in_block_comment:
+        return True
     stripped = line.strip()
     if is_hash_lang:
         return stripped.startswith("#") and not stripped.startswith("#!")
-    return stripped.startswith(("//", "*", "/*"))
+    return stripped.startswith(("//", "/*"))
 
 
 def strip_strings(line: str) -> str:
     return STRING_LITERAL.sub('""', line)
 
 
+def collect_block_comment_lines(lines: list[str], raw: set[int]) -> frozenset[int]:
+    depth = 0
+    result: set[int] = set()
+    for lineno, line in enumerate(lines, 1):
+        if depth > 0:
+            result.add(lineno)
+        if lineno in raw and depth == 0:
+            continue
+        clean = strip_strings(line) if depth == 0 else line
+        i = 0
+        n = len(clean)
+        while i < n:
+            if depth == 0 and clean[i : i + 2] == "//":
+                break
+            if clean[i : i + 2] == "/*":
+                depth += 1
+                i += 2
+            elif depth > 0 and clean[i : i + 2] == "*/":
+                depth -= 1
+                i += 2
+                if depth == 0:
+                    clean = clean[:i] + strip_strings(clean[i:])
+                    n = len(clean)
+            else:
+                i += 1
+    return frozenset(result)
+
+
 def extract_comment_segment(
     line: str,
     is_hash_lang: bool = False,
     lineno: int = 0,
+    is_shell: bool = False,
+    in_block_comment: bool = False,
 ) -> str | None:
     stripped = line.strip()
     if is_hash_lang:
@@ -198,15 +237,20 @@ def extract_comment_segment(
         if stripped.startswith("#"):
             return stripped
         clean = strip_strings(line)
+        if is_shell:
+            m = SHELL_COMMENT_HASH.search(clean)
+            return clean[m.start() :].strip() if m else None
         idx = clean.find("#")
         return clean[idx:].strip() if idx != -1 else None
-    if stripped.startswith(("//", "*", "/*")):
+    if in_block_comment:
+        return stripped or "/*"
+    if stripped.startswith(("//", "/*")):
         return stripped
     clean = strip_strings(line)
     idx = clean.find("//")
-    if idx != -1:
-        return clean[idx:].strip()
     bidx = clean.find("/*")
+    if idx != -1 and (bidx == -1 or idx < bidx):
+        return clean[idx:].strip()
     if bidx != -1:
         return clean[bidx:].strip()
     return None
@@ -259,7 +303,7 @@ def collect_py_docstring_lines(source: str) -> frozenset[int]:
 
 
 def hit_monitor_lock(line: str, ctx: LineContext) -> bool:
-    if not ctx.is_kotlin or is_comment(line):
+    if not ctx.is_kotlin or is_comment(line, in_block_comment=ctx.in_block_comment):
         return False
     return MONITOR_LOCK.search(strip_inline_comment(line)) is not None
 
@@ -267,21 +311,37 @@ def hit_monitor_lock(line: str, ctx: LineContext) -> bool:
 def hit_no_comment(line: str, ctx: LineContext) -> bool:
     if ctx.lineno in ctx.py_docstrings:
         return True
-    segment = extract_comment_segment(line, ctx.is_hash_lang, ctx.lineno)
+    segment = extract_comment_segment(
+        line,
+        ctx.is_hash_lang,
+        ctx.lineno,
+        is_shell=ctx.is_shell,
+        in_block_comment=ctx.in_block_comment,
+    )
     if segment is None:
         return False
     return ALLOWED_COMMENT_PREFIX.match(segment) is None
 
 
 def hit_legacy_comment(line: str, ctx: LineContext) -> bool:
-    segment = extract_comment_segment(line, ctx.is_hash_lang, ctx.lineno)
+    segment = extract_comment_segment(
+        line,
+        ctx.is_hash_lang,
+        ctx.lineno,
+        is_shell=ctx.is_shell,
+        in_block_comment=ctx.in_block_comment,
+    )
     if segment is None:
         return False
     return NARRATIVE.search(segment) is not None
 
 
 def hit_inline_fqn(line: str, ctx: LineContext) -> bool:
-    if not ctx.is_kotlin or is_comment(line) or line.strip().startswith(("import ", "package ")):
+    if (
+        not ctx.is_kotlin
+        or is_comment(line, in_block_comment=ctx.in_block_comment)
+        or line.strip().startswith(("import ", "package "))
+    ):
         return False
     return any(
         m.group(1) not in ctx.imported for m in FQN.finditer(strip_inline_comment(line))
@@ -289,7 +349,7 @@ def hit_inline_fqn(line: str, ctx: LineContext) -> bool:
 
 
 def hit_log_api(line: str, ctx: LineContext) -> bool:
-    if not ctx.is_kotlin or is_comment(line):
+    if not ctx.is_kotlin or is_comment(line, in_block_comment=ctx.in_block_comment):
         return False
     clean = strip_inline_comment(line)
     if ANDROID_LOG_IMPORT.match(clean) or ANDROID_LOG_FQN.search(clean):
@@ -300,7 +360,7 @@ def hit_log_api(line: str, ctx: LineContext) -> bool:
 
 
 def hit_log_tag(line: str, ctx: LineContext) -> bool:
-    if not ctx.is_kotlin or is_comment(line):
+    if not ctx.is_kotlin or is_comment(line, in_block_comment=ctx.in_block_comment):
         return False
     decl = TAG_DECL.search(line)
     if decl and decl.group(1).lower() in TAGISH_NAMES:
@@ -312,13 +372,13 @@ def hit_log_tag(line: str, ctx: LineContext) -> bool:
 
 
 def hit_uncancellable_run_catching(line: str, ctx: LineContext) -> bool:
-    if not ctx.is_kotlin or is_comment(line):
+    if not ctx.is_kotlin or is_comment(line, in_block_comment=ctx.in_block_comment):
         return False
     return UNCANCELLABLE_RUN_CATCHING.search(strip_inline_comment(line)) is not None
 
 
 def hit_run_catching_require_service(line: str, ctx: LineContext) -> bool:
-    if not ctx.is_kotlin or is_comment(line):
+    if not ctx.is_kotlin or is_comment(line, in_block_comment=ctx.in_block_comment):
         return False
 
     clean = strip_inline_comment(line)
@@ -413,19 +473,19 @@ def hit_run_catching_require_service(line: str, ctx: LineContext) -> bool:
 
 
 def hit_bare_catch(line: str, ctx: LineContext) -> bool:
-    if not ctx.is_kotlin or is_comment(line):
+    if not ctx.is_kotlin or is_comment(line, in_block_comment=ctx.in_block_comment):
         return False
     return BARE_CATCH.search(strip_inline_comment(line)) is not None
 
 
 def hit_rounded_corner_shape(line: str, ctx: LineContext) -> bool:
-    if not ctx.is_kotlin or is_comment(line):
+    if not ctx.is_kotlin or is_comment(line, in_block_comment=ctx.in_block_comment):
         return False
     return ROUNDED_CORNER_SHAPE.search(strip_inline_comment(line)) is not None
 
 
 def hit_content_description_i18n(line: str, ctx: LineContext) -> bool:
-    if not ctx.is_kotlin or is_comment(line):
+    if not ctx.is_kotlin or is_comment(line, in_block_comment=ctx.in_block_comment):
         return False
     literal_match = CONTENT_DESC_LITERAL.search(line)
     if literal_match and any(ord(c) > 127 for c in literal_match.group(1)):
@@ -455,7 +515,7 @@ def hit_content_description_i18n(line: str, ctx: LineContext) -> bool:
 
 
 def hit_settings_item_divider(line: str, ctx: LineContext) -> bool:
-    if not ctx.is_kotlin or is_comment(line):
+    if not ctx.is_kotlin or is_comment(line, in_block_comment=ctx.in_block_comment):
         return False
     path = ctx.path.replace("\\", "/")
     if not path.startswith(BUSINESS_MAIN_PREFIX):
@@ -637,15 +697,18 @@ def check_code_files(
         normalized_path = path.replace("\\", "/")
         is_kotlin = normalized_path.endswith(".kt")
         is_python = normalized_path.endswith(".py")
-        is_hash_lang = (
-            is_python
-            or normalized_path.endswith(".sh")
+        is_shell = (
+            normalized_path.endswith(".sh")
             or normalized_path == ".githooks/pre-commit"
             or normalized_path.endswith("/.githooks/pre-commit")
         )
+        is_hash_lang = is_python or is_shell
         ctx = file_context(lines) if is_kotlin else LineContext(frozenset(), False, tuple(lines))
         py_docstrings = collect_py_docstring_lines(source) if is_python else frozenset()
         raw = raw_lines(lines, source=source, is_python=is_python)
+        block_comments = (
+            frozenset() if is_hash_lang else collect_block_comment_lines(lines, raw)
+        )
         file_ignores = extract_file_ignores(lines)
 
         for lineno in linenos:
@@ -662,6 +725,8 @@ def check_code_files(
                 path,
                 is_kotlin=is_kotlin,
                 is_hash_lang=is_hash_lang,
+                is_shell=is_shell,
+                in_block_comment=lineno in block_comments,
                 py_docstrings=py_docstrings,
             )
 
