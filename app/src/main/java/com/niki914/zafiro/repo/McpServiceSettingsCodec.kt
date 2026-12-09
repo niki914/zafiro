@@ -21,7 +21,7 @@ internal object McpServiceSettingsCodec {
     fun parse(json: String): RuntimeMcpServiceConfig {
         val obj = parseObject(json)
         val enabled = obj.boolean(KEY_ENABLED, default = false)
-        // 读盘侧夹回可用区间：手改磁盘越界端口会导致服务无法启动。
+        // WHY: clamp persisted port on read so manually edited out-of-range values cannot break startup.
         val port = obj.intClamped(
             KEY_PORT,
             default = RuntimeMcpServiceConfig.DEFAULT_PORT,

@@ -8,10 +8,7 @@ import com.niki914.zafiro.chat.ToolStatusLabels
 import com.niki914.zafiro.runtime.ipc.ToolItem
 import com.niki914.zafiro.runtime.ipc.ToolStatus
 
-/**
- * 将 [ConversationTurn] 转换为宿主渲染所需的语义数据帧。
- * 本层只负责数据结构归一化，绝对不包含任何表现层格式化字符（如 '>'、'`[tool] status`'）。
- */
+// WHY: normalizes ConversationTurn into semantic frames without markdown formatting characters.
 internal object HostConversationProjector {
 
     data class ProjectedFrame(
@@ -75,9 +72,6 @@ internal object HostConversationProjector {
         )
     }
 
-    /**
-     * 兼容旧版调用的 Markdown 纯文本投影。
-     */
     fun render(
         turn: ConversationTurn,
         labels: ToolStatusLabels,

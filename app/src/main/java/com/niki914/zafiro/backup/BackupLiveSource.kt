@@ -13,10 +13,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/**
- * 从现网存储读出导出用的快照。规则和文本动作按读到的 JSON 写入，显式空标记留在文档里。
- * 智能体注册表不在备份组里，这里不读。
- */
 internal object BackupLiveSource {
 
     suspend fun read(groups: Set<BackupGroup> = BackupGroup.entries.toSet()): BackupSnapshot = withContext(Dispatchers.IO) {

@@ -234,7 +234,7 @@ class AgentRuntimeService : Service() {
             when (targetAgent.stream()) {
                 TurnStart.Busy -> {
                     Logger.i(LOG_TAG, "submit preempting activeTurn isolated=$isIsolated")
-                    // 先登记再启动：失败路径会在 job 尾部清 activeTurn，倒序会被它抢先清成空。
+                    // WHY: register activeTurn before starting job so a fast failure cleanup cannot race and clear it first.
                     val job = scope.launch(start = CoroutineStart.LAZY) {
                         if (preemptAndStream(targetAgent, isIsolated)) {
                             executeTurn(cb, targetAgent)
@@ -273,7 +273,6 @@ class AgentRuntimeService : Service() {
             Logger.i(LOG_TAG, "turn registered callbackLinked=true isolated=$isIsolated")
         }
 
-        /** 抢占上一回合：停止并等它真正结束，再重新发起。有界重试兜住 stop 落地的窗口。 */
         private suspend fun preemptAndStream(agent: Agent, isIsolated: Boolean): Boolean {
             val started = preemptPreviousTurn(agent)
             if (started) markHostTurnStarted(agent, isIsolated)
@@ -388,7 +387,7 @@ class AgentRuntimeService : Service() {
             content: String,
             contentIntent: PendingIntent?
         ) {
-            // 只读查询只经过 PermissionManager 服务；业务方禁止直连原生权限 API（单测扫描兜底）
+            // WHY: route permission status checks through PermissionManager rather than direct OS APIs.
             if (permissionManager.status(Permission.NOTIFICATION) != PermissionState.GRANTED) return
             ensureNotificationChannel()
 
@@ -418,8 +417,7 @@ class AgentRuntimeService : Service() {
             manager.createNotificationChannel(channel)
         }
 
-        // MainActivity is launchMode=singleTask; NEW_TASK reuses the existing task
-        // and routes through onNewIntent, so no duplicate activity is created
+        // WHY: MainActivity uses launchMode=singleTask, so NEW_TASK reuses the existing task via onNewIntent.
         private fun createAppLaunchPendingIntent(): PendingIntent? {
             val intent = Intent(this@AgentRuntimeService, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -580,8 +578,7 @@ class AgentRuntimeService : Service() {
             )
         } finally {
             val convId = turnAgent.conversation.value.id?.value ?: ""
-            // 抢占时旧回合的收尾晚于新回合的 markHostTurnStarted，无条件清理会抹掉新回合的
-            // 宿主标记；只有仍持有 activeTurn 的回合才拥有该标记。
+            // WHY: only clear host turn state if this turn still owns activeTurn, avoiding clobbering a preempting turn.
             val isCurrentTurn = activeTurn.get()?.callback === callback
             if (isCurrentTurn && convId.isNotBlank()) {
                 TurnNotificationManager.markHostTurnEnded(convId)
@@ -618,8 +615,6 @@ class AgentRuntimeService : Service() {
     private fun handleBinderDeath() {
         val turn = activeTurn.getAndSet(null) ?: return
         turn.job.cancel()
-        // TODO: 宿主（如 Breeno）进程被系统强杀时，AMS 解绑导致后台 Service 失去绑定上下文，
-        // 进而引发网络套接字受限或级联 Stream interrupted。此问题涉及跨进程服务生命周期与系统级保活架构，后续专门迭代处理。
         Logger.i(LOG_TAG, "binder died, cancelled host frame collector without stopping agent")
     }
 
@@ -635,13 +630,7 @@ private const val PREEMPT_TAG = "niki914_zafiro_AgentRuntimeService"
 private const val PREEMPT_MAX_ATTEMPTS = 3
 private const val PREEMPT_STOP_TIMEOUT_MS = 10_000L
 
-/**
- * 停止正在运行的回合并等它真正落地，再重新发起；有界重试兜住 stop 的异步落地窗口。
- *
- * 单独提出是为了可在不依赖 Service 的情况下验证这条重试/取消契约。
- *
- * @return 新回合是否已开始。false = 已耗尽重试或草稿为空，调用方应发回忙错误。
- */
+// WHY: extracted for unit-testing bounded stop-and-retry preemption without Service dependencies.
 internal suspend fun preemptPreviousTurn(
     agent: Agent,
     maxAttempts: Int = PREEMPT_MAX_ATTEMPTS,

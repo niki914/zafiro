@@ -6,7 +6,6 @@ import com.niki914.zafiro.mod.feat.SubHook
 import com.niki914.zafiro.mod.feat.hyper.XiaoaiConfigProvider
 import de.robv.android.xposed.XC_MethodHook
 
-/** 在宿主创建响应目标时捕获目标对象，供后续文字流分片注入。 */
 class CaptureResponseTargetHook(
     private val onCaptured: (target: Any) -> Unit = {}
 ) : SubHook() {

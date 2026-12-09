@@ -6,7 +6,6 @@ import com.niki914.zafiro.mod.feat.SubHook
 import com.niki914.zafiro.mod.feat.oppo.BreenoConfigProvider
 import de.robv.android.xposed.XC_MethodHook
 
-/** 从宿主输入链路捕获用户 query 与 roomId，含去重逻辑，回调至 handleCapturedQuery。 */
 class CaptureInputHook(
     private val onDataCenterInstanceResolved: (Any) -> Unit,
     private val onInput: (roomId: String, query: String) -> Unit

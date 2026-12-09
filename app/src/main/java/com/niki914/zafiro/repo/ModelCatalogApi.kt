@@ -17,18 +17,11 @@ import java.util.concurrent.TimeUnit
 
 private const val LOG_TAG = "niki914_zafiro_ModelCatalogApi"
 
-/** 一份 /models 响应的全部产出：下拉列表 + 各模型的云端事实。 */
 data class ModelCatalog(
     val ids: List<String>,
-    /** 以响应里的原始 model id 为键。 */
     val facts: Map<String, CloudModelFacts> = emptyMap(),
 )
 
-/**
- * 模型目录扫描：GET {endpoint→models} 取 `data[].id` 与限额字段。
- * 失败抛异常，调用方静默吞掉（失败 = 无事发生，只记日志）。
- * 不走代理；不解析能力 / 计费字段；无缓存、无分页。
- */
 internal object ModelCatalogApi {
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -53,7 +46,7 @@ internal object ModelCatalogApi {
                 }
             }
             .build()
-        // 短超时：配置页偶发请求，不阻塞；client 共享 base（连接池复用）
+        // WHY: short timeouts for settings UI catalog probe; clones SharedHttp to reuse connection pool.
         val client = SharedHttp.client.newBuilder()
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
@@ -72,7 +65,6 @@ internal object ModelCatalogApi {
         }
     }
 
-    /** 一次解析出 ids 和 facts，避免大响应体重复 parseToJsonElement。 */
     internal fun parseCatalog(body: String): ModelCatalog {
         return runCatching {
             val dataEntries = json.parseToJsonElement(body)
@@ -94,11 +86,6 @@ internal object ModelCatalogApi {
         }.getOrDefault(ModelCatalog(emptyList()))
     }
 
-    /**
-     * 把目录响应的形状压成一行：顶层键、条目数、首条的键与内容。
-     * 用途是摸清各 Provider 的 /models 究竟返回哪些字段（尤其是上下文窗口）。
-     * 只读不抛：诊断失败不能把请求路径带崩，失败只回原因。
-     */
     internal fun describeCatalogShape(body: String, previewChars: Int = 800): String {
         return runCatching {
             val root = json.parseToJsonElement(body).jsonObject
@@ -109,13 +96,9 @@ internal object ModelCatalogApi {
         }.getOrElse { "unreadable(${it.message})" }
     }
 
-    /** 只认 `data[].id`，空 id 丢掉，去重排序。 */
     internal fun parseModelIds(body: String): List<String> = parseCatalog(body).ids
 
-    /** 从同一份目录响应里提各模型的窗口与 max output，按原始 model id 键。
-     *  两个字段都缺的条目不入表（Provider 没报就留给下一层解析源）。
-     *  字段探测顺序（窗口）：context_window → context_length → max_input_tokens → top_provider.context_length；
-     *  （max output）：max_output_tokens → max_completion_tokens → max_tokens → top_provider.max_completion_tokens。 */
+    // WHY: field probe order is context_window -> context_length -> max_input_tokens -> top_provider; entries missing both limits are omitted.
     internal fun parseCatalogFacts(body: String): Map<String, CloudModelFacts> {
         return runCatching {
             json.parseToJsonElement(body)

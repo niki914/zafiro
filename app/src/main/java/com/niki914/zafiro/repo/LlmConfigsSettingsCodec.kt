@@ -15,9 +15,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-/**
- * 可用模型来源。
- */
 enum class AvailableModelSource(val wireId: String) {
     Custom("custom"),
     Remote("remote");
@@ -29,51 +26,30 @@ enum class AvailableModelSource(val wireId: String) {
     }
 }
 
-/**
- * 可用模型项。
- */
 data class AvailableModelItem(
     val id: String,
     val source: AvailableModelSource = AvailableModelSource.Custom,
 )
 
-/**
- * 一份 Saved Configuration（完整可切换的 LLM 接入配置）。
- * 包含可选的独立 prompt（留空则回退至 [LlmConfigsDocument.prompt] 全局提示词）；
- * proxy 属于网络接入层，随配置走。
- */
 data class SavedLlmConfig(
     val id: String,
     val name: String,
     val provider: String,
     val endpoint: String,
     val apiKey: String,
-    /** 当前应用生效的模型 ID（持久化键名保持 model）。 */
     val model: String,
-    /** 该配置下保存的可用模型列表（含用户添加与云端拉取的项）。 */
     val availableModels: List<AvailableModelItem> = emptyList(),
-    /** LlmProtocol.wireId；空串 = 未设置，运行时回落默认协议。 */
     val protocol: String,
-    /** 视觉模型开关（图片输入支持），默认关。 */
     val supportsImages: Boolean = false,
-    /** 独立 system prompt；空串 = 未设置，运行时回落全局提示词。 */
     val prompt: String = "",
     val proxy: String,
-    /** ThinkingLevel.wireValue；空串 = 不发送思考字段（Provider 默认行为）。 */
     val thinkingLevel: String = "",
-    /** 单次输出上限（max_output_tokens / max_tokens）；落盘原始文本（支持 1M/200k）。
-     *  空串/旧格式的 0/缺键 = 未设置，由 gateway 落云端或默认值。 */
     val maxTokensText: String = "",
-    /** 上下文窗口（Composer 环的分母）；落盘原始文本。空串/旧格式的 0/缺键 = 未设置。 */
     val contextWindowText: String = "",
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
 )
 
-/**
- * llm.saved_configs store 的文档结构：
- * {"active_id": "...", "prompt": "全局 system prompt", "configs": [...]}
- */
 data class LlmConfigsDocument(
     val activeId: String? = null,
     val prompt: String = "",
@@ -192,8 +168,7 @@ internal object LlmConfigsSettingsCodec {
             prompt = obj.string(PROMPT_KEY),
             proxy = obj.string(PROXY_KEY),
             thinkingLevel = obj.string(THINKING_LEVEL_KEY),
-            // 数字值经 obj.string() 读成字面文本（128000 → "128000"）。
-            // 空串与 0 都视为未设置。
+            // WHY: numeric JSON values are read as literal strings; blank or "0" means unset.
             maxTokensText = obj.string(MAX_TOKENS_KEY).trim().takeUnless { it == "0" }.orEmpty(),
             contextWindowText = obj.string(CONTEXT_WINDOW_TOKENS_KEY).trim()
                 .takeUnless { it == "0" }.orEmpty(),

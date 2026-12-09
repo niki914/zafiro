@@ -2,10 +2,6 @@ package com.niki914.zafiro.backup
 
 import java.io.File
 
-/**
- * 写出 `.zafiro`。搬家文件传 [BackupRequest.includeSecrets] = false，
- * 日后的应用前快照传 true。分区形态相同。
- */
 internal object BackupExporter {
 
     fun export(request: BackupRequest, snapshot: BackupSnapshot, output: File) {

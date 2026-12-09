@@ -8,7 +8,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
-/** Breeno 云配置提供者，按 action 路径暴露各 Hook 所需的类名、方法名、参数索引等配置项。 */
 object BreenoConfigProvider : BaseConfigProvider() {
 
     object CaptureInput {
@@ -158,8 +157,6 @@ object BreenoConfigProvider : BaseConfigProvider() {
         val feedbackUpvoteFlagEnabled: Boolean
             get() = getBoolean("$P.business.feedback_upvote_flag_default")
     }
-
-    // ---- private helpers ----
 
     private fun readConfigPairs(objectPath: String): List<Pair<String, Any>> =
         getObject(objectPath).mapNotNull { (key, value) ->

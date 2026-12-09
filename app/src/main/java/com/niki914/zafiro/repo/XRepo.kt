@@ -91,7 +91,7 @@ object XRepo {
         appContext = null
         store = XIpcDomainSettingsStore(null)
         installedStoreForTest = false
-        // 响应式 flow 是进程内单例状态：重置回声明默认值，测试互不污染。
+        // WHY: reset singleton flows to defaults so tests do not leak state.
         keepScreenOnField.flow.value = true
         alwaysShowMessageActionsField.flow.value = true
         alwaysShowDetailedToolOutputField.flow.value = false
@@ -239,12 +239,7 @@ object XRepo {
         return result
     }
 
-    /**
-     * 启动时补齐缺失的 seed py tools（按 name 判缺）。
-     *
-     * 只追加用户列表里没有的工具，不覆盖用户对同名工具的修改；
-     * 用户已删除的 seed 会被复活（tools 无删除墓碑，无法区分"未装过"与"删过"）。
-     */
+    // WHY: appends missing seed tools without overwriting user edits; deleted seeds reappear because there is no tombstone.
     suspend fun seedPyTools() {
         val context = context()
         updateJsonOrFalse(StoreDescriptorRegistry.TOOLS_PY_ID) { json ->
@@ -259,11 +254,6 @@ object XRepo {
         }
     }
 
-    // ---- app-state 单字段读写底座：新增设置只加一行字段声明，读写走通用函数 ----
-    // 全文档 read-modify-write（writeMutex 内串行，无 lost-update）；耗时日志由
-    // readJson/updateJson 中心层统一打，逐 setter 不再重复。
-
-    /** 普通字段：读盘直取，写盘走通用 read-modify-write。 */
     private class PlainAppStateField<T>(
         private val select: AppStateSettings.() -> T,
         private val update: AppStateSettings.(T) -> AppStateSettings,
@@ -274,11 +264,7 @@ object XRepo {
         suspend fun set(value: T) = XRepo.writeAppStateField(normalize(value), update)
     }
 
-    /**
-     * 响应式字段：附带进程内热更新 flow。构造时向 hydrateSteps 自注册，
-     * hydrateSettings 只需遍历执行，新增响应式设置无需手动登记。
-     * 语义与旧手写版一致：读时回填 flow，写时先同步 flow 再落盘。
-     */
+    // WHY: self-registers into hydrateSteps on construction so hydrateSettings() populates all reactive flows.
     private class ReactiveAppStateField<T>(
         default: T,
         private val select: AppStateSettings.() -> T,
@@ -322,7 +308,6 @@ object XRepo {
         update = { copy(lastOpenedConversationId = it) },
         normalize = { it.trim() },
     )
-    /** 应用内语言的进程内热更新通道（空串表示跟随系统；app 以外经 XSettings.appLanguageTag 读）。 */
     private val languageTagField = ReactiveAppStateField(
         default = "",
         select = { languageTag },
@@ -402,12 +387,10 @@ object XRepo {
     suspend fun setLoadLastConversationOnStartup(value: Boolean) =
         loadLastConversationOnStartupField.set(value)
 
-    /** 全局输入框草稿文本（跨会话/新建会话保持，冷启动自动恢复）。 */
     suspend fun draftText(): String = draftTextField.get()
 
     suspend fun setDraftText(text: String) = draftTextField.set(text)
 
-    /** Keep Alive 设置的进程内热更新通道：读时回填初值，写时同步。 */
     private val keepScreenOnField = ReactiveAppStateField(
         default = true,
         select = { keepScreenOn },
@@ -419,7 +402,6 @@ object XRepo {
 
     suspend fun setKeepScreenOn(value: Boolean) = keepScreenOnField.set(value)
 
-    /** 拒绝命令后停止本回合。app 以外经 XSettings.stopRoundOnCommandDeny 读。 */
     private val stopRoundOnCommandDenyField = ReactiveAppStateField(
         default = true,
         select = { stopRoundOnCommandDeny },
@@ -432,7 +414,6 @@ object XRepo {
 
     suspend fun setStopRoundOnCommandDeny(value: Boolean) = stopRoundOnCommandDenyField.set(value)
 
-    /** 消息操作行常显开关的进程内热更新通道：读时回填初值，写时同步。 */
     private val alwaysShowMessageActionsField = ReactiveAppStateField(
         default = true,
         select = { alwaysShowMessageActions },
@@ -446,7 +427,6 @@ object XRepo {
     suspend fun setAlwaysShowMessageActions(value: Boolean) =
         alwaysShowMessageActionsField.set(value)
 
-    /** 总是展示工具详细输出开关的进程内热更新通道：默认关闭（精简模式）。 */
     private val alwaysShowDetailedToolOutputField = ReactiveAppStateField(
         default = false,
         select = { alwaysShowDetailedToolOutput },
@@ -460,7 +440,6 @@ object XRepo {
     suspend fun setAlwaysShowDetailedToolOutput(value: Boolean) =
         alwaysShowDetailedToolOutputField.set(value)
 
-    /** 语音助手独享会话开关的进程内热更新通道：读时回填初值，写时同步。默认开启。 */
     private val voiceAssistantIsolatedSessionField = ReactiveAppStateField(
         default = true,
         select = { voiceAssistantIsolatedSession },
@@ -474,7 +453,6 @@ object XRepo {
     suspend fun setVoiceAssistantIsolatedSession(value: Boolean) =
         voiceAssistantIsolatedSessionField.set(value)
 
-    /** 悬浮球开关的进程内热更新通道：读时回填初值，写时同步。 */
     private val floatingBallEnabledField = ReactiveAppStateField(
         default = false,
         select = { floatingBallEnabled },
@@ -487,7 +465,6 @@ object XRepo {
 
     suspend fun setFloatingBallEnabled(value: Boolean) = floatingBallEnabledField.set(value)
 
-    /** 遥测上报开关的进程内热更新通道：读时回填初值，写时同步。 */
     private val telemetryEnabledField = ReactiveAppStateField(
         default = true,
         select = { telemetryEnabled },
@@ -499,7 +476,6 @@ object XRepo {
 
     suspend fun setTelemetryEnabled(value: Boolean) = telemetryEnabledField.set(value)
 
-    /** 常驻通知栏开关的进程内热更新通道 */
     private val residentNotificationEnabledField = ReactiveAppStateField(
         default = false,
         select = { residentNotificationEnabled },
@@ -513,7 +489,6 @@ object XRepo {
     suspend fun setResidentNotificationEnabled(value: Boolean) =
         residentNotificationEnabledField.set(value)
 
-    /** 回合事件通知开关的进程内热更新通道 */
     private val turnNotificationEnabledField = ReactiveAppStateField(
         default = false,
         select = { turnNotificationEnabled },
@@ -527,7 +502,6 @@ object XRepo {
     suspend fun setTurnNotificationEnabled(value: Boolean) =
         turnNotificationEnabledField.set(value)
 
-    /** 悬浮球自动展开开关的进程内热更新通道（app 以外的消费方经 XSettings 读）。 */
     private val floatingBallAutoExpandField = ReactiveAppStateField(
         default = true,
         select = { floatingBallAutoExpand },
@@ -541,7 +515,6 @@ object XRepo {
     suspend fun setFloatingBallAutoExpand(value: Boolean) =
         floatingBallAutoExpandField.set(value)
 
-    /** 悬浮球贴边停靠不透明度百分比的进程内热更新通道（10..100，默认 60）。 */
     private val floatingBallOpacityPercentField = ReactiveAppStateField(
         default = 60,
         select = { floatingBallOpacityPercent },
@@ -555,7 +528,6 @@ object XRepo {
     suspend fun setFloatingBallOpacityPercent(value: Int) =
         floatingBallOpacityPercentField.set(value)
 
-    /** 悬浮球贴边收起深度的进程内热更新通道（dp，0..35，默认 8）。 */
     private val floatingBallSubmergedOffsetDpField = ReactiveAppStateField(
         default = 8,
         select = { floatingBallSubmergedOffsetDp },
@@ -569,7 +541,6 @@ object XRepo {
     suspend fun setFloatingBallSubmergedOffsetDp(value: Int) =
         floatingBallSubmergedOffsetDpField.set(value)
 
-    /** Phone Use（屏幕控制）知情同意状态的进程内热更新通道（app 以外的消费方经 XSettings 读写）。 */
     private val phoneUseConsentGrantedField = ReactiveAppStateField(
         default = false,
         select = { phoneUseConsentGranted },
@@ -583,7 +554,6 @@ object XRepo {
     suspend fun setPhoneUseConsentGranted(value: Boolean) =
         phoneUseConsentGrantedField.set(value)
 
-    /** Markdown 排版缩放比例的进程内热更新通道：基准 1.0f。 */
     private val markdownScaleField = ReactiveAppStateField(
         default = 1.0f,
         select = { markdownScale },
@@ -596,7 +566,6 @@ object XRepo {
 
     suspend fun setMarkdownScale(value: Float) = markdownScaleField.set(value)
 
-    /** 首页模型选择器风格的进程内热更新通道：detailed/compact，默认 detailed。 */
     private val modelChooserStyleField = ReactiveAppStateField(
         default = "detailed",
         select = { modelChooserStyle },
@@ -609,11 +578,7 @@ object XRepo {
 
     suspend fun setModelChooserStyle(value: String) = modelChooserStyleField.set(value)
 
-    /**
-     * 回填型设置 flow 的统一冷启动回填：flow 初值是猜的默认值，必须有人调一次
-     * 读盘才能对齐真值。MainActivity.onCreate 同步调用。
-     * 响应式字段构造时已自注册到 hydrateSteps，新增无需手动登记。
-     */
+    // WHY: flows start with hardcoded defaults; MainActivity.onCreate must call this to sync persisted values.
     suspend fun hydrateSettings() {
         hydrateSteps.forEach { it() }
     }
@@ -651,10 +616,6 @@ object XRepo {
     internal suspend fun pinnedConversations(): List<PinnedConversation> =
         pinnedConversationsField.get()
 
-    /**
-     * 置顶/取消置顶一条会话。整个文档 read-modify-write 在 writeMutex 内串行，
-     * 同会话重复置顶只保留最新时刻。
-     */
     internal suspend fun setConversationPinned(
         conversationId: String,
         pinned: Boolean,
@@ -673,8 +634,6 @@ object XRepo {
     private val SCHEMA_WEB_SEARCH =
         """{"type":"object","properties":{"query":{"type":"string"},"engine":{"type":"string","enum":["all","baidu","sogou","ddg"],"description":"search engine; \"all\" (default) merges Baidu + Sogou + DuckDuckGo"},"max_results":{"type":"integer","description":"default: 8"}},"required":["query"]}"""
 
-    // Seed custom py tools 全量列表：新增 seed 时在此追加，
-    // seedPyTools() 每次启动补齐缺失，老用户升级后自动获得新工具。
     internal fun seedPyToolDefaults(context: Context): List<CustomPyTool> =
         listOf(
             seedWebSearchTool(context),
@@ -684,7 +643,6 @@ object XRepo {
             seedDownloadFileTool(context),
         )
 
-    // Seed custom py tools: code lives in res/raw，此处只负责组装。
     private fun seedWebSearchTool(context: Context) = CustomPyTool(
         name = "py_web_search",
         description = "Search the web (default: multi-engine merge of Baidu + Sogou + DuckDuckGo; or engine=baidu/sogou/ddg). Returns a list of {title, url, snippet}.",
@@ -695,7 +653,6 @@ object XRepo {
     private val SCHEMA_WEB_READ =
         """{"type":"object","properties":{"url":{"type":"string","description":"Page URL"},"keyword":{"type":"string","description":"Return only the section around this keyword"},"max_chars":{"type":"integer","description":"Max characters to return (default 6000)"},"timeout":{"type":"integer","description":"HTTP timeout seconds (default 25)"}},"required":["url"]}"""
 
-    // 抓取网页正文：与 py_web_search 配套，搜索只给摘要时读全文。
     private fun seedWebReadTool(context: Context) = CustomPyTool(
         name = "py_web_read",
         description = "Fetch a URL and extract readable article text. Optional keyword returns only the section around it. Companion to py_web_search when snippets are not enough.",
@@ -713,8 +670,7 @@ object XRepo {
     private val SCHEMA_INSTALL_APK =
         """{"type":"object","properties":{"url":{"type":"string","description":"APK direct URL"},"force":{"type":"boolean","description":"Overwrite install; skip if already installed by default"},"path":{"type":"string","description":"Optional download directory. Defaults to the app private downloads directory. External paths may require storage permission."}},"required":["url"]}"""
 
-    // 下载+安装大 APK 可能超过默认 30s，直接设到上限 120s。
-    // 默认下载目录在播种时烘进脚本（占位符替换）。
+    // WHY: large APK download+install exceeds 30s default, so timeout is raised to MAX_CUSTOM_PY_TOOL_TIMEOUT_MS.
     private fun seedInstallApkTool(context: Context) = CustomPyTool(
         name = "py_install_apk",
         description = "Download an APK from a URL and install it via su. The APK is saved to the app private downloads directory before install. Non-force by default: skips if the app is already installed; set force=true to overwrite.",
@@ -729,10 +685,6 @@ object XRepo {
     private val SCHEMA_DOWNLOAD_FILE =
         """{"type":"object","properties":{"url":{"type":"string","description":"URL of the file to download"},"filename":{"type":"string","description":"Optional filename; extracted from URL if omitted"},"path":{"type":"string","description":"Optional download directory. Defaults to the app private downloads directory. External paths may require storage permission."}},"required":["url"]}"""
 
-    // 从 URL 下载文件到私有 downloads 子目录；path 可指定其他目录（外部路径可能需要存储权限）。
-    // 默认目录在播种时烘进脚本（占位符替换），运行时零注入成本。
-    // 执行期存储权限预检由 CustomPyToolExecutor 经 ToolExecutionPreflight.ensurePathAccess 处理：
-    // 沙箱内路径直接放行；命中外部路径时挂起申请 Permission.STORAGE。
     private fun seedDownloadFileTool(context: Context) = CustomPyTool(
         name = "py_download_file",
         description = "Download a file from a URL and return its local file path. By default the file is saved to the app private downloads directory; prefer private directories unless you have a special reason.",
@@ -858,12 +810,6 @@ class AgentApi internal constructor(
     }
 }
 
-/**
- * Saved Configuration 多份保存的 LLM 接入配置（active 那份即生效配置）。
- * - 新建保存时置 active；编辑非 active 配置不改变归属
- * - 删除 active 后回落列表第一份；列表清空则回 onboarding 态
- * - prompt 为全局一份的行为层配置，不随配置切换
- */
 class LlmConfigsApi internal constructor(
     private val repo: XRepo,
 ) {
@@ -886,7 +832,6 @@ class LlmConfigsApi internal constructor(
 
     suspend fun active(): SavedLlmConfig? = document().activeConfig()
 
-    /** 全局 system prompt；空串 = 未设置。 */
     suspend fun prompt(): String = document().prompt
 
     suspend fun savePrompt(prompt: String) {
@@ -938,14 +883,13 @@ class LlmConfigsApi internal constructor(
         }
     }
 
-    /** @return null = 成功；非 null = 用户可读的失败原因 */
     suspend fun upsert(config: SavedLlmConfig): String? {
         val nowMillis = System.currentTimeMillis()
         val normalizedId = config.id.trim().ifBlank { newConfigId() }
         repo.updateJson(StoreDescriptorRegistry.LLM_CONFIGS_ID) { json ->
             val doc = LlmConfigsSettingsCodec.parse(json)
             val existing = doc.configs.firstOrNull { it.id == normalizedId }
-            // 编辑保存保留原 createdAt：列表按 createdAt 排序，不因编辑而重排
+            // WHY: preserve original createdAt on edit so list ordering does not jump.
             val createdAt = existing?.createdAt?.takeIf { it > 0L }
                 ?: config.createdAt.takeIf { it > 0L }
                 ?: nowMillis
@@ -966,7 +910,6 @@ class LlmConfigsApi internal constructor(
             } else {
                 doc.configs + normalizedConfig
             }
-            // 仅新建时自动生效；编辑保存不改变 active 归属（若已失效由读取方兑底）
             val nextActiveId = when {
                 !exists -> normalizedId
                 doc.configs.none { it.id == doc.activeId } -> normalizedId
@@ -1053,7 +996,6 @@ class LlmConfigsApi internal constructor(
         }
         if (!deleted) return
         bumpRevision()
-        // 删除后若无任何配置：回 onboarding 态（下次冷启动重新引导）
         if (list().isEmpty()) {
             repo.setOnboardingCompleted(false)
         }
@@ -1514,10 +1456,7 @@ class McpApi internal constructor(
     }
 }
 
-/**
- * 用户自定义的文本快捷动作（Actions 设置页 + TextActionActivity 的 sheet 数据源）。
- * list 顺序 = 文件顺序，列表页 index 与编辑页 target 一一对应。
- */
+// WHY: list order matches file order; list index maps 1:1 to editor target.
 class TextActionApi internal constructor(
     private val repo: XRepo,
 ) {
@@ -1525,7 +1464,6 @@ class TextActionApi internal constructor(
         return TextActionSettingsCodec.parseActions(repo.readJson(StoreDescriptorRegistry.TOOLS_TEXT_ACTIONS_ID))
     }
 
-    /** previousName 为 null 表示新建；否则先把同名旧项移除再落位，改名不产生重复条目。 */
     suspend fun replace(previousName: String?, action: RuntimeTextAction) {
         repo.updateJson(StoreDescriptorRegistry.TOOLS_TEXT_ACTIONS_ID) { json ->
             val actions = TextActionSettingsCodec.parseActions(json)
@@ -1563,10 +1501,7 @@ class TextActionApi internal constructor(
     }
 }
 
-/**
- * 用户自定义的快速提示词（Quick Prompts）。
- * list 顺序 = 文件顺序，列表页 index 与编辑页 target 一一对应。
- */
+// WHY: list order matches file order; list index maps 1:1 to editor target.
 class QuickPromptApi internal constructor(
     private val repo: XRepo,
 ) {
@@ -1577,7 +1512,6 @@ class QuickPromptApi internal constructor(
         return QuickPromptSettingsCodec.parsePrompts(repo.readJson(StoreDescriptorRegistry.PROMPTS_QUICK_ID))
     }
 
-    /** previousName 为 null 表示新建；否则先把同名旧项移除再落位，改名不产生重复条目。 */
     suspend fun replace(previousName: String?, prompt: RuntimeQuickPrompt) {
         repo.updateJson(StoreDescriptorRegistry.PROMPTS_QUICK_ID) { json ->
             val prompts = QuickPromptSettingsCodec.parsePrompts(json)
@@ -1618,14 +1552,12 @@ class QuickPromptApi internal constructor(
     }
 }
 
-/** 单条快速提示词：name 为触发词，prompt 为替换内容。 */
 data class RuntimeQuickPrompt(
     val name: String,
     val prompt: String,
     val enabled: Boolean = true,
 )
 
-/** 单条文本快捷动作：名字即会话标题资产，prompt 为动作模板。仅 app 进程内消费，不进 agent-runtime。 */
 data class RuntimeTextAction(
     val name: String,
     val prompt: String,
@@ -1639,7 +1571,7 @@ class McpServiceApi internal constructor(
 ) {
     private var loaded: RuntimeMcpServiceConfig? = null
 
-    // 以默认配置为种子，保证订阅者立刻拿到值：combine 的任一上游迟迟不发射会让整条链静默不工作。
+    // WHY: seeded with default config so downstream combine operators emit immediately.
     private val _configFlow = MutableStateFlow(RuntimeMcpServiceConfig())
     val configFlow: StateFlow<RuntimeMcpServiceConfig> = _configFlow.asStateFlow()
 
@@ -1735,28 +1667,19 @@ class CustomPyToolApi internal constructor(
         }
     }
 
-    /**
-     * 签名反射（纯读，不写盘）：提取 main 的基本类型标注与 docstring。
-     * 供上游自由编排顺序与取消——反射与写盘之间没有任何副作用，
-     * 因此取消掉这次调用等于这次保存从未发生。
-     *
-     * 失败时区分来源：脚本结构化报错与"代码没跑完"算代码问题，
-     * worker 不可用、客户端超时、返回不是 JSON 算应用内部问题。
-     */
+    // WHY: pure read with no disk side effects; distinguishes Internal runtime failures from Code errors.
     suspend fun introspect(code: String): CustomPyToolIntrospection {
         val executed = try {
             PyRuntime.exec(CustomPyToolHarness.buildIntrospection(code), INTROSPECTION_TIMEOUT_MS)
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
-            // worker 不可用 / 客户端超时 / Binder 异常：应用侧问题，非用户代码问题
             return CustomPyToolIntrospection(
                 error = t.message ?: "Python signature check failed.",
                 origin = ToolValidationOrigin.Internal,
             )
         }
         if (executed.timedOut) {
-            // worker 侧 join 超时（解释器还活着，是这段代码自己没有返回）：代码侧问题
             return CustomPyToolIntrospection(
                 error = "Signature check timed out. The tool code must return promptly.",
                 origin = ToolValidationOrigin.Code,
@@ -1774,7 +1697,6 @@ class CustomPyToolApi internal constructor(
         json["error"]?.jsonPrimitive?.contentOrNull?.let { type ->
             val line = json["line"]?.jsonPrimitive?.longOrNull
             val message = json["message"]?.jsonPrimitive?.contentOrNull ?: "Invalid tool code."
-            // 脚本结构化报错：语法错误、缺 main、注解缺失、顶层代码抛异常 —— 代码侧问题
             return CustomPyToolIntrospection(
                 error = if (line != null) "$message (line $line)" else message,
                 origin = ToolValidationOrigin.Code,
@@ -1830,9 +1752,6 @@ class CustomPyToolApi internal constructor(
     }
 }
 
-/**
- * 签名反射结果：成功时带 description/schemaJson，失败时带 [error] 与 [origin]。
- */
 data class CustomPyToolIntrospection(
     val description: String? = null,
     val schemaJson: String? = null,
@@ -1875,7 +1794,6 @@ class BuiltinToolApi internal constructor(
         return null
     }
 
-    // 写穿：组内成员在同一闭包内一次原子写，失败无部分提交。新成员无 flag → 回退 defaultEnabled。
     suspend fun setGroupEnabled(groupId: String, enabled: Boolean): ToolValidation? {
         val group = BuiltinToolGroups.find(groupId)
             ?: return ToolValidation("groupId", "Unknown builtin tool group.")
@@ -1887,7 +1805,7 @@ class BuiltinToolApi internal constructor(
         return null
     }
 
-    // 读端忽略未知工具名，写端丢弃孤儿 flag（下架/改名卫生），文件不累积旧键。
+    // WHY: filter out unregistered tool names on read/write to prune stale keys.
     private fun parseKnownFlags(json: String): Map<String, Boolean> {
         return ToolSettingsCodec.parseBuiltinEnabled(json)
             .filterKeys { name -> registry.find(name) != null }
