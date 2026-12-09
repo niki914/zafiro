@@ -30,13 +30,8 @@ import java.net.URI
 import java.util.UUID
 
 enum class ConfigureScene {
-    /** 首次引导：保存即创建第一份配置并置 active。 */
     Onboarding,
-
-    /** 设置页 Add 入口进入：品牌已选定，保存即新建并置 active。 */
     SettingsNew,
-
-    /** 编辑列表中已有的某份配置；保存不改变 active 归属。 */
     SettingsEdit,
 }
 
@@ -50,7 +45,6 @@ data class SavedConfigSummary(
     val isActive: Boolean,
 )
 
-/** 思考强度可选项：「Provider 默认」（空串 = 不发字段）+ 全部 ThinkingLevel。 */
 data class ThinkingLevelOption(val wire: String, val label: String)
 
 val THINKING_LEVEL_OPTIONS: List<ThinkingLevelOption> = listOf(
@@ -89,7 +83,6 @@ internal fun summariesOf(document: LlmConfigsDocument): List<SavedConfigSummary>
 data class ConfigureUiState(
     val scene: ConfigureScene = ConfigureScene.Onboarding,
     val providerSpec: ProviderSpec = ProviderSpecs.default,
-    /** null = 新建草稿（尚未持久化）。 */
     val editingConfigId: String? = null,
     val configNameInput: String = "",
     val endpointOverrideEnabled: Boolean = false,
@@ -97,11 +90,8 @@ data class ConfigureUiState(
     val modelInput: String = "",
     val apiKeyInput: String = "",
     val apiKeyVisible: Boolean = false,
-    /** LlmProtocol.wireId。 */
     val protocolWireId: String = LlmProtocol.Default.wireId,
-    /** ThinkingLevel.wireValue；空串 = 不发送思考字段（Provider 默认行为）。 */
     val thinkingLevelWire: String = "",
-    /** 视觉模型开关（图片输入支持），默认开。 */
     val supportsImages: Boolean = true,
     @param:StringRes val nameErrorResId: Int? = null,
     @param:StringRes val endpointErrorResId: Int? = null,
@@ -110,10 +100,8 @@ data class ConfigureUiState(
     val promptInput: String = "",
     val proxyInput: String = "",
     @param:StringRes val proxyErrorResId: Int? = null,
-    /** 单次输出上限输入框；未设置时回显默认值，清空 = 不设置（落默认值）。 */
     val maxTokensInput: String = "",
     @param:StringRes val maxTokensErrorResId: Int? = null,
-    /** 上下文窗口输入框（环的分母）；留空 = 不设置，由 gateway 兜底（默认 1M）。 */
     val contextWindowInput: String = "",
     @param:StringRes val contextWindowErrorResId: Int? = null,
     val isSaving: Boolean = false,
@@ -121,23 +109,14 @@ data class ConfigureUiState(
     val initialSettingsSnapshot: ConfigureSnapshot? = null,
     val savedConfigs: List<SavedConfigSummary> = emptyList(),
     val activeConfigId: String? = null,
-    /** 非 null 时应弹出端点不匹配确认弹窗。 */
     val pendingEndpointMismatch: EndpointMismatch? = null,
-    /** 模型目录扫描缓存：为空 = 不显示扫描按钮；非空 = 显示按钮。 */
     val modelCatalog: List<String> = emptyList(),
-    /** 当前配置保存的可用模型列表。 */
     val availableModels: List<AvailableModelItem> = emptyList(),
-    /** 模型目录刷新状态机。 */
     val catalogFetchStatus: ModelCatalogFetchStatus = ModelCatalogFetchStatus.Idle,
-    /** 非 null 时应弹出模型选择单。 */
     val showModelCatalogSheet: Boolean = false,
-    /** 是否展示添加可用模型弹窗。 */
     val showAddModelDialog: Boolean = false,
 )
 
-/**
- * 模型目录拉取状态机。
- */
 enum class ModelCatalogFetchStatus {
     Idle,
     Loading,
@@ -226,11 +205,7 @@ sealed interface ConfigureIntent {
     data object HideAddModelDialog : ConfigureIntent
     data class AddAvailableModel(val modelId: String) : ConfigureIntent
     data object RefreshModelCatalog : ConfigureIntent
-
-    /** 确认端点不匹配弹窗：点击更新。 */
     data object ConfirmEndpointMismatch : ConfigureIntent
-
-    /** 确认端点不匹配弹窗：点击保留/直接保存。 */
     data object CancelEndpointMismatch : ConfigureIntent
 }
 
@@ -243,13 +218,9 @@ sealed interface ConfigureEffect {
     data object FocusApiKey : ConfigureEffect
     data object FocusEndpoint : ConfigureEffect
     data object FocusProxy : ConfigureEffect
-
-    /** 配置删除成功，详情页应退出。 */
     data object ConfigDeleted : ConfigureEffect
 }
 
-/** 端点与协议不匹配时的弹窗参数。
- *  [Origin] 区分触发来源，决定弹窗文案与确认后的行为。 */
 data class EndpointMismatch(
     val protocol: String,
     val expectedEndpoint: String,
@@ -317,18 +288,12 @@ class ConfigureViewModel internal constructor(
 
     private companion object {
         private const val LOG_TAG = "niki914_zafiro_ConfigureViewModel"
-
-        /** 输入防抖：停手 50ms 才发； trailing + 取消在途 + 三元组去重。 */
         private const val CATALOG_DEBOUNCE_MS = 50L
     }
 
-    /** 已初始化过的入参；重进本页（返回上一页再回来）不重置已填内容。 */
+    // WHY: guard against re-initializing on composition re-entry so user drafts are not wiped.
     private var initializedKey: Triple<ConfigureScene, String?, String?>? = null
-
-    /** 在途的目录拉取（防抖 + 可取消）。 */
     private val catalogDebouncer: Debouncer = viewModelScope.debouncer(CATALOG_DEBOUNCE_MS)
-
-    /** 上次已拉取的三元组（endpoint/apiKey/protocol），去重用。 */
     private var lastCatalogKey: CatalogKey? = null
 
     override suspend fun handleIntent(intent: ConfigureIntent) {
@@ -467,11 +432,8 @@ class ConfigureViewModel internal constructor(
         initialProviderId: String?,
         configId: String?,
     ) {
-        // 页面离开组合后返回会重新触发 Initialize；同一个 VM（= 同一条导航条目）
-        // 只认第一次，否则 onboarding 填好的草稿会被抹掉、保存时还会撞上重名校验。
         val key = Triple(scene, initialProviderId, configId)
         if (key == initializedKey) return
-        // 拉取三元组跨初始化重置：不同配置页实例互不污染
         lastCatalogKey = null
         catalogDebouncer.cancel()
         runCatchingCancellable {
@@ -485,12 +447,10 @@ class ConfigureViewModel internal constructor(
                     initializeNew(document, initialProviderId)
 
                 ConfigureScene.SettingsEdit ->
-                    // configId 缺省时编辑当前生效配置；不存在则回落新建
                     initializeEdit(document, configId ?: document.activeId)
             }
-            // 成功才登记：读取失败时重进本页仍可重试
+            // WHY: record initializedKey only after load succeeds so failed loads can retry on re-entry.
             initializedKey = key
-            // 进页拉一次（Key 为空时内部短路，不发请求）
             scheduleCatalogFetch(immediate = true)
         }.onFailure { throwable ->
             val message = throwable.message ?: throwable::class.java.simpleName
@@ -519,7 +479,6 @@ class ConfigureViewModel internal constructor(
                 configNameInput = providerSpec.brandName,
                 endpointOverrideEnabled = false,
                 endpointInput = providerSpec.officialEndpoint,
-                // 个别 Provider 可提供稳定别名作为默认值；仍可在输入框中手动修改
                 modelInput = providerSpec.initialModelId.orEmpty(),
                 apiKeyInput = "",
                 apiKeyVisible = false,
@@ -532,7 +491,7 @@ class ConfigureViewModel internal constructor(
                 promptInput = "",
                 proxyInput = "",
                 proxyErrorResId = null,
-                // 不预填：留空让云端/默认值生效（预填会钉死用户值，云端永远不生效）
+                // WHY: leave blank so cloud/gateway defaults apply instead of pinning a static value.
                 maxTokensInput = "",
                 maxTokensErrorResId = null,
                 contextWindowInput = "",
@@ -542,7 +501,7 @@ class ConfigureViewModel internal constructor(
                 initialSettingsSnapshot = null,
                 savedConfigs = summariesOf(document),
                 activeConfigId = document.activeId,
-                // 新会话：目录缓存不跨页复用（同 VM 复用时旧名单不清会误回填）
+                // WHY: clear modelCatalog on init because the VM can be reused across config sessions.
                 modelCatalog = emptyList(),
                 availableModels = emptyList(),
                 catalogFetchStatus = ModelCatalogFetchStatus.Idle,
@@ -571,11 +530,9 @@ class ConfigureViewModel internal constructor(
                 scene = ConfigureScene.SettingsNew,
                 providerSpec = providerSpec,
                 editingConfigId = null,
-                // 默认名 = 品牌名（若重名则带编号），用户可改
                 configNameInput = defaultName,
                 endpointOverrideEnabled = false,
                 endpointInput = providerSpec.officialEndpoint,
-                // 个别 Provider 可提供稳定别名作为默认值；仍可在输入框中手动修改
                 modelInput = providerSpec.initialModelId.orEmpty(),
                 apiKeyInput = "",
                 apiKeyVisible = false,
@@ -588,7 +545,7 @@ class ConfigureViewModel internal constructor(
                 promptInput = "",
                 proxyInput = "",
                 proxyErrorResId = null,
-                // 不预填：留空让云端/默认值生效（预填会钉死用户值，云端永远不生效）
+                // WHY: leave blank so cloud/gateway defaults apply instead of pinning a static value.
                 maxTokensInput = "",
                 maxTokensErrorResId = null,
                 contextWindowInput = "",
@@ -597,14 +554,14 @@ class ConfigureViewModel internal constructor(
                 inlineError = null,
                 savedConfigs = summariesOf(document),
                 activeConfigId = document.activeId,
-                // 新会话：目录缓存不跨页复用（同 VM 复用时旧名单不清会误回填）
+                // WHY: clear modelCatalog on init because the VM can be reused across config sessions.
                 modelCatalog = emptyList(),
                 availableModels = emptyList(),
                 catalogFetchStatus = ModelCatalogFetchStatus.Idle,
                 showAddModelDialog = false,
                 showModelCatalogSheet = false,
             )
-            // 快照必须取自初始化后的状态，否则未修改也会被判为 dirty
+            // WHY: snapshot must reflect the initialized state so an untouched form is not marked dirty.
             next.copy(initialSettingsSnapshot = next.toSettingsSnapshot())
         }
     }
@@ -614,7 +571,6 @@ class ConfigureViewModel internal constructor(
             document.configs.firstOrNull { it.id == id.trim() }
         }
         if (target == null) {
-            // 目标配置不存在（已删除等）：按新建处理，品牌回落默认
             initializeNew(document, null)
             return
         }
@@ -640,7 +596,6 @@ class ConfigureViewModel internal constructor(
                 promptInput = target.prompt,
                 proxyInput = target.proxy,
                 proxyErrorResId = null,
-                // 落盘原始文本：空串 = 未设置（旧格式的 0 已在 codec 层归一为空），填过才回显用户值
                 maxTokensInput = target.maxTokensText,
                 maxTokensErrorResId = null,
                 contextWindowInput = target.contextWindowText,
@@ -649,24 +604,20 @@ class ConfigureViewModel internal constructor(
                 inlineError = null,
                 savedConfigs = summariesOf(document),
                 activeConfigId = document.activeId,
-                // 新会话：目录缓存不跨页复用（同 VM 复用时旧名单不清会误回填）
+                // WHY: clear modelCatalog on init because the VM can be reused across config sessions.
                 modelCatalog = emptyList(),
                 availableModels = target.availableModels,
                 catalogFetchStatus = ModelCatalogFetchStatus.Idle,
                 showAddModelDialog = false,
                 showModelCatalogSheet = false,
             )
-            // 快照必须取自初始化后的状态，否则未修改也会被判为 dirty
+            // WHY: snapshot must reflect the initialized state so an untouched form is not marked dirty.
             next.copy(initialSettingsSnapshot = next.toSettingsSnapshot())
         }
     }
 
-    /** 模型目录自动拉取：50ms trailing + 取消在途 + 三元组去重 + 空值短路。
-     *  缓存语义：成功覆盖（含空结果，空 = 藏按钮）；失败与空值短路保留旧缓存，只记日志；
-     *  仅当 modelInput 为空时用首个结果回填（手填内容永不覆盖）。 */
+    // WHY: debounces catalog fetch by 50ms, deduplicates by endpoint/key/protocol, and backfills modelInput only when blank.
     private fun scheduleCatalogFetch(immediate: Boolean = false) {
-        // 注意：handleIntent 已跑在 viewModelScope 的 intent 串行通道里；
-        // 这里走 Debouncer 防抖，取消语义经 debouncer 传递
         val delayMs = if (immediate) 0L else CATALOG_DEBOUNCE_MS
         catalogDebouncer.debounce(delayMs) {
             val state = currentState
@@ -676,7 +627,6 @@ class ConfigureViewModel internal constructor(
                 protocolWireId = state.protocolWireId,
             )
             if (key == lastCatalogKey) return@debounce
-            // 空值短路：Key 或 endpoint 为空直接不发，保留旧缓存
             if (key.endpoint.isBlank() || key.apiKey.isBlank()) return@debounce
             val protocol = LlmProtocol.fromWire(key.protocolWireId)
             val modelsUrl = EndpointInference.modelsUrl(key.endpoint, protocol)
@@ -684,8 +634,7 @@ class ConfigureViewModel internal constructor(
             lastCatalogKey = key
             runCatchingCancellable {
                 val catalog = dependencies.fetchModelCatalog(modelsUrl, key.apiKey, protocol)
-                // 云端事实随同一次响应落缓存：以 endpoint+model 为键，与「保存」解耦。
-                // 全缺字段（如 Google）时 facts 为空，不写，旧缓存保留。
+                // WHY: persist cloud model facts per endpoint+model independently of Save; skip empty facts to preserve existing cache.
                 if (catalog.facts.isNotEmpty()) {
                     runCatchingCancellable {
                         dependencies.saveModelFacts(key.endpoint, catalog.facts)
@@ -694,10 +643,8 @@ class ConfigureViewModel internal constructor(
                     }
                 }
                 val ids = catalog.ids
-                // 成功覆盖：空结果也写入（藏按钮），失败走 catch 保留旧缓存
                 updateState {
                     val merged = mergeAvailableModelsWithRemote(availableModels, ids)
-                    // 没走 Provider 默认 model ID（编辑区为空）时，拉到的首个直接回填，免开选择单
                     if (modelInput.isBlank() && ids.isNotEmpty()) {
                         copy(
                             modelCatalog = ids,
@@ -832,8 +779,7 @@ class ConfigureViewModel internal constructor(
             copy(
                 savedConfigs = summariesOf(document),
                 activeConfigId = document.activeId,
-                // 被删的是正在编辑的那份 → 表单切回新建态语义但场景不变，
-                // 用户下一次 Save 即视为新建
+                // WHY: deleting the currently edited config clears editingConfigId so the next Save creates a new config.
                 editingConfigId = editingConfigId?.takeIf { it != configId },
                 initialSettingsSnapshot = initialSettingsSnapshot?.takeIf {
                     editingConfigId != configId
@@ -849,14 +795,12 @@ class ConfigureViewModel internal constructor(
         }
         val newProtocol = LlmProtocol.fromWire(newProtocolWireId)
         val currentEndpoint = currentState.endpointInput.trim()
-        // 空白端点不校验不弹窗：保存时由必填校验报错，用户自己解决
         if (currentEndpoint.isBlank() ||
             EndpointInference.endpointMatchesProtocol(currentEndpoint, newProtocol)
         ) {
             switchProtocolQuietly(newProtocolWireId)
             return
         }
-        // 预置官方端点：静默更新后缀，不弹窗；自定义端点：确认后只换后缀
         if (EndpointInference.isPresetEndpoint(currentEndpoint)) {
             updateState {
                 copy(
@@ -883,7 +827,6 @@ class ConfigureViewModel internal constructor(
     }
 
     private suspend fun handleSave() {
-        // 先字段校验，再端点确认
         if (!validate()) return
         val currentProtocol = LlmProtocol.fromWire(currentState.protocolWireId)
         val currentEndpoint = currentState.endpointInput.trim()
@@ -891,7 +834,6 @@ class ConfigureViewModel internal constructor(
             saveConfig()
             return
         }
-        // 预置官方端点：静默更新后缀，不弹窗；自定义端点：确认后只换后缀
         if (EndpointInference.isPresetEndpoint(currentEndpoint)) {
             updateState {
                 copy(
@@ -957,7 +899,6 @@ class ConfigureViewModel internal constructor(
         scheduleCatalogFetch()
     }
 
-    /** 校验重名与必填字段；不通过时置错误并发焦点 Effect。 */
     private suspend fun validate(): Boolean {
         if (currentState.isSaving) {
             return false
@@ -1045,7 +986,7 @@ class ConfigureViewModel internal constructor(
                 val next = copy(
                     isSaving = false,
                     inlineError = null,
-                    // 新建保存自动置 active（repo 层行为）；编辑保存不动归属
+                    // WHY: repo auto-activates newly created configs; editing an existing config preserves activeId.
                     activeConfigId = if (current.editingConfigId == null) {
                         targetConfigId
                     } else {
@@ -1132,7 +1073,6 @@ private enum class ConfigureFieldTarget {
 
 private fun ConfigureUiState.firstInvalidField(): ConfigureFieldTarget? {
     return when {
-        // 与填写顺序一致：API Key → Model → Endpoint → Proxy → MaxTokens → ContextWindow
         apiKeyInput.trim().isBlank() -> ConfigureFieldTarget.ApiKey
         modelInput.trim().isBlank() -> ConfigureFieldTarget.Model
         endpointOverrideEnabled && endpointInput.trim().isBlank() -> ConfigureFieldTarget.Endpoint
@@ -1143,7 +1083,6 @@ private fun ConfigureUiState.firstInvalidField(): ConfigureFieldTarget? {
     }
 }
 
-/** 上下文窗口：留空 = 不设置（云端/默认兑底）；填了就必须能解析且 ≥ [MIN_CONTEXT_WINDOW]。 */
 private fun isValidContextWindow(value: String): Boolean {
     val trimmedValue = value.trim()
     if (trimmedValue.isBlank()) {
@@ -1155,7 +1094,6 @@ private fun isValidContextWindow(value: String): Boolean {
 
 private const val MIN_CONTEXT_WINDOW = 1_000L
 
-/** 单次输出上限：留空 = 不设置（云端/默认兑底）；填了就必须能解析且 ≥ [MIN_MAX_TOKENS]。 */
 private fun isValidMaxTokens(value: String): Boolean {
     val trimmedValue = value.trim()
     if (trimmedValue.isBlank()) {

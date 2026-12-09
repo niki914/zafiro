@@ -13,21 +13,12 @@ import com.niki914.uikit.infra.component.SettingExpandableTextItem
 import com.niki914.uikit.infra.component.settings.item.SettingsTokens
 import com.niki914.uikit.infra.shape.G2CardShape
 
-/**
- * 编辑详情页字段展开与焦点状态控制器。
- */
 data class EditableDetailFieldController<Field>(
     val expandedField: Field?,
     val onExpandedFieldChange: (Field?) -> Unit,
     val clearActiveField: () -> Unit,
 )
 
-/**
- * 记住并绑定表单字段控制器生命周期。
- *
- * @param requestedFocusField 外部（如保存校验失败时）请求展开焦点的字段。
- * @param onRequestedFocusHandled 外部请求焦点被响应后的回调。
- */
 @Composable
 fun <Field : Enum<Field>> rememberEditableDetailFieldController(
     requestedFocusField: Field?,
@@ -57,9 +48,6 @@ fun <Field : Enum<Field>> rememberEditableDetailFieldController(
     )
 }
 
-/**
- * 受控的可展开文本输入设置项。
- */
 @Composable
 fun <Field : Enum<Field>> SettingControlledExpandableTextItem(
     field: Field,
@@ -103,10 +91,6 @@ fun <Field : Enum<Field>> SettingControlledExpandableTextItem(
     )
 }
 
-/**
- * 直接绑定 [FormFieldSpec] 的受控文本输入设置项。
- * 标题自动由 [FormFieldSpec.labelRes] 解析，字段与控制器自动绑定。
- */
 @Composable
 fun <State, Field : Enum<Field>> SettingControlledExpandableTextItem(
     spec: FormFieldSpec<State, Field>,

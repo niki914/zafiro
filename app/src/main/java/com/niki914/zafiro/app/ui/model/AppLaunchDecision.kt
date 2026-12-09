@@ -8,7 +8,7 @@ import com.niki914.zafiro.repo.XRepo
 data class AppLaunchDecision(
     val initialPage: ZafiroPage,
     val onboardingCompleted: Boolean,
-    /** BCP-47 tag；空串 = 跟随系统。冷启动期间一次性应用，供 MainActivity 在 setContent 前调用。 */
+    // WHY: BCP-47 tag (empty = follow system), applied once in MainActivity before setContent.
     val languageTag: String,
 ) {
     companion object {

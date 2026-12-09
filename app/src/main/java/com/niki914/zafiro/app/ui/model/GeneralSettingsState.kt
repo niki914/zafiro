@@ -77,10 +77,7 @@ class GeneralSettingsViewModel :
         }
     }
 
-    /**
-     * 权限门：先静默查，缺了才跑默认链。申请不需要 UI 层参与（Activity 由
-     * ApplicationService 提供），所以它是个挂起端口，不是 effect。
-     */
+    // WHY: PermissionManager suspends using ApplicationService's Activity, so permission requests stay in the VM instead of UI effects.
     private suspend fun ensurePermission(permission: Permission): Boolean {
         val pm = requireService<PermissionManager>()
         return pm.status(permission) == PermissionState.GRANTED ||

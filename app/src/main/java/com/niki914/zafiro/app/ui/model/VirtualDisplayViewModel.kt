@@ -89,7 +89,7 @@ internal class VirtualDisplayViewModel :
         }
         updateState { copy(creatingPackageName = packageName) }
         try {
-            // 手动触发虚拟屏创建默认视为已授权知情同意
+            // WHY: manual virtual display launch counts as explicit phone-use consent.
             XRepo.setPhoneUseConsentGranted(true)
             when (val result = screens.open(OpenKind.VirtualDisplay, ownerConversationId = conversationId)) {
                 is OpenResult.Opened -> {

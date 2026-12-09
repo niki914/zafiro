@@ -36,17 +36,11 @@ sealed interface ZafiroPage : Page {
     val showBlurLayer: Boolean
         get() = true
 
-    /**
-     * 顶栏标题模式：Pinned = 小标题常驻（到顶时背景透明但标题照常显示）；
-     * Collapsible = 大标题在内容顶部，随滚动切换为小标题（设置 spec 页）。
-     */
+    // WHY: Pinned keeps the small title visible at top; Collapsible renders a large header that collapses on scroll.
     val titleMode: TitleBarMode
         get() = TitleBarMode.Pinned
 
-    /**
-     * 是否允许系统返回键驱动页面回退。false 时返回键不触发 pop，
-     * 用于 onboarding 入口页防止退回动画页。
-     */
+    // WHY: disabling backEnabled suppresses system back pop on one-way onboarding entry pages.
     val backEnabled: Boolean
         get() = true
 }
@@ -64,8 +58,6 @@ data object StartupPage : ZafiroPage {
 data object OnboardingThemePage : ZafiroPage {
     override val routeKey: String = "onboarding-theme"
     override val titleSpec: PageTitleSpec = ResTitle(R.string.ui_settings_general_group_appearance)
-
-    // onboarding 首次流程单向推进：隐藏左上角按钮 + 拦截返回键。
     override val leftAction: TopBarActionSpec? = null
     override val rightAction: TopBarActionSpec? = null
     override val backEnabled: Boolean = false
@@ -101,7 +93,6 @@ data class ConfigurePage(
 }
 
 data class SavedConfigDetailPage(
-    /** null = 新建（品牌选择后进入）。 */
     val configId: String?,
     val configName: String,
     val providerId: String? = null,
@@ -113,7 +104,7 @@ data class SavedConfigDetailPage(
     override val leftAction: TopBarActionSpec =
         TopBarActionSpec(icon = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back Button")
 
-    // Delete 由内容层 PageChrome 提供（生效中的配置不提供删除）
+    // WHY: rightAction is supplied dynamically via PageChrome so active configs cannot be deleted.
     override val rightAction: TopBarActionSpec? = null
 }
 
@@ -169,8 +160,6 @@ data class SettingsDetailPage(
     override val leftAction: TopBarActionSpec =
         TopBarActionSpec(icon = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back Button")
     override val rightAction: TopBarActionSpec? = null
-
-    // 全部组均渲染大标题页（ModelConfig 已迁移到 SettingsListPageContent）。
     override val titleMode: TitleBarMode = TitleBarMode.Collapsible
 }
 
