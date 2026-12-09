@@ -8,8 +8,6 @@ import org.junit.Test
 
 class ImageFormatTest {
 
-    // ── 魔数校验 ─────────────────────────────────────────────────────────
-
     @Test
     fun hasImageMagic_jpeg() {
         val jpeg =
@@ -64,8 +62,6 @@ class ImageFormatTest {
         assertFalse(ImageFormat.hasImageMagic(byteArrayOf(0xFF.toByte(), 0xD8.toByte())))
     }
 
-    // ── data URL ─────────────────────────────────────────────────────────
-
     @Test
     fun stripDataUrlPrefix_validPng() {
         val input = "data:image/png;base64,iVBORw0KGgo="
@@ -100,8 +96,6 @@ class ImageFormatTest {
         assertNull(ImageFormat.extractMimeFromDataUrl("iVBORw0KGgo="))
     }
 
-    // ── mime 规范化 ──────────────────────────────────────────────────────
-
     @Test
     fun normalizeMime_stripsParams() {
         assertEquals("image/jpeg", ImageFormat.normalizeMime("image/jpeg; charset=binary"))
@@ -112,8 +106,6 @@ class ImageFormatTest {
         assertEquals("image/jpeg", ImageFormat.normalizeMime(""))
     }
 
-    // ── 尺寸计算 ─────────────────────────────────────────────────────────
-
     @Test
     fun targetSize_smallImage_unchanged() {
         assertEquals(800 to 600, ImageFormat.targetSize(800, 600))
@@ -121,9 +113,7 @@ class ImageFormatTest {
 
     @Test
     fun targetSize_longEdgeClamped() {
-        // 4000x3000 → 长边 4000→1600 (scale 0.4), 像素 4000*3000*0.4²=1.92M > 1.5M
-        // 二次 scale: sqrt(1.5/1.92)=0.8839, 最终 scale=0.4*0.8839=0.3536
-        // w=4000*0.3536≈1414, h=3000*0.3536≈1061
+        // WHY: 4000x3000 at 0.4x (1600px long edge) yields 1.92M pixels, exceeding MAX_PIXELS (1.5M) and forcing a second downscale.
         val (w, h) = ImageFormat.targetSize(4000, 3000)
         assertTrue(w <= ImageFormat.MAX_LONG_EDGE)
         assertTrue(h <= ImageFormat.MAX_LONG_EDGE)
@@ -143,8 +133,6 @@ class ImageFormatTest {
         assertEquals(-1 to 100, ImageFormat.targetSize(-1, 100))
     }
 
-    // ── inSampleSize ─────────────────────────────────────────────────────
-
     @Test
     fun sampleSize_alreadySmall_returnsOne() {
         assertEquals(1, ImageFormat.sampleSize(800, 600, 1600, 1600))
@@ -152,8 +140,7 @@ class ImageFormatTest {
 
     @Test
     fun sampleSize_largeImage_picksPowerOfTwo() {
-        // 4000x3000 target 1414x1061
-        // sample=2 → 2000x1500 (≥target), sample=4 → 1000x750 (<target) → 返回 2
+        // WHY: sample=4 yields 1000x750 (< 1414x1061 target), so the largest power-of-two sample >= target is 2.
         assertEquals(2, ImageFormat.sampleSize(4000, 3000, 1414, 1061))
     }
 }

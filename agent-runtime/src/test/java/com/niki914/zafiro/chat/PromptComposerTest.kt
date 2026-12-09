@@ -14,8 +14,6 @@ import org.junit.Test
 
 class PromptComposerTest {
 
-    // --- Identity slot (stable tier) ---
-
     @Test
     fun compose_emptyAdditionalInstructionsUsesDefaultIdentity() {
         val result = PromptComposer().compose(
@@ -52,8 +50,6 @@ class PromptComposerTest {
         assertTrue(stableIdx < volatileIdx)
     }
 
-    // --- Memory section (volatile tier) ---
-
     @Test
     fun compose_omitsMemorySectionWhenNoMemoryItems() {
         val result = PromptComposer().compose(
@@ -79,8 +75,6 @@ class PromptComposerTest {
         assertTrue(result.finalSystemPrompt.contains("$sep\nMEMORY\n$sep"))
         assertTrue(result.finalSystemPrompt.contains("A\n§\nB"))
     }
-
-    // --- Tool context (stable tier) ---
 
     @Test
     fun compose_injectsExecutionRulesGuidanceWhenToolsExist() {
@@ -158,8 +152,6 @@ class PromptComposerTest {
         assertFalse(result.finalSystemPrompt.contains("Send a notification"))
         assertFalse(result.finalSystemPrompt.contains("<custom_py_tools>"))
     }
-
-    // --- Skill context (stable tier) ---
 
     @Test
     fun compose_omitsSkillContextWhenNoEnabledSkills() {
@@ -251,8 +243,6 @@ class PromptComposerTest {
         assertTrue(prompt.indexOf("<id>group-a/skill-a</id>") < prompt.indexOf("<id>skill-b</id>"))
     }
 
-    // --- Conditional guidance injection ---
-
     @Test
     fun compose_injectsMemoryGuidanceWhenMemorizeToolEnabled() {
         val result = PromptComposer().compose(
@@ -325,8 +315,6 @@ class PromptComposerTest {
         assertTrue(result.finalSystemPrompt.contains(PromptComposer.TASK_COMPLETION_GUIDANCE))
     }
 
-    // --- PromptComposer.buildMemoryItems ---
-
     @Test
     fun promptComposer_prefersMemoriesOverMemoryPrompt() {
         val items = PromptComposer.buildMemoryItems(
@@ -339,8 +327,6 @@ class PromptComposerTest {
         assertEquals(listOf("A", "B"), items)
         assertFalse(items.contains("legacy"))
     }
-
-    // --- Helpers ---
 
     private fun skill(
         id: String,
@@ -365,8 +351,6 @@ class PromptComposerTest {
             tool = FakeBuiltinTool(name = "load_skill"),
         )
     }
-
-    // --- Environment block (sandbox paths) ---
 
     @Test
     fun compose_emptySandboxPathsOmitsEnvironmentBlock() {
@@ -394,7 +378,7 @@ class PromptComposerTest {
         assertTrue(result.finalSystemPrompt.contains("/data/user/0/x/files/image_cache"))
         assertTrue(result.finalSystemPrompt.contains("/data/user/0/x/files/downloads"))
         assertTrue(result.finalSystemPrompt.contains("no storage permission required"))
-        // 环境块属于 stable tier：位于 memory（volatile）段之前
+        // WHY: Environment block belongs to the stable prompt tier so it must precede the volatile MEMORY section.
         val envIdx = result.finalSystemPrompt.indexOf("# Environment")
         val volatileIdx = result.finalSystemPrompt.indexOf("═══")
         assertTrue(envIdx in 0 until volatileIdx)

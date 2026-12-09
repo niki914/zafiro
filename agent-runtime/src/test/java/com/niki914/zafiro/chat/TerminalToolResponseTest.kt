@@ -114,8 +114,6 @@ class TerminalToolResponseTest {
         assertEquals("ssh", json["error"]!!.jsonObject["identity"]!!.jsonPrimitive.content)
     }
 
-    // ── Hermes-aligned flat responses ──────────────────────────────────────
-
     @Test
     fun commandSuccessFlat_onlyContainsStdoutStderrExitCode() {
         val json = parse(

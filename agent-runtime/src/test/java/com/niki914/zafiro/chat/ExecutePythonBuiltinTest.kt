@@ -50,8 +50,6 @@ class ExecutePythonBuiltinTest {
         return PyExecOutput(text, f, timedOut = false)
     }
 
-    // ---- success ----
-
     @Test
     fun invoke_validCodeAndDefaultTimeout_executesAndReturnsSuccess() = runTest {
         val result = invoke(
@@ -79,8 +77,6 @@ class ExecutePythonBuiltinTest {
         assertTrue(result.contains("ok"))
     }
 
-    // ---- missing code ----
-
     @Test
     fun invoke_missingCode_returnsFailure() = runTest {
         val result = invoke("{}")
@@ -95,8 +91,6 @@ class ExecutePythonBuiltinTest {
         assertTrue(result.contains("#!code: MISSING_CODE"))
     }
 
-    // ---- invalid json ----
-
     @Test
     fun invoke_invalidJson_returnsFailure() = runTest {
         val result = invoke("not-json")
@@ -110,8 +104,6 @@ class ExecutePythonBuiltinTest {
         assertTrue(result.contains("#!status: failure"))
         assertTrue(result.contains("#!code: INVALID_ARGUMENTS_JSON"))
     }
-
-    // ---- executor failure ----
 
     @Test
     fun invoke_executorThrows_returnsFailure() = runTest {
@@ -147,7 +139,6 @@ class ExecutePythonBuiltinTest {
                 exportDir = exportDir,
             )
             assertTrue(result.contains("ok"))
-            // 未截断：传输文件已被消费删除，导出目录无文件
             assertFalse(File(dir, "x").exists())
             assertEquals(0, exportDir.listFiles()?.size)
         } finally {
@@ -161,7 +152,8 @@ class ExecutePythonBuiltinTest {
         val dir = Files.createTempDirectory("pyexport").toFile()
         val exportDir = Files.createTempDirectory("pyexport").toFile()
         try {
-            val big = "x\n".repeat(30000) // 60KB > 50KB
+            // WHY: 60KB exceeds the 50KB inline truncation threshold.
+            val big = "x\n".repeat(30000)
             val result = invoke(
                 """{"code":"print('big')"}""",
                 executor = { _, _ -> fileOutput(big, dir) },
@@ -169,7 +161,6 @@ class ExecutePythonBuiltinTest {
             )
             assertTrue(result.contains("[Output truncated"))
             assertTrue(result.contains("[Full output: "))
-            // 传输文件被 move 到导出目录
             val exported = exportDir.listFiles()!!.single()
             assertEquals(big, exported.readText())
         } finally {
@@ -177,8 +168,6 @@ class ExecutePythonBuiltinTest {
             exportDir.deleteRecursively()
         }
     }
-
-    // ---- safety policy ----
 
     @Test
     fun invoke_policyBlocks_returnsFailure() = runTest {
@@ -203,8 +192,6 @@ class ExecutePythonBuiltinTest {
         assertTrue(result.contains("#!code: COMMAND_BLOCKED"))
         assertTrue(result.contains("Block su"))
     }
-
-    // ---- timeout clamping ----
 
     @Test
     fun invoke_timeoutBelowMin_clampsToOneSecond() = runTest {

@@ -27,12 +27,7 @@ import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
 
-/**
- * McpRefreshScheduler 单测（问题 4 修复，虚拟时间）：失败退避重试、
- * 部分失败不算成功签名、in-flight 期间配置变化不吞。
- * 不经过 LLMController / RealOkia（refreshMcpTools 持 RealOkia mutex 整个
- * 网络往返，#125——集成级构造 in-flight 窗口会死锁，故在此用假 Okia 隔离）。
- */
+// WHY: uses FakeOkia under virtual time because RealOkia holds its mutex across the network roundtrip, deadlocking in-flight window setups.
 @OptIn(ExperimentalCoroutinesApi::class)
 class McpRefreshSchedulerTest {
 
@@ -88,14 +83,13 @@ class McpRefreshSchedulerTest {
         val scheduler = McpRefreshScheduler(backgroundScope)
 
         scheduler.schedule(okia, "sig-A")
-        runCurrent() // 首次刷新失败 → 退避 1s 挂起
+        runCurrent()
         assertEquals(1, okia.refreshCalls)
 
         advanceTimeBy(1_000)
-        runCurrent() // 退避结束 → 重试成功
+        runCurrent()
         assertEquals(2, okia.refreshCalls)
 
-        // 成功签名已更新：同签名不再触发
         scheduler.schedule(okia, "sig-A")
         runCurrent()
         assertEquals(2, okia.refreshCalls)
@@ -103,7 +97,6 @@ class McpRefreshSchedulerTest {
 
     @Test
     fun partialFailure_doesNotMarkSignatureSuccess() = runTest {
-        // 部分服务器失败（failedServers 非空）不算成功 → 退避重试
         val okia = FakeOkia(
             refreshResult = { McpRefreshResult(listOf("s1"), listOf("s2")) }
         )
@@ -114,7 +107,7 @@ class McpRefreshSchedulerTest {
         assertEquals(1, okia.refreshCalls)
 
         advanceTimeBy(1_000)
-        runCurrent() // 重试发生（失败不被永久跳过）
+        runCurrent()
         assertEquals(2, okia.refreshCalls)
     }
 
@@ -130,19 +123,17 @@ class McpRefreshSchedulerTest {
         val scheduler = McpRefreshScheduler(backgroundScope)
 
         scheduler.schedule(okia, "sig-A")
-        runCurrent() // A 刷新挂起（in-flight）
+        runCurrent()
         assertEquals(1, okia.refreshCalls)
 
-        // 配置 A → B（in-flight 期间）：只更新 desired，不吞
         scheduler.schedule(okia, "sig-B")
         runCurrent()
-        assertEquals(1, okia.refreshCalls) // inFlight 挡住，不重复启动
+        assertEquals(1, okia.refreshCalls)
 
         gate.complete(Unit)
-        runCurrent() // A 完成 → 检查 desired=B ≠ success → 续刷 B
+        runCurrent()
         assertEquals(2, okia.refreshCalls)
 
-        // B 成功 → 同签名不再触发
         scheduler.schedule(okia, "sig-B")
         runCurrent()
         assertEquals(2, okia.refreshCalls)
@@ -164,15 +155,13 @@ class McpRefreshSchedulerTest {
         runCurrent()
         assertEquals(1, okia.refreshCalls)
 
-        advanceTimeBy(500) // 撞回合短退避
+        advanceTimeBy(500)
         runCurrent()
         assertEquals(2, okia.refreshCalls)
     }
 
     @Test
     fun forceSchedule_bypassesSignatureDedup() = runTest {
-        // 会话切换预热（#switch-refresh）：签名已成功也强制重刷；
-        // in-flight 去重仍生效（gate 挂住第二轮刷新验证不叠加）
         var gate: CompletableDeferred<Unit>? = null
         val okia = FakeOkia(
             refreshResult = {
@@ -186,18 +175,15 @@ class McpRefreshSchedulerTest {
         runCurrent()
         assertEquals(1, okia.refreshCalls)
 
-        // 同签名不触发
         scheduler.schedule(okia, "sig-A")
         runCurrent()
         assertEquals(1, okia.refreshCalls)
 
-        // force 跳过去重，重刷一次（gate 挂住保持 in-flight）
         gate = CompletableDeferred()
         scheduler.schedule(okia, "sig-A", force = true)
         runCurrent()
         assertEquals(2, okia.refreshCalls)
 
-        // 刷新进行中再 force：inFlight 去重，不叠加
         scheduler.schedule(okia, "sig-A", force = true)
         runCurrent()
         assertEquals(2, okia.refreshCalls)

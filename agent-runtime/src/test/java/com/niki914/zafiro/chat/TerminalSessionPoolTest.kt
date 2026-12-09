@@ -49,8 +49,7 @@ class TerminalSessionPoolTest {
 
     @Test
     fun interactiveReadsPreserveStdoutStderrArrivalOrder() = runTest {
-        // stdout/stderr 分两个 buffer 再拼接会让偏移互相平移、顺序被销毁（真机复现过挂死）。
-        // 采集必须按到达序进同一条流：交替 chunk 读回来必须仍是交替序。
+        // WHY: stdout and stderr must share a single arrival-ordered stream; separate buffers corrupt interleaved offsets.
         val chunks = MutableSharedFlow<TerminalTextChunk>(extraBufferCapacity = 64)
         val fakeRuntime = FakeTerminalRuntime().apply { streamForNextOpen = chunks }
         installFakeRuntime(fakeRuntime).use {
@@ -63,7 +62,7 @@ class TerminalSessionPoolTest {
                 chunks.tryEmit(TerminalTextChunk(OutputStream.STDERR, "err1\n", 1L))
                 chunks.tryEmit(TerminalTextChunk(OutputStream.STDOUT, "out2\n", 2L))
 
-                // 采集跑在池自己的 IO 作用域上，轮询等它追上（与 waitForAsyncCompletion 同理）
+                // WHY: collection runs on the pool's IO scope outside runTest virtual time, so poll until caught up.
                 val deadline = System.currentTimeMillis() + 2_000L
                 var text: String? = null
                 while (System.currentTimeMillis() < deadline) {
@@ -144,7 +143,6 @@ class TerminalSessionPoolTest {
                 Thread.sleep(20)
                 assertTrue(TerminalSessionPool.drainPendingNotifications().isNotEmpty())
 
-                // Start a second task and enqueue another notification
                 TerminalSessionPool.open(identity = "user")
                 TerminalSessionPool.startAsync(
                     session = "b002", command = "echo done", timeoutMs = 1_000L,
@@ -357,8 +355,6 @@ class TerminalSessionPoolTest {
         }
     }
 
-    // AC-12: After background command completes via invokeOnCompletion, the execution
-    // Mutex is auto-released. Verified by starting a blocking command right after.
     @Test
     fun startAsync_invokeOnCompletionReleasesMutex_allowsExecuteBlocking() = runTest {
         val fakeRuntime = FakeTerminalRuntime()
@@ -385,11 +381,6 @@ class TerminalSessionPoolTest {
         }
     }
 
-    /**
-     * F-08: notify_on_complete=true enqueues a notification that survives drain.
-     * After the async job completes, drainPendingNotifications returns the
-     * notification and a second drain is empty.
-     */
     @Test
     fun startAsync_notifyOnComplete_enqueuesAndDrainsNotification() = runTest {
         val fakeRuntime = FakeTerminalRuntime()
@@ -401,8 +392,7 @@ class TerminalSessionPoolTest {
                     notifyOnComplete = true,
                 )
                 waitForAsyncCompletion("a001")
-                // The invokeOnCompletion callback runs on the IO dispatcher;
-                // give it a chance to finish enqueuing the notification.
+                // WHY: invokeOnCompletion runs on Dispatchers.IO, so wait briefly for notification enqueuing.
                 Thread.sleep(20)
 
                 val firstDrain = TerminalSessionPool.drainPendingNotifications()
@@ -415,10 +405,6 @@ class TerminalSessionPoolTest {
         }
     }
 
-    /**
-     * readSession returns TimedOut (not Exited) when the background command
-     * timed out.
-     */
     @Test
     fun readSession_asyncCompletedWithTimeout_returnsTimedOut() = runTest {
         val fakeRuntime = FakeTerminalRuntime()
@@ -440,10 +426,6 @@ class TerminalSessionPoolTest {
         }
     }
 
-    /**
-     * readSession merges stdout + stderr into the output field for both
-     * running and completed states.
-     */
     @Test
     fun readSession_mergesStdoutAndStderr() = runTest {
         val fakeRuntime = FakeTerminalRuntime()
@@ -466,10 +448,6 @@ class TerminalSessionPoolTest {
         }
     }
 
-    /**
-     * readSession returns a fixed elapsed_seconds after completion,
-     * not a value that grows with wall-clock time after the task ends.
-     */
     @Test
     fun readSession_elapsedSecondsStableAfterCompletion() = runTest {
         val fakeRuntime = FakeTerminalRuntime()
@@ -488,10 +466,6 @@ class TerminalSessionPoolTest {
         }
     }
 
-    /**
-     * readSession returns Crashed when the background job throws an unexpected
-     * exception inside exec(). The error message and elapsed_seconds are preserved.
-     */
     @Test
     fun readSession_unexpectedErrorInExec_returnsCrashed() = runTest {
         val fakeRuntime = FakeTerminalRuntime()
@@ -514,10 +488,6 @@ class TerminalSessionPoolTest {
         }
     }
 
-    /**
-     * When notify_on_complete is set and the background job throws, the
-     * completion notification includes the exception message.
-     */
     @Test
     fun startAsync_unexpectedErrorWithNotifyOnComplete_enqueuesErrorNotification() = runTest {
         val fakeRuntime = FakeTerminalRuntime()
@@ -544,20 +514,17 @@ class TerminalSessionPoolTest {
         val fakeRuntime = FakeTerminalRuntime()
         installFakeRuntime(fakeRuntime).use {
             installHandles("a001", "b002").use {
-                // Tenant 1 打开 session a001
                 kotlinx.coroutines.withContext(AgentTenantContext("tenant-1")) {
                     val outcome = TerminalSessionPool.open(identity = "user")
                     assertTrue(outcome is TerminalOpenOutcome.Success)
                     assertEquals("a001", (outcome as TerminalOpenOutcome.Success).session)
                 }
 
-                // Tenant 2 打开 session b002
                 kotlinx.coroutines.withContext(AgentTenantContext("tenant-2")) {
                     val outcome = TerminalSessionPool.open(identity = "user")
                     assertTrue(outcome is TerminalOpenOutcome.Success)
                     assertEquals("b002", (outcome as TerminalOpenOutcome.Success).session)
 
-                    // Tenant 2 尝试读取或执行 Tenant 1 的 a001 -> 必须报 SessionNotFound
                     val readCross = TerminalSessionPool.readSession("a001")
                     assertTrue(readCross is TerminalReadOutcome.SessionNotFound)
 
@@ -565,7 +532,6 @@ class TerminalSessionPoolTest {
                     assertTrue(execCross is TerminalCommandOutcome.SessionNotFound)
                 }
 
-                // 释放 Tenant 1 的终端 -> 仅关闭 a001，b002 依然存活
                 TerminalSessionPool.closeTenantSessions("tenant-1")
 
                 kotlinx.coroutines.withContext(AgentTenantContext("tenant-2")) {
@@ -576,15 +542,8 @@ class TerminalSessionPoolTest {
         }
     }
 
-    /**
-     * 轮询 [TerminalSessionPool.readSession] 直到异步任务离开运行态，随后由调用方断言最终结果。
-     * execJob 跑在池自己的 [kotlinx.coroutines.Dispatchers.IO] 作用域上（见 getRuntimeHolder），
-     * [runTest] 不会推进它，只能轮询桥接。
-     *
-     * 两个边界都要容忍：Running（IO 线程还在跑）与 NotBackground（读取落在任务登记 / 清理的
-     * 边界上）。用墙钟设上限并在两次轮询之间让出 CPU：之前那个 500 次无间隔紧循环在机器负载高时
-     * 会在 IO 线程完成一次 exec 之前就烧完次数，导致用例偶发失败。
-     */
+    // WHY: execJob runs on Dispatchers.IO outside runTest, so poll with a wall-clock timeout and yield between checks.
+    // WHY: tolerate both Running and NotBackground during job registration/cleanup boundaries.
     private suspend fun waitForAsyncCompletion(session: String) {
         val deadline = System.currentTimeMillis() + ASYNC_WAIT_TIMEOUT_MS
         while (System.currentTimeMillis() < deadline) {
@@ -623,7 +582,6 @@ class TerminalSessionPoolTest {
         val openedCwds = mutableListOf<String?>()
         var closeAllCount = 0
 
-        /** 下一次 open() 的会话用这条输出流（供交互式采集测试注入）。 */
         var streamForNextOpen: Flow<TerminalTextChunk>? = null
 
         override suspend fun open(
@@ -676,7 +634,6 @@ class TerminalSessionPoolTest {
     }
 
     private companion object {
-        /** [waitForAsyncCompletion] 的墙钟上限与轮询间隔：exec 跑在池的 IO 作用域上，只能轮询桥接。 */
         const val ASYNC_WAIT_TIMEOUT_MS = 5_000L
         const val ASYNC_POLL_INTERVAL_MS = 5L
 

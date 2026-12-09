@@ -67,7 +67,7 @@ class LoadSkillBuiltinTest {
                 loadedSkills = mapOf(
                     "skill-a" to loadedSkill(
                         "skill-a",
-                        // 总字节 > 50KB（每行 300 字节 × 200 行），行数未超限
+                        // WHY: 200 lines x ~300 bytes (~60KB) exceeds the 50KB byte limit while staying under the 2000-line limit.
                         content = (1..200).joinToString("\n") { "line $it " + "x".repeat(290) },
                     )
                 )

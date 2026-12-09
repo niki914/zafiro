@@ -7,14 +7,7 @@ import org.junit.rules.TestRule
 import org.junit.runner.Description
 import org.junit.runners.model.Statement
 
-/**
- * JVM unit tests run without the Android framework: the default backend on
- * the Android source set ([com.niki914.logging.LogcatBackend]) would throw
- * "android.util.Log not mocked" whenever business code emits a log.
- *
- * Installs a no-op backend for the duration of each test so production
- * logging calls stay safe in unit tests.
- */
+// WHY: JVM unit tests lack android.util.Log, so LogcatBackend throws unless replaced with a no-op backend.
 class SilentLoggerRule : TestRule {
 
     override fun apply(base: Statement, description: Description): Statement =
@@ -26,9 +19,7 @@ class SilentLoggerRule : TestRule {
                         tag: String,
                         msg: String,
                         throwable: Throwable?
-                    ) {
-                        // no-op
-                    }
+                    ) {}
                 })
                 base.evaluate()
             }

@@ -11,10 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
-/**
- * 用 runBlocking（真实时间）而不是 runTest（虚拟时钟）：
- * 超时路径依赖 withTimeout 对真实阻塞线程的取消，虚拟时钟下时序不可控。
- */
+// WHY: uses runBlocking instead of runTest because timeout paths rely on withTimeout cancelling real blocking threads.
 class PyRuntimeTest {
 
     @get:Rule
@@ -38,7 +35,7 @@ class PyRuntimeTest {
         }
 
         override fun ping(): String? {
-            // 只在第一次 ping 阻塞：重连后的第二次 ping 应恢复正常（模拟新进程）
+            // WHY: only the first ping blocks so the post-reconnect retry succeeds as a fresh worker.
             val block = if (pingCalls++ == 0) pingBlockMs else 0L
             if (block > 0) Thread.sleep(block)
             return "0"
@@ -87,7 +84,8 @@ class PyRuntimeTest {
             PyRuntime.testService = it
             PyRuntime.pingTimeoutMsOverride = 200
         }
-        fake.execBlockMs = 10_000L // blocks past the withTimeout wrapper (30ms + 2s grace)
+        // WHY: 10s exceeds the withTimeout wrapper (30ms + 2s grace).
+        fake.execBlockMs = 10_000L
 
         var caught: Throwable? = null
         try {
@@ -106,11 +104,11 @@ class PyRuntimeTest {
             PyRuntime.testService = it
             PyRuntime.pingTimeoutMsOverride = 200
         }
-        fake.pingBlockMs = 10_000L // interpreter unresponsive
+        fake.pingBlockMs = 10_000L
 
         val result = PyRuntime.exec("print('hi')", 30L)
 
-        // 测试模式无法真正重连：kill 后复用同一 fake 重试（生产路径是重新 bind 新进程）
+        // WHY: test mode reuses the same fake instance after kill instead of binding a new worker process.
         assertTrue(fake.killed)
         assertEquals(1, fake.execCalls)
         assertEquals("ok", result.output)
@@ -118,19 +116,18 @@ class PyRuntimeTest {
 
     @Test
     fun `kill after reconnect still hard-stops the in-flight exec`() = runBlocking {
-        // P1 回归：健康检查失败触发 killAndReconnect 后，重连的在途 exec
-        // 必须仍处于终止保护内——终止键不能因 pythonUsed 被重置而放行。
+        // WHY: killAndReconnect must keep pythonUsed armed so a subsequent kill() still terminates the retried exec.
         val fake = FakeWorker().also {
             PyRuntime.testService = it
             PyRuntime.pingTimeoutMsOverride = 200
         }
-        fake.pingBlockMs = 10_000L // 首次 ping 卡死 → killAndReconnect（kill #1）
+        fake.pingBlockMs = 10_000L
 
-        PyRuntime.exec("print('hi')", 30L) // 重连后 retry 成功
+        PyRuntime.exec("print('hi')", 30L)
 
-        PyRuntime.kill() // 终止键
+        PyRuntime.kill()
 
-        assertEquals(2, fake.killCount) // #1 来自 ping 卡死，#2 来自终止键
+        assertEquals(2, fake.killCount)
     }
 
     @Test

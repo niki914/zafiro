@@ -1,4 +1,3 @@
-// 保护：历史会话上下文按 keepTurns 倒数裁剪的纯逻辑；多轮保留、工具调用闭环、无压缩透传、滚动多重压缩与边界截断不得错位或截断
 package com.niki914.zafiro.chat.compaction
 
 import com.niki914.okia.message.AssistantMessage
@@ -82,9 +81,9 @@ class ContextPrunerTest {
         assertEquals(6, result.prunedCount)
         val expected = listOf(
             summaryMsg,
-            history[6], history[7], // u4, a4
-            history[8], history[9], // u5, a5
-            history[11],           // u6
+            history[6], history[7],
+            history[8], history[9],
+            history[11],
         )
         assertEquals(expected, result.messages)
     }
@@ -130,11 +129,11 @@ class ContextPrunerTest {
         )
         val result = ContextPruner.prune(history)
         assertTrue(result.hasCompacted)
-        assertEquals(3, result.prunedCount) // u1, a1, summary1
+        assertEquals(3, result.prunedCount)
         val expected = listOf(
             summary2,
-            history[3], history[4], // u2, a2
-            history[6], history[7], // u3, a3
+            history[3], history[4],
+            history[6], history[7],
         )
         assertEquals(expected, result.messages)
     }
@@ -164,7 +163,7 @@ class ContextPrunerTest {
         )
         val result = ContextPruner.prune(history)
         assertTrue(result.hasCompacted)
-        assertEquals(2, result.prunedCount) // u1, a1 pruned
+        assertEquals(2, result.prunedCount)
         assertEquals(listOf(summaryMsg, history[2], history[3]), result.messages)
     }
 }

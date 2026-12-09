@@ -1,4 +1,3 @@
-// 保护：AgentSessionEngine 与 MCP 发现时序、签名状态机及工具注册契约
 package com.niki914.zafiro.chat
 
 import com.niki914.okia.Okia
@@ -41,14 +40,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
-/**
- * T2b MCP 装配与发现时序（方案 B，D-T2B-3）：
- * - 装配：McpServerDefinition.Http → OkiaConfig.mcpServers（update 写入）
- * - 时序不变量：首次 refresh 恰好触发 1 次 discoverTools（启动 eager）；
- *   签名未变不刷；配置变化再刷；失败也更新签名（防风暴）
- * - 发现结果注册进 engine.toolRegistry（wireName = mcp__server__tool）
- * 全程 fake（RecordingMcpClient），无真实网络。
- */
 class AgentSessionEngineMcpTest {
 
     @get:Rule
@@ -78,7 +69,6 @@ class AgentSessionEngineMcpTest {
 
         recording.awaitDiscoveryCalls(1)
         assertEquals(listOf("server1"), recording.discoveredServers.map { it.name })
-        // 发现结果注册进 registry（wireName 前缀 mcp__）
         val wireNames = engine.toolRegistry.snapshot().map { it.descriptor.wireName }
         assertTrue(wireNames.any { it.startsWith("mcp__server1__") })
     }
@@ -93,7 +83,6 @@ class AgentSessionEngineMcpTest {
 
         engine.refresh()
         recording.awaitDiscoveryCalls(1)
-        // 同配置再 refresh：签名未变 → 不触发
         engine.refresh()
         recording.awaitDiscoveryCalls(1)
     }
@@ -112,7 +101,6 @@ class AgentSessionEngineMcpTest {
         engine.refresh()
         recording.awaitDiscoveryCalls(1)
 
-        // 服务器变化（新增 server2）→ 签名变化 → 重新发现
         installGateway(
             server("server1", "http://127.0.0.1:3001/mcp"),
             server("server2", "http://127.0.0.1:3002/mcp")
@@ -127,12 +115,10 @@ class AgentSessionEngineMcpTest {
 
     @Test
     fun refresh_retriesDiscoveryAfterFailure() = runTest {
-        // 问题 4 修复：失败不再记为成功——第一次失败后，退避重试直至成功，
-        // 服务器暂时不可用不导致 MCP 整会话不可用。
         val recording = RecordingMcpClient(
             results = mapOf("server1" to listOf(McpDiscoveredTool("echo", "Echo", null))),
             failWith = IllegalStateException("connection refused"),
-            failTimes = 1, // 第一次失败，之后成功
+            failTimes = 1,
         )
         installGateway(server("server1", "http://127.0.0.1:3001/mcp"))
         engine.okiaFactory = okiaFactoryWith(recording)
@@ -140,7 +126,6 @@ class AgentSessionEngineMcpTest {
         engine.refresh()
         recording.awaitDiscoveryCalls(1)
         assertTrue(recording.failures > 0)
-        // 退避重试后成功：工具最终注册（失败不阻塞重试）
         recording.awaitDiscoveryCalls(2)
         val wireNames = engine.toolRegistry.snapshot().map { it.descriptor.wireName }
         assertTrue(wireNames.any { it.startsWith("mcp__server1__") })
@@ -148,15 +133,12 @@ class AgentSessionEngineMcpTest {
 
     @Test
     fun refresh_partialServerFailureDoesNotMarkSignatureSuccess() = runTest {
-        // 问题 4：部分服务器失败（failedServers 非空）不算成功签名——
-        // 退避重试发生，失败服务器不被永久跳过（旧行为：一次尝试后
-        // 同签名永不重刷）。
         val recording = RecordingMcpClient(
             results = mapOf(
                 "server1" to listOf(McpDiscoveredTool("echo", "Echo", null)),
                 "server2" to listOf(McpDiscoveredTool("getWeather", "Weather", null)),
             ),
-            failServerNames = setOf("server2"), // server2 持续失败
+            failServerNames = setOf("server2"),
         )
         installGateway(
             server("server1", "http://127.0.0.1:3001/mcp"),
@@ -165,12 +147,10 @@ class AgentSessionEngineMcpTest {
         engine.okiaFactory = okiaFactoryWith(recording)
 
         engine.refresh()
-        recording.awaitDiscoveryCalls(2) // 首轮全量刷（两台各一次）
+        recording.awaitDiscoveryCalls(2)
         assertTrue(recording.failures > 0)
-        // 退避重试：server2 失败后仍再刷（旧行为在首轮失败后即停止）
         recording.awaitDiscoveryCalls(4)
 
-        // 部分成功也注册：server1 工具已进 registry
         val wireNames = engine.toolRegistry.snapshot().map { it.descriptor.wireName }
         assertTrue(wireNames.any { it.startsWith("mcp__server1__") })
     }
@@ -197,8 +177,6 @@ class AgentSessionEngineMcpTest {
         assertEquals(true, seen.enabled)
         assertEquals(mapOf("Authorization" to "Bearer x"), seen.headers)
     }
-
-    // ── helpers ─────────────────────────────────────────────────────────────
 
     private fun installGateway(vararg servers: RuntimeMcpServer) {
         installRuntimeSettingsGatewayForTest(
@@ -234,7 +212,6 @@ class AgentSessionEngineMcpTest {
         ) {
             endpoint = "https://example.com/v1"
             apiKey = "test-key"
-            // 与生产一致：注入 LLMController 持有的注册表（MCP 发现注册进它）
             toolRegistry = engine.toolRegistry
         }
     }
@@ -309,8 +286,7 @@ class AgentSessionEngineMcpTest {
         ): McpCallResult = McpCallResult(isError = false, content = emptyList())
 
         suspend fun awaitDiscoveryCalls(expected: Int) {
-            // runTest 使用虚拟时间，后台刷新跑在 Dispatchers.IO（真实线程），
-            // 虚拟 delay 不会推进——用真实时间轮询等待。
+            // WHY: background refresh runs on Dispatchers.IO outside runTest virtual time, so poll on Dispatchers.Default.
             withContext(Dispatchers.Default.limitedParallelism(1)) {
                 withTimeout(5_000) {
                     while (true) {
@@ -318,8 +294,7 @@ class AgentSessionEngineMcpTest {
                         if (count >= expected) break
                         delay(10)
                     }
-                    // 让后台刷新彻底收尾（McpDiscovery 注册/合并 + finally 释放
-                    // inFlight），避免下一次 refresh 的 CAS 撞上未完成的前一次
+                    // WHY: wait for background refresh finally block to clear inFlight before the next refresh CAS.
                     delay(300)
                 }
             }

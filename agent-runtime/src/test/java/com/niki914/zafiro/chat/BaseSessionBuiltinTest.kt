@@ -1,5 +1,3 @@
-// 保护：BaseSessionBuiltin 的别名寻址映射、PTY回显环境下的Sentinel退出码提取、同步超时优雅降级、多会话生命周期解绑，
-// 以及交互输入的规则前检与已完成命令的重复读契约；输入错误别名、超时或回显干扰会破坏它
 package com.niki914.zafiro.chat
 
 import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolRequest
@@ -37,7 +35,7 @@ class BaseSessionBuiltinTest {
 
     @Before
     fun setUp() {
-        // base 现在统一跑执行规则前检，前检依赖 settings gateway
+        // WHY: BaseSessionBuiltin runs execution-rule preflight on every invocation, which requires the settings gateway.
         installRuntimeSettingsGatewayForTest()
     }
 
@@ -60,12 +58,10 @@ class BaseSessionBuiltinTest {
         var autoRespondExitCode: Int? = null
         var autoRespondOutput: String = "ok\n"
 
-        /** 假死会话：默认全部存活；个别用例把句柄放进来模拟掉线/被回收。 */
         val deadSessions = mutableSetOf<String>()
 
         override fun isSessionAlive(sessionId: String): Boolean = sessionId !in deadSessions
 
-        /** 默认按无 PTY 的本地会话说事；需要走 Ctrl-C 作废的用例把它拨到 true。 */
         var ctrlCAbort = false
 
         override val supportsCtrlCAbort: Boolean get() = ctrlCAbort
@@ -97,7 +93,7 @@ class BaseSessionBuiltinTest {
             sentPayloads.add(sessionId to text)
             val exitCode = autoRespondExitCode
             if (exitCode != null) {
-                // token 位于 payload 的 "$__t" "<token>" 处
+                // WHY: BaseSessionBuiltin wraps commands with sentinel token at "$__t" "<token>".
                 val token = text.substringAfter("\"\$__t\" \"", "").substringBefore("\"")
                 if (token.isNotEmpty()) {
                     appendOutput(
@@ -110,7 +106,7 @@ class BaseSessionBuiltinTest {
         }
 
         override suspend fun readRawOutput(sessionId: String): String? {
-            // 模拟采集管道有延迟：前 N 次读还看不到已经 append 的内容
+            // WHY: simulates collection pipeline lag where the first N reads miss newly appended output.
             val visibleAfter = bufferVisibleAfterReads
             if (visibleAfter != null) {
                 readCount += 1
@@ -119,7 +115,6 @@ class BaseSessionBuiltinTest {
             return sessionBuffers[sessionId]?.toString()
         }
 
-        /** 模拟尾部（含哨兵标记）还在采集管道里往外走。 */
         var bufferVisibleAfterReads: Int? = null
         private var readCount = 0
 
@@ -127,8 +122,6 @@ class BaseSessionBuiltinTest {
             sessionBuffers.getOrPut(sessionId) { StringBuilder() }.append(text)
         }
     }
-
-    // ── SessionRegistry & 别名寻址 ──────────────────────────────────────────
 
     @Test
     fun sessionRegistry_resolvesBothIdAndAlias() {
@@ -155,7 +148,6 @@ class BaseSessionBuiltinTest {
         }
         tool.sessionRegistry.register(sessionId = "sess_target", alias = "my_alias")
 
-        // 仅传 alias，不传 session 字段
         val rawResponse = tool.invokeRawJson(
             BuiltinToolRequest(
                 name = "test_session",
@@ -168,8 +160,6 @@ class BaseSessionBuiltinTest {
         assertEquals("my_alias", json["alias"]!!.jsonPrimitive.content)
         assertEquals("exited", json["status"]!!.jsonPrimitive.content)
     }
-
-    // ── onDefaultSession 路由 ───────────────────────────────────────────────
 
     @Test
     fun dispatchRequest_fallsBackToDefaultSessionWhenSessionOmitted() = runTest {
@@ -189,13 +179,9 @@ class BaseSessionBuiltinTest {
         assertEquals("default", json["alias"]!!.jsonPrimitive.content)
     }
 
-    // ── SessionSentinel 退出码解析 (防御 PTY 回显干扰) ─────────────────────
-
     @Test
     fun sessionSentinel_echoedPayloadAloneCannotForgeMarker() {
-        // 门禁：旧实现把标记字面写进 payload，tty 回显即可伪造真标记；shell 未就绪时真实
-        // 输出被整段截掉（真机 3/3 必现首条命令丢输出）。新 payload 的回显拼不出完整标记：
-        // 只有回显、没有真标记的流必须解析为 null。
+        // WHY: sentinel payload splits the marker string so TTY echo alone cannot forge a valid exit marker.
         val token = "abc123xyz"
         val payload = BaseSessionBuiltin.SessionSentinel.buildPayload("echo hello", token)
         val echoStream = "~ $ echo hello\n${payload.lines()[1]}\nhello\n~ $ "
@@ -211,8 +197,6 @@ class BaseSessionBuiltinTest {
 
     @Test
     fun sessionSentinel_extractsExitCodeAndStripsEchoFromRealMarker() {
-        // 真实 PTY 流：提示符 + 命令回显 + payload 第二行回显 + 真输出 + 真标记；
-        // 去噪只应拿走回显与残片，裸提示符行保留
         val token = "abc123xyz"
         val payload = BaseSessionBuiltin.SessionSentinel.buildPayload("echo hello", token)
         val ptyStream = buildString {
@@ -247,8 +231,7 @@ class BaseSessionBuiltinTest {
 
     @Test
     fun sessionSentinel_keepsFirstOutputLineThatMerelyEndsWithTheCommand() {
-        // 本地 shell 没有回显，首行「以命令文本结尾」不代表是回显；按旧规则剥掉就是吃真实输出：
-        // 命令 pwd 而输出 /data/.../pwd 会被整行删除
+        // WHY: non-PTY shells do not echo commands, so a first output line ending with the command name (e.g. ".../pwd") must not be stripped.
         val token = "abc123xyz"
         val stream = "/data/user/0/app/files/pwd\n~ $ \n__SESSION_EXIT_$token:0__\n~ $ "
 
@@ -261,8 +244,6 @@ class BaseSessionBuiltinTest {
         assertNotNull(result)
         assertTrue(result!!.cleanOutput.contains("/data/user/0/app/files/pwd"))
     }
-
-    // ── 命令执行：同步成功 vs 超时优雅降级 vs 显式后台 ──────────────────────
 
     @Test
     fun handleCommand_executesSynchronouslyWhenSentinelCompletes() = runTest {
@@ -308,7 +289,6 @@ class BaseSessionBuiltinTest {
         }
         tool.sessionRegistry.register(sessionId = "s1", alias = "term")
 
-        // 第一条命令
         tool.autoRespondOutput = "first_output\n"
         val resp1 = tool.invokeRawJson(
             BuiltinToolRequest(
@@ -319,7 +299,6 @@ class BaseSessionBuiltinTest {
         val json1 = Json.parseToJsonElement(resp1).jsonObject
         assertEquals("first_output", json1["output"]!!.jsonPrimitive.content.trim())
 
-        // 第二条命令在同一会话中执行，不应夹带第一条命令的输出或其 Sentinel
         tool.autoRespondOutput = "second_output\n"
         val resp2 = tool.invokeRawJson(
             BuiltinToolRequest(
@@ -358,7 +337,6 @@ class BaseSessionBuiltinTest {
         val tool = TestSessionBuiltin()
         tool.sessionRegistry.register(sessionId = "s1", alias = "reader")
 
-        // 显式起后台任务
         tool.invokeRawJson(
             BuiltinToolRequest(
                 name = "test_session",
@@ -366,12 +344,10 @@ class BaseSessionBuiltinTest {
             )
         )
 
-        // 此时取 token 并写入完成输出
         val commandState = tool.sessionRegistry.getCommandState("s1")
         assertNotNull(commandState)
         tool.appendOutput("s1", "done!\n\n__SESSION_EXIT_${commandState!!.token}:0__\n")
 
-        // 调用 action: read
         val readResponse = tool.invokeRawJson(
             BuiltinToolRequest(
                 name = "test_session",
@@ -384,8 +360,6 @@ class BaseSessionBuiltinTest {
         assertEquals("0", readJson["exit_code"]!!.jsonPrimitive.content)
         assertTrue(readJson["output"]!!.jsonPrimitive.content.contains("done!"))
     }
-
-    // ── action: list ────────────────────────────────────────────────────────
 
     @Test
     fun handleList_returnsAllRegisteredSessions() = runTest {
@@ -412,8 +386,6 @@ class BaseSessionBuiltinTest {
         assertEquals(2, json["total"]!!.jsonPrimitive.content.toInt())
         assertEquals(2, json["sessions"]!!.jsonArray.size)
     }
-
-    // ── action: close ───────────────────────────────────────────────────────
 
     @Test
     fun handleClose_unregistersSessionAndFreesAlias() = runTest {
@@ -442,7 +414,6 @@ class BaseSessionBuiltinTest {
         }
         tool.sessionRegistry.register(sessionId = "s1", alias = "repl")
 
-        // 1. 发送普通命令并执行完毕 (status="exited")
         tool.invokeRawJson(
             BuiltinToolRequest(
                 name = "test_session",
@@ -451,7 +422,6 @@ class BaseSessionBuiltinTest {
         )
         assertEquals("exited", tool.sessionRegistry.getCommandState("s1")?.status)
 
-        // 2. 发送 action="submit"，由于前一命令已退出，必须清除旧的 commandState
         tool.invokeRawJson(
             BuiltinToolRequest(
                 name = "test_session",
@@ -460,8 +430,6 @@ class BaseSessionBuiltinTest {
         )
         assertNull(tool.sessionRegistry.getCommandState("s1"))
     }
-
-    // ── 回执卫生：NUL 填充与超长输出 ──────────────────────────────────────
 
     @Test
     fun handleRead_stripsNulPaddingFromTerminalOutput() = runTest {
@@ -473,7 +441,6 @@ class BaseSessionBuiltinTest {
                 argumentsJson = """{"command":"job","session":"noisy_pty","background":true}""",
             )
         )
-        // PTY 会在提示符后写入 NUL 填充
         tool.appendOutput("s1", "hello\u0000\u0000\u0000world")
 
         val readResponse = tool.invokeRawJson(
@@ -516,8 +483,6 @@ class BaseSessionBuiltinTest {
         }
     }
 
-    // ── action='read' 的差分语义 ────────────────────────────────────────────
-
     @Test
     fun handleRead_returnsOnlyOutputAppendedSincePreviousRead() = runTest {
         val tool = TestSessionBuiltin()
@@ -541,7 +506,6 @@ class BaseSessionBuiltinTest {
             Json.parseToJsonElement(first).jsonObject["output"]!!.jsonPrimitive.content.trim(),
         )
 
-        // 第二次读只能看到新增部分，不能把第一段重新发一遍
         tool.appendOutput("s1", "second_batch\n")
         val second = tool.invokeRawJson(
             BuiltinToolRequest(
@@ -554,8 +518,6 @@ class BaseSessionBuiltinTest {
             Json.parseToJsonElement(second).jsonObject["output"]!!.jsonPrimitive.content.trim(),
         )
     }
-
-    // ── 忙会话拒绝新命令 ────────────────────────────────────────────────────
 
     @Test
     fun handleCommand_rejectsNewCommandWhilePreviousOneIsInFlight() = runTest {
@@ -577,13 +539,12 @@ class BaseSessionBuiltinTest {
         val error = Json.parseToJsonElement(response).jsonObject["error"]!!.jsonObject
 
         assertEquals("SESSION_BUSY", error["code"]!!.jsonPrimitive.content)
-        // 第二条命令根本不该被下发到终端
         assertEquals(1, tool.sentPayloads.size)
     }
 
     @Test
     fun handleWrite_nonPtySessionRejectsCtrlCAndKeepsCommandInFlight() = runTest {
-        // 非 PTY 会话里 \u0003 只是输入字节：杀不掉进程、会污染下一行命令，作废只能是假象
+        // WHY: in non-PTY sessions, \u0003 is plain stdin bytes that cannot kill the process, so Ctrl-C abort must be rejected.
         val tool = TestSessionBuiltin()
         tool.sessionRegistry.register(sessionId = "s1", alias = "pipe")
         tool.invokeRawJson(
@@ -602,7 +563,6 @@ class BaseSessionBuiltinTest {
         val error = Json.parseToJsonElement(response).jsonObject["error"]!!.jsonObject
 
         assertEquals("INVALID_REQUEST", error["code"]!!.jsonPrimitive.content)
-        // 在途状态必须留着：放行下一条命令只会让它排在旧进程后面白等超时
         assertNotNull(tool.sessionRegistry.getCommandState("s1"))
     }
 
@@ -618,7 +578,7 @@ class BaseSessionBuiltinTest {
         )
         assertNotNull(tool.sessionRegistry.getCommandState("s1"))
 
-        // PTY 上 Ctrl-C 会让 sentinel 标记不回来（tty 输入队列被 flush），只能靠显式作废放行
+        // WHY: Ctrl-C flushes the PTY input queue so the sentinel marker never arrives; explicit abort is required to free the session.
         tool.invokeRawJson(
             BuiltinToolRequest(
                 name = "test_session",
@@ -638,8 +598,6 @@ class BaseSessionBuiltinTest {
         assertEquals(2, tool.sentPayloads.size)
     }
 
-    // ── 会话假死（掉线/被回收）时立刻给可行动错误 ───────────────────────────────
-
     @Test
     fun handleCommand_onDeadSessionReturnsActionableGoneInsteadOfTimeout() = runTest {
         val tool = TestSessionBuiltin()
@@ -654,20 +612,16 @@ class BaseSessionBuiltinTest {
         )
         val json = Json.parseToJsonElement(rawResponse).jsonObject
 
-        // 连接已断：不给 timed_out（那会让模型继续 read 空等），给可行动的 gone 错误
         assertNull(json["timed_out"])
         val error = json["error"]!!.jsonObject
         assertEquals("INVALID_REQUEST", error["code"]!!.jsonPrimitive.content)
         assertTrue(error["message"]!!.jsonPrimitive.content.contains("gone"))
-        // 在途状态已被清掉，不会被 forever SESSION_BUSY 卡死
         assertNull(tool.sessionRegistry.getCommandState("s1"))
     }
 
     @Test
     fun handleCommand_keepsResultWhenSessionDiesBeforeTailIsCollected() = runTest {
-        // 远端在打完标记之后、我们读到之前断连（尾部还在采集管道里往外走）。
-        // 判死一拍定论会把已经成功的命令报成掉线，退出码一起丢。
-        // 注：会话内的 exit / 自杀命令无法用这个场景测——shell 在那个哨兵行之前就没了。
+        // WHY: if the session dies after emitting the sentinel but before the collection pipe drains, buffered output and exit code must still be returned.
         val tool = TestSessionBuiltin().apply {
             autoRespondExitCode = 0
             autoRespondOutput = "bye\n"
@@ -690,11 +644,9 @@ class BaseSessionBuiltinTest {
         assertTrue(json["output"]!!.jsonPrimitive.content.contains("bye"))
     }
 
-    // ── 交互输入与重复读 ────────────────────────────────────────────────────
-
     @Test
     fun handleSubmit_obeysExecutionRuleInsteadOfBypassingIt() = runTest {
-        // submit 会追换行立即执行，与 command 同等受约束；漏掉前检等于给执行规则开后门
+        // WHY: submit appends a newline that executes immediately, so it must pass execution-rule preflight just like command.
         installRuntimeSettingsGatewayForTest(
             FakeRuntimeSettingsGateway(
                 executionRules = listOf(
@@ -724,7 +676,6 @@ class BaseSessionBuiltinTest {
 
     @Test
     fun handleRead_repeatsAlreadyReadInsteadOfResendingFullOutput() = runTest {
-        // 全量输出只交付一次：反复 read 同一段会把上下文无限撑大
         val tool = TestSessionBuiltin().apply {
             autoRespondExitCode = 0
             autoRespondOutput = "once_output\n"
@@ -752,7 +703,7 @@ class BaseSessionBuiltinTest {
 
     @Test
     fun handleRead_dropsSentinelPlumbingFromRawInteractiveOutput() = runTest {
-        // 交互式 read 走原始流、不经过 parseOutput，哨兵自己的 payload 回显与标记行只能在回执出口抹掉
+        // WHY: interactive read bypasses parseOutput and reads the raw stream, so sentinel plumbing must be stripped at the response boundary.
         val tool = TestSessionBuiltin()
         tool.sessionRegistry.register(sessionId = "s1", alias = "raw")
         tool.invokeRawJson(
@@ -781,13 +732,11 @@ class BaseSessionBuiltinTest {
         assertFalse(output.contains("__sess_status"))
     }
 
-    // ── 会话缓冲消失时的读安全 ──────────────────────────────────────────────
-
     @Test
     fun handleRead_survivesSessionBufferDisappearingMidCommand() = runTest {
         val tool = TestSessionBuiltin()
         tool.sessionRegistry.register(sessionId = "s1", alias = "vanishing")
-        // 先让缓冲里有内容，下一条命令的 initialOffset 必然 > 0
+        // WHY: pre-populate buffer so the next command starts with initialOffset > 0.
         tool.appendOutput("s1", "pre_existing_output\n")
         tool.invokeRawJson(
             BuiltinToolRequest(
@@ -796,7 +745,6 @@ class BaseSessionBuiltinTest {
             )
         )
 
-        // pool 侧的会话没了（closeAll / 远端断开 / UI 关掉终端），而 registry 还留着它
         tool.sessionBuffers.remove("s1")
         val response = tool.invokeRawJson(
             BuiltinToolRequest(
@@ -806,7 +754,7 @@ class BaseSessionBuiltinTest {
         )
         val json = Json.parseToJsonElement(response).jsonObject
 
-        // 差分窗口的区间不能倒置，否则 coerceIn 抛异常被兜成一条无意义的 "invalid request"
+        // WHY: when the buffer vanishes, initialOffset > length must not invert the slice range and trigger coerceIn.
         assertNull(json["error"])
         assertEquals("running", json["status"]!!.jsonPrimitive.content)
     }

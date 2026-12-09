@@ -1,4 +1,3 @@
-// 保护：Compactor 调度器触发判定、Pi 对齐序列化截断、网络故障降级与用户取消“无事发生”契约
 package com.niki914.zafiro.chat.compaction
 
 import com.niki914.okia.Okia
@@ -120,7 +119,6 @@ class CompactorTest {
             assertEquals("user cancelled", e.message)
         }
 
-        // 核心不变量：用户取消时无事发生，session 未被 append 任何节点
         assertEquals(0, session.appended.size)
         assertEquals(initialHistory, session.conversation.value.history.map { it.message })
     }
@@ -148,13 +146,9 @@ class CompactorTest {
 
         val serialized = Compactor.serializeConversation(history, maxToolResultChars = 2000)
 
-        // 验证思考块被完全剔除
         assertFalse(serialized.contains("Hidden internal reasoning chain"))
-        // 验证助手文本保留
         assertTrue(serialized.contains("[Assistant]: Analyzing now..."))
-        // 验证工具调用保留
         assertTrue(serialized.contains("[Assistant tool calls]: read_log({\"path\":\"/var/log\"})"))
-        // 验证大工具结果被截断至 2000 字符并附加注记
         assertTrue(serialized.contains("[Tool result]: " + "A".repeat(2000)))
         assertTrue(serialized.contains("[... 1000 more characters truncated]"))
     }
@@ -191,7 +185,6 @@ class CompactorTest {
             }
         )
 
-        // contextTokens 极小，远未达到阈值，但 force = true
         val result = compactor.compact(
             session = session,
             force = true,
@@ -227,7 +220,6 @@ class CompactorTest {
             thresholdRatio = 0.70f,
         )
 
-        // contextTokens (7500) >= contextWindow (10000) * 0.70 (7000)
         val result = compactor.compact(
             session = session,
             force = false,
@@ -254,7 +246,6 @@ class CompactorTest {
             thresholdRatio = 0.70f,
         )
 
-        // contextTokens (6500) < contextWindow (10000) * 0.70 (7000)
         val result = compactor.compact(
             session = session,
             force = false,
