@@ -31,8 +31,6 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class RealAgentLoopTest {
 
-    // ── fixtures ───────────────────────────────────────────────────────────
-
     private fun user(text: String) = Message.User(listOf(ContentBlock.Text(text)))
 
     private fun textOf(message: AssistantMessage): String =
@@ -80,8 +78,6 @@ class RealAgentLoopTest {
         request: LoopRequest,
         emitted: MutableList<TurnEvent> = mutableListOf()
     ): TurnResult = RealAgentLoop().run(request) { emitted += it }
-
-    // ── 回合生命周期 ───────────────────────────────────────────────────────
 
     @Test
     fun firstEventIsTurnStarted() = runTest {
@@ -150,8 +146,6 @@ class RealAgentLoopTest {
         assertEquals(1, emitted.count { it is TurnEvent.TurnCompleted })
     }
 
-    // ── 失败路径 ───────────────────────────────────────────────────────────
-
     @Test
     fun errorMidStreamCommitsPartialAndFails() = runTest {
         val commits = mutableListOf<List<Message>>()
@@ -212,8 +206,6 @@ class RealAgentLoopTest {
         assertEquals(LLMErrorCode.Parse, (result as TurnResult.Failed).error.code)
     }
 
-    // ── 取消契约 ───────────────────────────────────────────────────────────
-
     @Test
     fun cancellationCommitsPartialAndRethrows() = runTest {
         val events = MutableSharedFlow<ProtocolEvent>(extraBufferCapacity = 16)
@@ -226,7 +218,8 @@ class RealAgentLoopTest {
                 caught = e
             }
         }
-        runCurrent() // 让 collect 开始订阅
+        // WHY: advance until launched collector subscribes before emitting.
+        runCurrent()
 
         events.emit(ProtocolEvent.TextDelta("par"))
         runCurrent()
@@ -238,8 +231,6 @@ class RealAgentLoopTest {
         assertTrue(caught != null)
         assertEquals("par", textOf((commits.single().single() as Message.Assistant).message))
     }
-
-    // ── 前置校验（T3）：非 2xx / HTML 不进 SSE 解析 ─────────────────────
 
     private fun errorResponse(status: Int, body: String = "boom", contentType: String? = null) =
         StreamResponse.Error(

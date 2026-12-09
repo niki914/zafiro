@@ -32,14 +32,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * 工具执行段落测试（T6）：beforeToolCall 改写 / 阻断 / 短路、afterToolCall
- * 结果替换、工具段 hook 异常 → Failure outcome、outcome 5 态事件映射、
- * thinking 多块累积、input 改写作用域回归。断言公开面可观察行为。
- */
 class RealAgentLoopToolingTest {
-
-    // ── fixtures ───────────────────────────────────────────────────────────
 
     private fun user(text: String) = Message.User(listOf(ContentBlock.Text(text)))
 
@@ -79,12 +72,9 @@ class RealAgentLoopToolingTest {
         emitted: MutableList<TurnEvent> = mutableListOf()
     ): TurnResult = RealAgentLoop().run(request) { emitted += it }
 
-    /** 一次工具往返（ToolUse → 执行 → 空流结尾触发 Parse 失败，但工具段落已跑完）。 */
     private fun toolTurn(events: List<ProtocolEvent>): LoopRequest = loopRequest(events)
 
     private fun toolResultOf(message: Message): Message.ToolResult = message as Message.ToolResult
-
-    // ── beforeToolCall：改写 / 阻断 / 短路 ────────────────────────────────
 
     @Test
     fun beforeToolCallRewriteArgumentsReachesExecutor() = runTest {
@@ -113,14 +103,12 @@ class RealAgentLoopToolingTest {
             ).copy(protocolMapper = mapper)
         )
 
-        // executor 收到改写参数；lastWriter 记录
         assertEquals("{\"q\":\"rewritten\"}", executor.calls.single().argumentsJson)
     }
 
     @Test
     fun toolCallReadyWithoutDeltaCarriesFinalArgumentsToExecutor() = runTest {
-        // 契约回归：ToolCallReady 携带最终参数（ProtocolEvent 契约）；只有 Ready、
-        // 无 Started/Delta 的协议（完整响应 API）执行器必须收到完整参数而非空串。
+        // WHY: ToolCallReady carries the authoritative arguments for response-only protocols that emit no Delta.
         val executor = RecordingToolExecutor()
         val registry = DefaultToolRegistry().apply { register(localTool("tool"), executor) }
         val mapper = FakeProtocolMapper(
@@ -135,7 +123,6 @@ class RealAgentLoopToolingTest {
 
         runLoop(loopRequest(emptyList(), toolRegistry = registry).copy(protocolMapper = mapper))
 
-        // Ready 携带的最终参数是事实源（此前实现用累积 delta，Ready-only 场景收到空串）
         assertEquals("{\"q\":1,\"k\":\"v\"}", executor.calls.single().argumentsJson)
     }
 
@@ -175,7 +162,6 @@ class RealAgentLoopToolingTest {
             ).copy(protocolMapper = mapper)
         )
 
-        // 阻断：executor 不执行；后续 hook 不执行；拦截结果回喂模型
         assertTrue(executor.calls.isEmpty())
         assertEquals(listOf("h1"), calls)
         val toolResult = mapper.builtHistories.last().last() as Message.ToolResult
@@ -247,15 +233,12 @@ class RealAgentLoopToolingTest {
             ).copy(protocolMapper = mapper)
         )
 
-        // 回合不失败：该工具以 Failure outcome 回喂（§8.4 #13），回合继续到 Stop
         assertEquals(TurnResult.Completed(CompletionReason.Stop), result)
         assertTrue(executor.calls.isEmpty())
         val toolResult = mapper.builtHistories.last().last() as Message.ToolResult
         val failure = toolResult.outcome as ToolCallOutcome.Failure
         assertTrue(failure.message.contains("beforeToolCall hook failed"))
     }
-
-    // ── afterToolCall：结果替换 / 异常 ────────────────────────────────────
 
     @Test
     fun afterToolCallRewriteOutcomeReachesEncode() = runTest {
@@ -321,8 +304,6 @@ class RealAgentLoopToolingTest {
         assertTrue((toolResult.outcome as ToolCallOutcome.Failure).message.contains("afterToolCall hook failed"))
     }
 
-    // ── outcome 5 态 → 事件映射 ───────────────────────────────────────────
-
     private suspend fun runWithOutcome(outcome: ToolCallOutcome): List<TurnEvent> {
         val executor = RecordingToolExecutor().apply { this.outcome = outcome }
         val registry = DefaultToolRegistry().apply { register(localTool("tool"), executor) }
@@ -385,8 +366,6 @@ class RealAgentLoopToolingTest {
         assertEquals("detail", (failed.outcome as ToolCallOutcome.Failure).content)
     }
 
-    // ── thinking 多块 ──────────────────────────────────────────────────────
-
     @Test
     fun thinkingBlocksEmitStartedDeltaEndedAndMixedContent() = runTest {
         val commits = mutableListOf<List<Message>>()
@@ -411,23 +390,18 @@ class RealAgentLoopToolingTest {
             ),
             types
         )
-        // 最终消息 content = [Thinking, Text]（块顺序保持）
         val assistant = (commits.single().single() as Message.Assistant).message
         assertEquals(
             listOf(ContentBlock.Thinking("reason"), ContentBlock.Text("answer")),
             assistant.content
         )
-        // ThinkingEnded 携带完整思考
         val ended = emitted.filterIsInstance<TurnEvent.ThinkingEnded>().single()
         assertEquals("reason", ended.content)
     }
 
     @Test
     fun alternatingThinkingTextBlocksFlushWithoutResidue() = runTest {
-        // 回归（评审发现）：flush 只复位 started 标志、未清空 builder。thinking/text
-        // 交替多次时旧内容 append 进新块（Text("AC") 应为 Text("C")），事件与
-        // 最终消息都携带累计残留。正常多 block response（Anthropic
-        // 多 thinking 块）即可触发，非并发竞态。
+        // WHY: flushing a block must reset its buffer as well as its started flag so alternating blocks do not leak prior content.
         val commits = mutableListOf<List<Message>>()
         val emitted = mutableListOf<TurnEvent>()
         val mapper = FakeProtocolMapper(
@@ -442,7 +416,6 @@ class RealAgentLoopToolingTest {
 
         runLoop(loopRequest(emptyList()) { commits += it }.copy(protocolMapper = mapper), emitted)
 
-        // 严格断言四个块分别为 think-1 / answer-1 / think-2 / answer-2
         val assistant = (commits.single().single() as Message.Assistant).message
         assertEquals(
             listOf(
@@ -453,7 +426,6 @@ class RealAgentLoopToolingTest {
             ),
             assistant.content
         )
-        // ThinkingEnded / TextEnded 携带各块完整内容（非累计残留）
         assertEquals(
             listOf("think-1", "think-2"),
             emitted.filterIsInstance<TurnEvent.ThinkingEnded>().map { it.content }
@@ -466,10 +438,7 @@ class RealAgentLoopToolingTest {
 
     @Test
     fun interleavedToolCallKeepsProviderBlockOrder() = runTest {
-        // CR5 回归：ToolCallReady 到达时先 flush 进行中 thinking/text 再插入统一
-        // blocks，块序保持 provider 原始交错（Anthropic interleaved thinking）。
-        // 旧实现双容器拼接把 tool call 推到最后、前后 thinking
-        // 被合并、事件 index 与最终消息位置漂移。
+        // WHY: ToolCallReady flushes active thinking/text before appending so provider block order and event indices stay intact.
         val executor = RecordingToolExecutor()
         val registry = DefaultToolRegistry().apply { register(localTool("tool"), executor) }
         val commits = mutableListOf<List<Message>>()
@@ -500,8 +469,6 @@ class RealAgentLoopToolingTest {
             emitted
         )
 
-        // 最终消息块序 = provider 原始交错 [Thinking, ToolCall, Thinking, Text]，
-        // tool call 不被推到最后、前后 thinking 不合并
         val assistant1 = commits[0].single() as Message.Assistant
         assertEquals(
             listOf(
@@ -512,10 +479,8 @@ class RealAgentLoopToolingTest {
             ),
             assistant1.message.content
         )
-        // ToolCallReady 事件 index = 最终消息中的终值位置，不再随后续 flush 漂移
         val ready = emitted.filterIsInstance<TurnEvent.ToolCallReady>().single()
         assertEquals(1, ready.index)
-        // 交错的 thinking 各自成块；第一个 ThinkingEnded 先于 ToolCallReady 发出
         assertEquals(
             listOf("think-a", "think-b"),
             emitted.filterIsInstance<TurnEvent.ThinkingEnded>().map { it.content }
@@ -545,10 +510,7 @@ class RealAgentLoopToolingTest {
 
     @Test
     fun thinkingSignatureCarriedOnThinkingBlock() = runTest {
-        // 评审发现（Anthropic thinking 签名）：协议发出 ThinkingSignature 后，
-        // 最终消息的 Thinking 块应携带签名（Anthropic 序列化检查 block.signature，
-        // 无签名思考回放转文本）。当前 flushThinking 只创建 ContentBlock.Thinking(text)，
-        // 签名只落在消息级 reasoningSignature —— 块级签名丢失。
+        // WHY: Anthropic replay requires block-level Thinking.signature; message-level reasoningSignature alone downgrades thinking to text.
         val commits = mutableListOf<List<Message>>()
         val mapper = FakeProtocolMapper(
             listOf(
@@ -567,9 +529,6 @@ class RealAgentLoopToolingTest {
 
     @Test
     fun anthropicReplayPreservesThinkingBlockWithSignature() = runTest {
-        // 完整链路回归：loop 收 thinking + 签名 → 消息进历史 → Anthropic 序列化
-        // 应输出 type=thinking 块（带 signature 原样回带）。当前签名在 loop 边界
-        // 丢失 → 序列化按无签名思考转文本（type=text），与 PR 描述不符。
         val commits = mutableListOf<List<Message>>()
         val mapper = FakeProtocolMapper(
             listOf(
@@ -609,8 +568,7 @@ class RealAgentLoopToolingTest {
 
     @Test
     fun opaquePayloadAttachedToThinkingBlock() = runTest {
-        // 协议私有 payload（OpenAI reasoning envelope）：loop 只挂载不解析，
-        // flush 时写入 Thinking 块 opaquePayload。
+        // WHY: loop attaches protocol-opaque reasoning payloads to Thinking blocks without interpreting them.
         val commits = mutableListOf<List<Message>>()
         val mapper = FakeProtocolMapper(
             listOf(
@@ -630,8 +588,7 @@ class RealAgentLoopToolingTest {
 
     @Test
     fun opaquePayloadOnlyStillCommitsThinkingBlock() = runTest {
-        // payload-only：没有思考文本 delta 也须落 Thinking 块（官方 reasoning
-        // summary 需显式启用，不能要求先出现 ThinkingDelta）。
+        // WHY: payload-only reasoning responses emit no ThinkingDelta yet still require a Thinking block.
         val commits = mutableListOf<List<Message>>()
         val mapper = FakeProtocolMapper(
             listOf(
@@ -675,7 +632,6 @@ class RealAgentLoopToolingTest {
             emitted
         )
 
-        // 整条 commit：content = [Text, ToolCall]（§8.11 #1，不拆分）
         val assistant = (commits[0].single() as Message.Assistant).message
         assertEquals(
             listOf(ContentBlock.Text("let me"), ContentBlock.ToolCall("call1", "tool", "{}")),
@@ -706,17 +662,13 @@ class RealAgentLoopToolingTest {
             emitted
         )
 
-        // Started / Delta 的 partial 不含 ToolCall 块（Ready 前不占位，§5.4）
         val started = emitted.filterIsInstance<TurnEvent.ToolCallStarted>().single()
         assertTrue(started.partial.content.none { it is ContentBlock.ToolCall })
         val delta = emitted.filterIsInstance<TurnEvent.ToolCallDelta>().single()
         assertTrue(delta.partial.content.none { it is ContentBlock.ToolCall })
-        // Ready 的 partial 含该块
         val ready = emitted.filterIsInstance<TurnEvent.ToolCallReady>().single()
         assertTrue(ready.partial.content.any { it is ContentBlock.ToolCall })
     }
-
-    // ── input 改写作用域（T5 语义在多轮下的回归） ───────────────────────
 
     @Test
     fun inputRewriteAppliesOnlyFirstRequest() = runTest {
@@ -748,21 +700,16 @@ class RealAgentLoopToolingTest {
             ).copy(protocolMapper = mapper)
         )
 
-        // 第一轮：末尾 User 文本 = 改写值
         val firstUser = mapper.builtHistories[0].last() as Message.User
         assertEquals("rewritten", ((firstUser.content.single() as ContentBlock.Text).text))
-        // 第二轮：末尾是 ToolResult（改写只作用于第一轮，不反复改写后续历史）
         assertFalse(mapper.builtHistories[1].last() is Message.User)
     }
-
-    // ── 截断（Length）回合的未执行工具调用 ──────────────────────────────
 
     @Test
     fun truncatedLengthTurnFailsToolCallsWithoutExecuting() = runTest {
         val executor = RecordingToolExecutor()
         val registry = DefaultToolRegistry().apply { register(localTool("tool"), executor) }
         val committed = mutableListOf<List<Message>>()
-        // 参数被上限切断：JSON 不完整
         val mapper = FakeProtocolMapper(
             listOf(
                 listOf(
@@ -782,17 +729,14 @@ class RealAgentLoopToolingTest {
             emitted
         )
 
-        // 回合终态仍是 Length（UI 据此出「回复被切断」卡）
         assertEquals(TurnResult.Completed(CompletionReason.Length), result)
-        // 截断参数不执行
         assertTrue("truncated tool call must not run", executor.calls.isEmpty())
-        // 树尾必须闭合：已 commit 的 ToolCall 有配对 ToolResult
+        // WHY: truncated Length turns must not execute partial tool calls yet must emit Failure ToolResults to close the turn.
         val toolResults = committed.flatten().filterIsInstance<Message.ToolResult>()
         assertEquals(listOf("call1"), toolResults.map { it.callId })
         val outcome = toolResults.single().outcome
         assertTrue(outcome is ToolCallOutcome.Failure)
         assertTrue((outcome as ToolCallOutcome.Failure).message.contains("output limit"))
-        // 事件侧结算：UI 工具块从转圈切到失败
         assertEquals(1, emitted.count { it is TurnEvent.ToolFailed })
     }
 
@@ -812,7 +756,7 @@ class RealAgentLoopToolingTest {
 
         runLoop(loopRequest(emptyList(), toolRegistry = registry).copy(protocolMapper = mapper))
 
-        // 没有任何截断迹象：照常执行（否则同样会留下未闭合调用）
+        // WHY: non-truncated Stop with pending tool calls still executes them so no unclosed call remains.
         assertEquals("{\"q\":1}", executor.calls.single().argumentsJson)
     }
 }

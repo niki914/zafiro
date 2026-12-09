@@ -28,18 +28,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * T4 协议层测试：DeepSeek Chat Completion 的请求构建与 SSE 流解析。
- * 输入为真实 SseEventParser 聚合后的 data 负载（fixture 字符串），
- * 全部纯数据变换，不碰网络。
- */
 class OpenAIChatCompletionProtocolTest {
 
     private val protocol = OpenAIChatCompletionProtocol()
 
-    // ── helpers ────────────────────────────────────────────────────────────
-
-    /** 每个 payload 构造一个 SSE 事件（data 行 + 空行边界）。 */
     private fun sse(vararg payloads: String): Flow<SseLine> =
         buildList {
             payloads.forEach {
@@ -86,8 +78,6 @@ class OpenAIChatCompletionProtocolTest {
 
     private fun messagesOf(request: HttpRequest): List<JsonObject> =
         body(request)["messages"]!!.jsonArray.map { it.jsonObject }
-
-    // ── buildRequest：请求外壳 ────────────────────────────────────────────
 
     @Test
     fun requestShellCarriesEndpointMethodAndTimeouts() {
@@ -149,8 +139,6 @@ class OpenAIChatCompletionProtocolTest {
         assertEquals("Bearer sk-abc", request.headers["Authorization"])
     }
 
-    // ── buildRequest：messages 映射 ───────────────────────────────────────
-
     @Test
     fun systemPromptBecomesFirstSystemMessage() {
         val request =
@@ -201,7 +189,7 @@ class OpenAIChatCompletionProtocolTest {
 
     @Test
     fun assistantWithoutThinkingCarriesEmptyReasoningContent() {
-        // DeepSeek 要求 assistant 消息带 reasoning_content（可为空）
+        // WHY: DeepSeek requires reasoning_content on assistant messages even when empty.
         val request =
             runBlocking {
                 protocol.buildRequest(
@@ -246,7 +234,7 @@ class OpenAIChatCompletionProtocolTest {
 
     @Test
     fun emptyAssistantMessageIsSkipped() {
-        // 无文本无工具调用（被中断的空回复）：跳过，Provider 不接受
+        // WHY: empty assistant messages are rejected by the provider and must be omitted.
         val request =
             runBlocking { protocol.buildRequest(snapshot(), listOf(assistant(emptyList()))) }
         assertEquals(0, messagesOf(request).size)
@@ -268,7 +256,6 @@ class OpenAIChatCompletionProtocolTest {
 
     @Test
     fun toolResultWithoutContentUsesEmptyString() {
-        // 错误结果内容由下游决定，本类不加工；null 用空串
         val request = runBlocking {
             protocol.buildRequest(
                 snapshot(),
@@ -297,8 +284,6 @@ class OpenAIChatCompletionProtocolTest {
             messagesOf(request).map { it["role"]!!.jsonPrimitive.content }
         )
     }
-
-    // ── buildRequest：tools ───────────────────────────────────────────────
 
     @Test
     fun toolsSerializeAsFunctions() {
@@ -337,8 +322,6 @@ class OpenAIChatCompletionProtocolTest {
         val fn = body(request)["tools"]!!.jsonArray[0].jsonObject["function"]!!.jsonObject
         assertNull(fn["parameters"])
     }
-
-    // ── parseStream：文本 / 思考 ──────────────────────────────────────────
 
     @Test
     fun textStreamEmitsDeltasAndCompleted() = runTest {
@@ -398,8 +381,6 @@ class OpenAIChatCompletionProtocolTest {
         assertEquals("deepseek-reasoner", completed.responseModel)
     }
 
-    // ── parseStream：工具调用 ─────────────────────────────────────────────
-
     @Test
     fun toolCallStreamAssemblesArguments() = runTest {
         val events = parse(
@@ -445,8 +426,7 @@ class OpenAIChatCompletionProtocolTest {
 
     @Test
     fun geminiStopSettlesAccumulatedToolCallAndReportsToolUse() = runTest {
-        // 回归（#256）：Gemini 兼容端点用 finish_reason=stop 收尾工具回合，
-        // tool_calls delta 不带 index（issue 里的真实抓包）。签名读取不依赖 compat。
+        // WHY: Gemini-compatible endpoints can finish tool turns with finish_reason=stop and omit delta index.
         val events = parse(
             """{"choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"extra_content":{"google":{"thought_signature":"sig-a"}},"function":{"arguments":"{\"name\":\"Calculator\"}","name":"open_app"},"id":"call_2209771","type":"function"}]},"finish_reason":null}]}""",
             """{"choices":[{"index":0,"delta":{"role":"assistant"},"finish_reason":"stop","index":0}]}"""
@@ -473,7 +453,7 @@ class OpenAIChatCompletionProtocolTest {
 
     @Test
     fun indexlessParallelToolCallsKeepSeparateSlotsById() = runTest {
-        // 无 index 的并行调用按 id 分槽；带 id 的参数续传回到原槽（vercel/ai 同判据）
+        // WHY: indexless parallel tool calls are routed to slots by id.
         val events = parse(
             """{"choices":[{"index":0,"delta":{"tool_calls":[{"id":"call_a","function":{"name":"a","arguments":"{\"x\":"}},{"id":"call_b","function":{"name":"b","arguments":"{\"y\":"}}]},"finish_reason":null}]}""",
             """{"choices":[{"index":0,"delta":{"tool_calls":[{"id":"call_a","function":{"arguments":"1}"}}]},"finish_reason":null}]}""",
@@ -498,7 +478,7 @@ class OpenAIChatCompletionProtocolTest {
 
     @Test
     fun truncatedToolCallIsSettledOnLength() = runTest {
-        // length 截断：调用照样落到消息里，loop 才能补配对失败结果（卡片不再转圈）
+        // WHY: truncated tool calls on length must still be emitted so the loop can pair a Failure ToolResult.
         val events = parse(
             """{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_t","function":{"name":"t","arguments":"{\"q\":12"}}]},"finish_reason":null}]}""",
             """{"choices":[{"index":0,"delta":{},"finish_reason":"length"}]}"""
@@ -522,8 +502,6 @@ class OpenAIChatCompletionProtocolTest {
         assertTrue(events.last() is ProtocolEvent.Error)
     }
 
-    // ── parseStream：usage ────────────────────────────────────────────────
-
     @Test
     fun usageChunkCarriedIntoCompleted() = runTest {
         val events = parse(
@@ -544,8 +522,6 @@ class OpenAIChatCompletionProtocolTest {
         assertEquals(Usage(75, 30, 20, 5, 10), completed.usage)
     }
 
-    // ── parseStream：失败路径 ─────────────────────────────────────────────
-
     @Test
     fun nonJsonDataEmitsError() = runTest {
         val events = parse("not-json")
@@ -558,7 +534,6 @@ class OpenAIChatCompletionProtocolTest {
             """{"choices":[{"index":0,"delta":{"content":"答"},"finish_reason":"stop"}]}""",
             "[DONE]"
         )
-        // [DONE] 不产生事件；流正常产出 TextDelta + Completed
         assertEquals(
             listOf(
                 ProtocolEvent.TextDelta("答"),
@@ -581,7 +556,6 @@ class OpenAIChatCompletionProtocolTest {
         val events = parse(
             """{"choices":[{"index":0,"delta":{"content":"话没说完"}}]}"""
         )
-        // 部分文本产出后流结束无 finish_reason：明确失败
         assertEquals(listOf(ProtocolEvent.TextDelta("话没说完")), events.dropLast(1))
         assertTrue(events.last() is ProtocolEvent.Error)
     }
@@ -607,7 +581,6 @@ class OpenAIChatCompletionProtocolTest {
                 SseLine("")
             ).asFlow()
         ).toList()
-        // 注释行不产出事件，也不影响后续解析
         assertEquals(
             listOf(
                 ProtocolEvent.TextDelta("答"),
@@ -616,12 +589,6 @@ class OpenAIChatCompletionProtocolTest {
             events
         )
     }
-
-    // ── encodeToolResult ──────────────────────────────────────────────────
-
-    // ── withCodec ─────────────────────────────────────────────────────────
-
-    // ── OpenAI 官方 compat 形态 ───────────────────────────────────────────
 
     private val openai = OpenAIChatCompletionProtocol(compat = OpenAIChatCompletionCompat())
     private val google = OpenAIChatCompletionProtocol(compat = GoogleOpenAiCompat())
@@ -636,7 +603,6 @@ class OpenAIChatCompletionProtocolTest {
 
     @Test
     fun openaiReasoningDeltaEmitsThinking() = runTest {
-        // OpenAI 官方：delta.reasoning 对象（encrypted_content 不可读，忽略）
         val events = openai.parseStream(
             sse(
                 """{"choices":[{"index":0,"delta":{"reasoning":{"content":"推导"}},"finish_reason":null}]}""",
@@ -655,7 +621,7 @@ class OpenAIChatCompletionProtocolTest {
 
     @Test
     fun openaiAssistantThinkingConvertsToText() {
-        // OpenAI 官方不接受 reasoning_content 字段：思考按 requiresThinkingAsText 转文本
+        // WHY: official OpenAI rejects reasoning_content, so thinking converts to text.
         val request = runBlocking {
             openai.buildRequest(
                 snapshot(),
@@ -670,7 +636,6 @@ class OpenAIChatCompletionProtocolTest {
 
     @Test
     fun openaiAssistantWithoutReasoningFieldWhenNoThinking() {
-        // 无思考时 OpenAI 官方不补 reasoning_content 字段（与 DeepSeek 空串不同）
         val request = runBlocking {
             openai.buildRequest(snapshot(), listOf(assistant(listOf(ContentBlock.Text("答案")))))
         }
@@ -679,13 +644,12 @@ class OpenAIChatCompletionProtocolTest {
         assertNull(msg["reasoning_content"])
     }
 
-    /** assistant 历史里首个 tool_call 对象。 */
     private fun firstToolCallOf(request: HttpRequest): JsonObject =
         messagesOf(request).single()["tool_calls"]!!.jsonArray[0].jsonObject
 
     @Test
     fun googleCompatReplaysThoughtSignatureOnAssistantToolCall() = runBlocking {
-        // Gemini 3：assistant 历史的 tool_calls 必须原样回带签名，否则下一轮 400
+        // WHY: Gemini 3 requires thought_signature on replayed assistant tool_calls or subsequent turns fail with 400.
         val request = google.buildRequest(
             snapshot(),
             listOf(
@@ -710,8 +674,7 @@ class OpenAIChatCompletionProtocolTest {
 
     @Test
     fun nonGoogleCompatDoesNotWriteExtraContent() = runBlocking {
-        // extra_content 不在 OpenAI 规范内：换 Provider 回放同一段历史时不带上，
-        // 严格网关（OpenAI 官方 / 百炼 / Kimi 等）会拒绝未知字段
+        // WHY: non-Google providers reject unknown extra_content fields during cross-provider replay.
         val request = openai.buildRequest(
             snapshot(),
             listOf(
@@ -732,7 +695,6 @@ class OpenAIChatCompletionProtocolTest {
 
     @Test
     fun googleCompatOmitsExtraContentWhenSignatureAbsent() = runBlocking {
-        // 无签名（Gemini 2.5 等非思维内工具调用）不凭空造字段
         val request = google.buildRequest(
             snapshot(),
             listOf(
@@ -745,8 +707,6 @@ class OpenAIChatCompletionProtocolTest {
         )
         assertNull(firstToolCallOf(request)["extra_content"])
     }
-
-    // ── 工具结果多图 ────────────────────────────────────────────────
 
     private fun loaderOf(vararg missing: String) = ImageLoader { path ->
         if (path in missing) null else path.toByteArray()
@@ -770,11 +730,11 @@ class OpenAIChatCompletionProtocolTest {
             )
         )
         val messages = messagesOf(request)
-        assertEquals(2, messages.size)  // tool + user
+        assertEquals(2, messages.size)
         assertEquals("tool", messages[0]["role"]!!.jsonPrimitive.content)
         assertEquals("two shots", messages[0]["content"]!!.jsonPrimitive.content)
         val parts = messages[1]["content"]!!.jsonArray.map { it.jsonObject }
-        assertEquals(3, parts.size)  // text + 2 image_url
+        assertEquals(3, parts.size)
         assertEquals("image_url", parts[1]["type"]!!.jsonPrimitive.content)
         assertEquals("image_url", parts[2]["type"]!!.jsonPrimitive.content)
         assertTrue(
@@ -801,15 +761,12 @@ class OpenAIChatCompletionProtocolTest {
             )
         )
         val messages = messagesOf(request)
-        // 逐张降级：注记进 tool 文本，user 消息只带成功的 1 张
         val parts = messages[1]["content"]!!.jsonArray.map { it.jsonObject }
-        assertEquals(2, parts.size)  // text + 1 image_url
+        assertEquals(2, parts.size)
         assertTrue(
             messages[0]["content"]!!.jsonPrimitive.content.contains("[image omitted")
         )
     }
-
-    // ── 用户消息多图 ────────────────────────────────────────────────────
 
     @Test
     fun userMessageEncodesAllImagesInContentArray() = runBlocking {
@@ -842,7 +799,6 @@ class OpenAIChatCompletionProtocolTest {
                 )
             )
         )
-        // 全部加载失败：content 为数组（text + text note），原文不丢且无引号污染
         val parts = messagesOf(request).single()["content"]!!.jsonArray.map { it.jsonObject }
         assertEquals(2, parts.size)
         assertEquals("text", parts[0]["type"]!!.jsonPrimitive.content)
@@ -860,8 +816,6 @@ class OpenAIChatCompletionProtocolTest {
         assertEquals(1, parts.size)
         assertEquals("image_url", parts[0]["type"]!!.jsonPrimitive.content)
     }
-
-    // ── thinking level：请求体 reasoning_effort ─────────────────────────
 
     @Test
     fun thinkingLevelOmittedByDefault() = runBlocking {
