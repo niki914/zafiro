@@ -12,12 +12,6 @@ private const val SAMPLE_SIZE = 32
 private const val QUANTIZE_MAX_COLORS = 32
 private const val AMBIENT_COLOR_COUNT = 4
 
-/**
- * 复用现有 `material-kolor`（`QuantizerCelebi` + `Score` + `Hct`）从位图提取 4 个调和氛围色。
- *
- * - 当输入图标偏单色（如仅提取出 1~2 个色）时，在 HCT 空间做邻近色相偏移补齐至 4 色，保证光斑层次；
- * - 按深浅色模式钳制 `tone` 与 `chroma`，保证前景文字与输入内容稳定可读。
- */
 object AmbientColorExtractor {
 
     fun extractFromBitmap(

@@ -25,9 +25,6 @@ import com.niki914.uikit.base.theme.DarkColorScheme
 import com.niki914.uikit.base.theme.LightColorScheme
 import com.niki914.uikit.base.theme.Typography
 
-/**
- * 依据上下文、昼夜模式与种子色解析对应的 [androidx.compose.material3.ColorScheme]（供 Compose 外部使用，如常驻通知）。
- */
 fun resolveThemeColorScheme(
     context: Context,
     darkTheme: Boolean,
@@ -67,52 +64,41 @@ fun resolveThemeColorScheme(
     }
 }
 
-/** 全局深色模式单一来源，由 BaseTheme 提供；所有深色判断必须读它而非 isSystemInDarkTheme。 */
+// WHY: single source of truth for app dark mode; read this instead of isSystemInDarkTheme.
 val LocalAppDarkTheme = staticCompositionLocalOf { false }
 
-/** 应用支持的三种设计语言风格。 */
 enum class ThemeStyle(val storageKey: String) {
     LiquidGlass("liquid"),
     Material3("md3"),
     Material3Expressive("md3e");
 
     companion object {
-        fun default(): ThemeStyle =
-//            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-//                LiquidGlass
-//            } else {
-                Material3Expressive
-//            }
+        fun default(): ThemeStyle = Material3Expressive
 
         fun fromStorageKey(value: String?): ThemeStyle =
             entries.firstOrNull { it.storageKey == value } ?: default()
     }
 }
 
-/** 全局主题设计语言单一来源，由 BaseTheme 提供。 */
 val LocalThemeStyle = staticCompositionLocalOf { ThemeStyle.default() }
 
 @Composable
 fun BaseTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(), // 判断系统是否为深色模式
-    // 动态颜色仅在 Android 12+ (SDK 31+) 可用
-    dynamicColor: Boolean = true, // 启用动态颜色
-    /** 非空时从种子色生成 Material 色板，忽略 dynamicColor。 */
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    dynamicColor: Boolean = true,
     seedColor: Color? = null,
     paintWindowBackground: Boolean = true,
     themeStyle: ThemeStyle = ThemeStyle.default(),
     uiStyleLookup: UiStyleLookup = FollowGlobalUiStyle,
     isLowEndDevice: Boolean = rememberIsLowEndDevice(),
-    content: @Composable () -> Unit, // 实际要应用主题的 Composable 内容
+    content: @Composable () -> Unit,
 ) {
     val paletteStyle = when (themeStyle) {
         ThemeStyle.Material3Expressive -> PaletteStyle.Expressive
         else -> PaletteStyle.TonalSpot
     }
 
-    // 根据条件选择颜色方案
     val colorScheme = when {
-        // 种子色优先：用户主动选定的主题颜色
         seedColor != null ->
             rememberDynamicColorScheme(
                 seedColor = seedColor,
@@ -121,9 +107,8 @@ fun BaseTheme(
                 style = paletteStyle,
             )
 
-        // 如果启用动态颜色且 Android 版本 >= S (Android 12)
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current // 获取当前上下文
+            val context = LocalContext.current
             val systemScheme =
                 if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
             if (themeStyle == ThemeStyle.Material3Expressive) {
@@ -138,25 +123,20 @@ fun BaseTheme(
             }
         }
 
-        darkTheme -> DarkColorScheme // 如果是深色模式但不支持动态颜色，使用预定义深色方案
-        else -> LightColorScheme // 否则，使用预定义浅色方案
+        darkTheme -> DarkColorScheme
+        else -> LightColorScheme
     }
 
-    // 系统栏样式跟随应用主题（唯一来源，运行时切主题即时生效）。
-    // enableEdgeToEdge 默认按【系统】昼夜决定纱罩与导航栏图标颜色；应用内主题与系统
-    // 不一致时（系统浅色 + 应用深色），返回键导航的设备上会被系统对比度强制渲染成
-    // 一条突兀的浅色导航栏底带。这里统一改为透明底 + 按应用主题控制图标亮暗；
-    // 26-28 没有对比度开关，透明底会让三键导航键不可见，退回半透明纱罩。
+    // WHY: enableEdgeToEdge follows system DayNight instead of app theme, causing mismatched nav bar contrast; force transparent bars and app-theme icon tint.
     val view = LocalView.current
-    if (!view.isInEditMode) { // 避免在预览模式下执行
+    if (!view.isInEditMode) {
         SideEffect {
             val window = view.context.findActivity()?.window ?: return@SideEffect
             WindowCompat.getInsetsController(window, view).apply {
-                // 控制状态栏/导航栏图标颜色，根据应用主题亮暗调整
                 isAppearanceLightStatusBars = !darkTheme
                 isAppearanceLightNavigationBars = !darkTheme
             }
-            // 页面自身不画背景（透出 window），必须跟随应用主题而非系统 DayNight
+            // WHY: pages are transparent over the window, so decorView background must match app theme rather than system DayNight.
             if (paintWindowBackground) {
                 window.decorView.setBackgroundColor(colorScheme.background.toArgb())
             }
@@ -177,11 +157,10 @@ fun BaseTheme(
         LocalUiStyleLookup provides uiStyleLookup,
         LocalLowEndDevice provides isLowEndDevice,
     ) {
-        // 应用 MaterialTheme
         MaterialTheme(
-            colorScheme = colorScheme, // 使用选择的颜色方案
-            typography = Typography, // 你的字体排版定义（通常在 Type.kt 中）
-            content = content // 渲染传入的内容
+            colorScheme = colorScheme,
+            typography = Typography,
+            content = content
         )
     }
 }
@@ -192,6 +171,6 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
-/** 与 androidx.activity EdgeToEdge 默认纱罩一致：26-28 三键导航下代替透明底，保证导航键可见。 */
+// WHY: API 26-28 lacks isNavigationBarContrastEnforced, so fall back to semi-transparent scrims matching EdgeToEdge defaults.
 private const val LightSystemBarScrim = 0xE6FFFFFF.toInt()
 private const val DarkSystemBarScrim = 0x801B1B1B.toInt()

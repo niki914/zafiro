@@ -8,9 +8,6 @@ import com.niki914.zafiro.chat.agentic.buildin.TextResultBuiltinTool
 import com.niki914.zafiro.chat.agentic.buildin.TextToolResult
 import kotlinx.serialization.json.JsonObject
 
-/**
- * 往一块屏上放应用或链接，或在应用内直接向用户预览网页/HTML。
- */
 class OpenBuiltin : TextResultBuiltinTool() {
     override val name: String = "open"
     override val defaultEnabled: Boolean = true

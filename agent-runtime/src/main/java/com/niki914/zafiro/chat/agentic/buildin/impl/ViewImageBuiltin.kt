@@ -13,13 +13,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 
-/**
- * view_image 工具：Agent 主动读取磁盘上的图片文件。
- * 参数 path = 图片文件绝对路径，返回 ingest 后的图片文件路径（供会话树引用）。
- * 统一存储路径：App 私有目录（files/image_cache）。
- *
- * ingest 失败时返回结构化错误码，由 Agent 决定后续操作。
- */
 class ViewImageBuiltin : BuiltinTool() {
     override val name: String = "view_image"
     override val description: String = """

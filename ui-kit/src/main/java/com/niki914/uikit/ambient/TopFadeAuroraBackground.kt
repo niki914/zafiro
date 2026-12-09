@@ -27,15 +27,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/**
- * 顶部锚定的非线性渐隐流体光斑背景层。
- *
- * - 坐标系严格锁死在容器顶部 `[0, fadeHeight]`（固定物理高度），容器因多行输入或扩展槽增高时，
- *   顶部光斑像素分布不发生拉伸跳变。
- * - 使用 `BlendMode.DstIn` 非线性三次缓出蒙版：到达 `fadeHeight` 时光斑透明度硬截止至 0%，
- *   下方 100% 回归宿主的 Material3 / LiquidGlass 原色。
- * - 支持通过 [animate] 暂停帧循环（如被全屏悬浮窗遮挡时），恢复时从原相位无缝续播。
- */
+// WHY: anchor gradient to constant top [0, fadeHeight] and hard-clip with DstIn so growing containers do not stretch the aurora.
 @Composable
 fun TopFadeAuroraOverlay(
     colors: List<Color>,
@@ -67,7 +59,7 @@ fun TopFadeAuroraOverlay(
         label = "aurora_c3",
     )
 
-    // 互质周期驱动三组相位，避免光斑轨迹出现机械循环感；暂停时停帧并保留当前相位
+    // WHY: coprime periods prevent synchronized loops; pausing animation preserves phase.
     var phaseA by remember { mutableFloatStateOf(0f) }
     var phaseB by remember { mutableFloatStateOf(0f) }
     var phaseC by remember { mutableFloatStateOf(0f) }
@@ -113,13 +105,11 @@ fun TopFadeAuroraOverlay(
                         val bounds = Rect(0f, 0f, width, clipHeight)
                         canvas.saveLayer(bounds, layerPaint)
 
-                        // 柔和基底色，防止光斑游离时局部漏空
                         drawRect(
                             color = c0.copy(alpha = 0.62f),
                             size = Size(width, fadePx),
                         )
 
-                        // 三个柔光球沿顶部固定坐标系做椭圆漂移与轻度呼吸缩放
                         val radius1 = width * (0.60f * (1f + 0.12f * sin(phaseC))) 
                         val center1 = Offset(
                             x = width * (0.26f + 0.25f * cos(phaseA)),
@@ -165,7 +155,6 @@ fun TopFadeAuroraOverlay(
                             center = center3,
                         )
 
-                        // 非线性渐隐硬截止蒙版
                         drawRect(
                             brush = fadeMaskBrush,
                             size = Size(width, fadePx),

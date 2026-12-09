@@ -55,16 +55,6 @@ import com.niki914.uikit.screen.TitleDirection
 import com.niki914.uikit.screen.ZafiroScreenTitle
 import com.niki914.uikit.screen.ZafiroTopBarDefaults
 
-/**
- * 顶栏共通骨架布局（三槽度量、转场动画、遮挡避让与显隐防抖动状态流）。
- *
- * 核心机制：
- * 1. 结构与渲染解耦：三槽骨架坐标恒定，两端保留对称 [titleHorizontalPadding] 安全间距。
- * 2. 动效风格化分流：
- *    - LiquidGlass：按钮显隐采用液态凝结与破裂动效（scale 0f + fade）；
- *    - Material 3 / MD3E：按钮显隐采用 Google 规范的平稳微位移淡入淡出，彻底告别气泡缩放。
- * 3. 按钮渲染委托：统一委托给 [ZafiroTopBarButton]，由其根据主题自适应渲染为毛玻璃浮空球或纯透明按钮。
- */
 @Composable
 internal fun ZafiroTopBarLayout(
     title: ZafiroScreenTitle,
@@ -93,8 +83,7 @@ internal fun ZafiroTopBarLayout(
 
     val titleDuration = 320
 
-    // 遮挡因子动画：当外部浮层（如右上角菜单或模型切换浮层）展开时淡出，收起时淡入
-    // 纯色背景板不隐藏标题，保留标准顶栏视觉并稳定锚点坐标
+    // WHY: only LiquidGlass hides the title under floating overlays; solid plates keep the title visible.
     val shouldOcclude = plateIsLiquid && isOccluded
     val occludedAlpha by animateFloatAsState(
         targetValue = if (shouldOcclude) 0f else 1f,
@@ -104,7 +93,7 @@ internal fun ZafiroTopBarLayout(
 
     val effectiveTitleAlpha = baseTitleAlpha * occludedAlpha
 
-    // 缓存最后一次非空按钮，确保退出动画进行期间按钮内容依然存在，消除瞬间白屏/闪烁
+    // WHY: cache the last non-null button content so exit animations render instead of flashing blank.
     var lastNonNullLeftButton by remember { mutableStateOf(leftButton) }
     if (leftButton != null) {
         lastNonNullLeftButton = leftButton
@@ -121,7 +110,6 @@ internal fun ZafiroTopBarLayout(
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val dirSign = if (isLtr) 1 else -1
 
-    // 按钮显隐转场规范：按风格分流
     val (leftEnterTransition, leftExitTransition) = remember(buttonsAreLiquid) {
         if (buttonsAreLiquid) {
             (fadeIn(tween(280, easing = LinearOutSlowInEasing)) +
@@ -129,7 +117,6 @@ internal fun ZafiroTopBarLayout(
             (fadeOut(tween(280, easing = LinearOutSlowInEasing)) +
                 scaleOut(targetScale = 0f, animationSpec = tween(280, easing = LinearOutSlowInEasing)))
         } else {
-            // Google Material 规范：平稳微位移淡入淡出，消除跳跃与气泡形变
             (fadeIn(tween(200, easing = LinearOutSlowInEasing)) +
                 slideInHorizontally(tween(200, easing = FastOutSlowInEasing)) { -it / 4 }) to
             (fadeOut(tween(150, easing = LinearOutSlowInEasing)) +
@@ -158,7 +145,6 @@ internal fun ZafiroTopBarLayout(
             .pointerInput(Unit) { detectTapGestures { } }
             .padding(horizontal = ZafiroTopBarDefaults.HorizontalPadding),
     ) {
-        // ── Center Slot: Title ────────────────────────────────────────────────
         val effectiveHorizontalPadding by animateDpAsState(
             targetValue = if (!isLeftButtonVisible && !isRightButtonVisible) {
                 ZafiroTopBarDefaults.ExpandedContentPadding - ZafiroTopBarDefaults.HorizontalPadding
@@ -236,7 +222,6 @@ internal fun ZafiroTopBarLayout(
             }
         }
 
-        // ── Leading Slot: Left Button ─────────────────────────────────────────
         displayedLeftButton?.let { buttonContent ->
             AnimatedVisibility(
                 visible = isLeftButtonVisible,
@@ -258,7 +243,6 @@ internal fun ZafiroTopBarLayout(
             }
         }
 
-        // ── Trailing Slot: Right Button ────────────────────────────────────────
         displayedRightButton?.let { buttonContent ->
             AnimatedVisibility(
                 visible = isRightButtonVisible,
@@ -280,7 +264,6 @@ internal fun ZafiroTopBarLayout(
             }
         }
 
-        // ── Overlay Slot: Context / Search Floating Content ───────────────────
         overlayContent?.let { overlay ->
             Box(
                 modifier = Modifier

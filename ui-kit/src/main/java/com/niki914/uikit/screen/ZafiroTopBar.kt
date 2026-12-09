@@ -7,14 +7,6 @@ import androidx.compose.ui.unit.Dp
 import com.kyant.backdrop.Backdrop
 import com.niki914.uikit.screen.internal.ZafiroTopBarLayout
 
-/**
- * Zafiro 统一顶栏门面组件（Layer 3 前景交互层）。
- *
- * 极简设计原则：
- * - 骨架铁律：两端三槽坐标系恒定，无论任何主题，标题均在对称安全区间内平滑过渡。
- * - 纯净分流：底层通过 [ZafiroTopBarLayout] 与 [ZafiroTopBarButton] 实现风格分流，
- *   在 LiquidGlass 下呈现毛玻璃浮空球与液态弹性，在 MD3/MD3E 下呈现 Google 原生无背景图标与微动效。
- */
 @Composable
 fun ZafiroTopBar(
     title: ZafiroScreenTitle,

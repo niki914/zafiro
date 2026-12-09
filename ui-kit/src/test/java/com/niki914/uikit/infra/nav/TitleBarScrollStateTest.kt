@@ -56,7 +56,6 @@ class TitleBarScrollStateTest {
         state.addScroll(scrolledDownPx = -500f, thresholdPx = thresholdPx)
         assertFalse(state.collapsed)
 
-        // 若溢出的负值未被钳制，这次滚动会被抵消掉而保持展开。
         state.addScroll(scrolledDownPx = 97f, thresholdPx = thresholdPx)
 
         assertTrue(state.collapsed)
@@ -76,7 +75,7 @@ class TitleBarScrollStateTest {
     fun `accumulated deltas never override a page-reported expanded signal`() {
         val state = TitleBarScrollState()
 
-        // Home 场景：列表停在顶部，但工具结果框自带的滚动子树不断上报增量。
+        // WHY: Home scenario where inner scrollable tool results emit deltas while the outer list stays at top.
         state.setFromPage(isCollapsed = false)
         state.addScroll(scrolledDownPx = 5000f, thresholdPx = 0f)
 
@@ -87,7 +86,7 @@ class TitleBarScrollStateTest {
     fun `accumulated deltas never override a page-reported collapsed signal`() {
         val state = TitleBarScrollState()
 
-        // Home 场景：列表停在中部，但程序化定位不会产生增量，不能把折叠态收回去。
+        // WHY: Home scenario where programmatic scroll leaves list mid-scroll without deltas, so negative deltas must not uncollapse.
         state.setFromPage(isCollapsed = true)
         state.addScroll(scrolledDownPx = -5000f, thresholdPx = 0f)
 

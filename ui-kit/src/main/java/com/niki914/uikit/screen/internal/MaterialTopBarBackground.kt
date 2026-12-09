@@ -10,12 +10,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 
-/**
- * Material Design (MD3 / MD3E) 顶栏容器背景。
- *
- * 纯 Compose 绘制，不使用 RuntimeShader，零 GPU FBO 离屏抓取开销。
- * 随滚动进度 [barAlpha] 平滑过渡 surfaceContainer 纯色。
- */
 @Composable
 fun MaterialTopBarBackground(
     chromeHeight: Dp,

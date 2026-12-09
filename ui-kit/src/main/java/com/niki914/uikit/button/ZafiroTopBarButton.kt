@@ -10,13 +10,6 @@ import com.niki914.uikit.base.UiStylePart
 import com.niki914.uikit.base.resolvedUiStyle
 import com.niki914.uikit.infra.ActionBarButton
 
-/**
- * 顶栏专用动作按钮门面组件。
- *
- * 极简分流契约：
- * - LiquidGlass：分流至 [ActionBarButton]，呈现毛玻璃浮空球与动态高光
- * - Material3 / Material3Expressive：分流至 [MaterialTopBarButton]，呈现标准无底色透明按钮与通透 Ripple
- */
 @Composable
 fun ZafiroTopBarButton(
     onClick: () -> Unit,

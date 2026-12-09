@@ -22,10 +22,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
-/**
- * 远程 SSH 持久化会话终端工具 (ssh)。
- * 支持多机器显式寻址与凭据建联，严禁默认落入本地环境，严禁对已有会话重复携带连接凭据。
- */
 open class SshBuiltin(
     preflight: ToolExecutionPreflight = ToolExecutionPreflight(),
 ) : BaseSessionBuiltin(preflight) {
@@ -170,15 +166,13 @@ open class SshBuiltin(
                     }
                     return SessionTarget.Resolved(registered)
                 }
-                // 登记项是僵尸（连接已断）：释放句柄与别名，带凭据则落到下方重建
                 sessionRegistry.unregister(registered)
                 TerminalSessionPool.close(registered)
                 if (!hasCredentials) {
                     return SessionTarget.Error(TerminalToolResponse.sessionGone(explicitSession))
                 }
             } else {
-                // 句柄不在本域登记里（含别的工具的句柄）：不带凭据就是找不到；带凭据按新连接处理，
-                // 否则模型只能对着一个用不了的句柄反复试
+                // WHY: an unregistered handle cannot be used without credentials; allow reconnecting with credentials instead of trapping the caller.
                 if (!hasCredentials) {
                     return SessionTarget.Error(TerminalToolResponse.sessionNotFound(explicitSession))
                 }
@@ -204,7 +198,6 @@ open class SshBuiltin(
                 if (!hasCredentials) {
                     return SessionTarget.Error(TerminalToolResponse.sessionGone(explicitAlias))
                 }
-                // 带凭据：落到下方重新建联，register 会重新占用该别名
             }
         }
 
@@ -264,11 +257,7 @@ open class SshBuiltin(
         return TerminalSessionPool.openSsh(options = options, cwd = cwd)
     }
 
-    /**
-     * 建联后等登录输出（banner/提示符）安静下来再放行第一条命令：否则命令写入时远端
-     * shell 未就绪，回显与 banner 交错（实测新会话首条命令输出必丢的触发条件）。
-     * 静默窗口 150ms，上限 2s；会话不在池里（测试 fake）直接放行。
-     */
+    // WHY: wait for login banner/prompt output to settle (150ms quiet, 2s cap) before sending the first command so echo and banner do not interleave.
     private suspend fun awaitShellSettled(sessionId: String) {
         val deadline = System.currentTimeMillis() + 2_000L
         var lastSequence = -1L

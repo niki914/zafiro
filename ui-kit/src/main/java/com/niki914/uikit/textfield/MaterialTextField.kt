@@ -47,10 +47,6 @@ import com.niki914.uikit.base.ThemeStyle
 import com.niki914.uikit.infra.shape.G2FieldShape
 import com.niki914.uikit.motion.springSquish
 
-/**
- * Material 输入框共享核心逻辑（状态双向同步、焦点、光标定位、动效计算与内部排版）：
- * 消除 Underline 与 Outlined 两大衍生变体的代码重复。
- */
 @Composable
 private fun MaterialTextFieldCore(
     value: String,
@@ -208,11 +204,6 @@ private fun MaterialTextFieldCore(
     }
 }
 
-/**
- * Material 纯下划线输入框（专供 Dialog 等模态弹窗）：
- * - 纯透明底色，文字下方贴底指示下划线（未获焦 1dp outline，获焦 2dp primary）。
- * - 左右零多余边距，与弹窗标题及内容自然齐平。
- */
 @Composable
 internal fun MaterialUnderlineTextField(
     value: String,
@@ -267,11 +258,6 @@ internal fun MaterialUnderlineTextField(
     }
 }
 
-/**
- * Material 纯外边框输入框（专供 Settings 表单项与展开卡片）：
- * - 纯透明底色，四周连续圆角线框（未获焦 1dp outline，获焦 2dp primary）。
- * - 具有完整的内边距，工整圈定表单边界。
- */
 @Composable
 internal fun MaterialOutlinedTextField(
     value: String,

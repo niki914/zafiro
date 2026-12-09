@@ -36,11 +36,6 @@ import com.niki914.uikit.infra.interaction.InteractiveHighlight
 import com.niki914.uikit.infra.interaction.LiquidButtonInteractiveStyle
 import com.niki914.uikit.infra.interaction.applyLiquidInteractiveTransform
 
-/**
- * 滚动到底部快捷悬浮按钮门面（统一三模分流）：
- * - [ThemeStyle.LiquidGlass]: 毛玻璃悬浮球与液态按压弹性形变；
- * - [ThemeStyle.Material3] / [ThemeStyle.Material3Expressive]: M3 实体高辨识度悬浮圆钮（[MaterialScrollToBottomButton]，彻底切断 Backdrop FBO 抓取，MD3E 叠加弹性触感反馈）。
- */
 @Composable
 fun ZafiroScrollToBottomButton(
     visible: Boolean,

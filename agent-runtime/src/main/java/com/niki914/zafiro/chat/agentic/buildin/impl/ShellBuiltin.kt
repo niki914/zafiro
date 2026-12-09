@@ -12,11 +12,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
-/**
- * 本地持久化会话终端工具 (shell)。
- * 默认自动开辟并持久复用 alias="default" 的本地交互式会话，支持工作目录和环境变量的连续保持。
- * 同时支持通过 alias 开辟独立隔离会话，并通过 ToolExecutionPreflight 进行权限前检。
- */
 open class ShellBuiltin(
     preflight: ToolExecutionPreflight = ToolExecutionPreflight(),
 ) : BaseSessionBuiltin(preflight) {
@@ -71,7 +66,7 @@ open class ShellBuiltin(
         val shellArgs = args as? ShellArgs
         val explicitSession = args.session
         if (explicitSession != null) {
-            // 只认本域句柄：池是进程共享的，回查池会把 ssh 会话交给本地 shell 工具执行
+            // WHY: TerminalSessionPool is process-wide; restrict lookup to sessionScope so SSH sessions are never routed to local shell.
             val resolved = sessionRegistry.resolveSessionId(explicitSession, sessionScope)
                 ?: return SessionTarget.Error(
                     TerminalToolResponse.invalidRequest("Session '$explicitSession' not found.")
@@ -89,7 +84,6 @@ open class ShellBuiltin(
             return SessionTarget.Resolved(resolved)
         }
 
-        // null 表示未指定：既有会话按自身身份复用，新会话按 user 建
         val identity = shellArgs?.identity ?: DEFAULT_IDENTITY
         val explicitAlias = args.alias
         if (explicitAlias != null) {
@@ -99,7 +93,7 @@ open class ShellBuiltin(
                     identityMismatchOrNull(existing, explicitAlias, shellArgs?.identity)?.let { return it }
                     return SessionTarget.Resolved(existing.sessionId)
                 }
-                // 登记项是僵尸（会话被回收/池被清）：释放别名后走下方重新开辟，本地会话重建零成本
+                // WHY: stale registry entry for a reclaimed session; release alias and reopen locally.
                 sessionRegistry.unregister(existing.sessionId)
                 TerminalSessionPool.close(existing.sessionId)
             }
@@ -133,10 +127,7 @@ open class ShellBuiltin(
         return openDefaultSession(identity)
     }
 
-    /**
-     * 会话身份在开辟时固化，后续传 identity 不会提权。显式声明了冲突身份时报错，
-     * 而不是静默复用一个身份不符的会话（用户以为提权了，命令其实仍以旧身份执行）。
-     */
+    // WHY: session identity is immutable after creation; reject conflicting declared identities instead of silently reusing.
     private fun identityMismatchOrNull(
         meta: SessionMeta?,
         label: String,
@@ -150,10 +141,7 @@ open class ShellBuiltin(
         }
     }
 
-    /**
-     * 未指定 session / alias 时的会话：按身份分池，user 沿用 `default`，其余身份各用一个别名。
-     * 这样 `identity=root` 真的会拿到 root shell，而不是静默复用 user 会话。
-     */
+    // WHY: each identity gets its own default alias so requesting root/shizuku never silently reuses a user session.
     private suspend fun openDefaultSession(identity: String): SessionTarget {
         val alias = defaultAliasFor(identity)
         val existing = sessionRegistry.findByAlias(alias, sessionScope)
@@ -203,7 +191,6 @@ open class ShellBuiltin(
         const val DEFAULT_IDENTITY = "user"
         private const val DEFAULT_TIMEOUT_SEC = 30L
 
-        /** 未指定 alias 时的会话别名：user 保持 `default`，其余身份各占一个，互不串味。 */
         private fun defaultAliasFor(identity: String): String =
             if (identity == DEFAULT_IDENTITY) DEFAULT_ALIAS else identity
 
