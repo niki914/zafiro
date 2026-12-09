@@ -12,16 +12,7 @@ import androidx.compose.ui.unit.dp
 
 enum class TitleDirection { Forward, Back, None }
 
-/**
- * 顶栏标题内容，两种职能：
- *
- * - [Text] 页面标识：随导航变化，切页时按方向左右滑。
- * - [Content] 自定义槽：页面活着时随时可换的活内容（会话标题、选中数量、配置切换器）。
- *
- * 两种都参与切页动画，退场帧与入场帧各渲染自己那一份 —— 不会两帧同屏渲染同一个标题。
- * 命中动画的相等判据是实例本身，所以 [Content] 里的 composable 必须由调用方
- * `remember` 住：每次重组新建实例会被当成一次新的标题变化，反复重放切页动画。
- */
+// WHY: Content lambdas are compared by instance to drive title transitions, so callers must remember() them to avoid replaying animations on every recomposition.
 sealed interface LiquidScreenTitle {
     val key: Any?
 
@@ -74,7 +65,6 @@ class LiquidScreenState(
         _actionBarHeight.value = h
     }
 
-    /** 切页（正向）：标题按 Forward 方向滑。 */
     fun navigateForward(
         title: LiquidScreenTitle,
         isTitleCollapsible: Boolean = this.isTitleCollapsible,
@@ -96,7 +86,6 @@ class LiquidScreenState(
         )
     }
 
-    /** 切页（反向）：标题按 Back 方向滑。 */
     fun navigateBack(
         title: LiquidScreenTitle,
         isTitleCollapsible: Boolean = this.isTitleCollapsible,
@@ -118,7 +107,6 @@ class LiquidScreenState(
         )
     }
 
-    /** 同页刷新（非切页）：标题瞬切，不参与左右滑。 */
     fun update(
         title: LiquidScreenTitle,
         isTitleCollapsible: Boolean = this.isTitleCollapsible,

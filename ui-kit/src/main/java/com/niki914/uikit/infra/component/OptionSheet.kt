@@ -37,18 +37,6 @@ import com.niki914.uikit.infra.LocalSheetProgress
 import com.niki914.uikit.infra.shape.G2FieldShape
 import kotlinx.coroutines.launch
 
-/**
- * 通用底部选项单：标题 + 固定头部槽 + 内容槽。
- *
- * - [visible] 为 false 时不组合任何内容（调用方不必自己判断）。
- * - 点选项统一走 [content] 拿到的 `dismissThen`：先播 M3 收起动画，再回调
- *   [onDismissRequest] 与动作，避免 sheet 闪现消失。
- * - [bodyModifier] 透传给「标题 + header + content」的容器，调用方按需加高度约束
- *   （例如把单锁在屏高 50%~60%）。
- * - [dismissible] 为 false 时，点遮罩、下拉、系统返回都留在展开态。
- * - 单圆角用 G2，与 composer / 对话框 / 卡片同语言；sheet 在独立窗口里，
- *   背后虚化与蒙版交给页面侧，强度跟随本 sheet 的实际展开进度。
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OptionSheet(
@@ -62,8 +50,7 @@ fun OptionSheet(
     content: @Composable ColumnScope.(dismissThen: (() -> Unit) -> Unit) -> Unit,
 ) {
     if (!visible) return
-    // confirmValueChange 在 SheetState 创建时记下。lambda 必须稳定，并在调用时读最新值，
-    // 否则锁不上中途变锁的单，或者每次重组都把单的展开状态重置。
+    // WHY: SheetState captures confirmValueChange on creation, so keep the lambda stable and read rememberUpdatedState.
     val dismissibleState = rememberUpdatedState(dismissible)
     val confirmValueChange = remember<(SheetValue) -> Boolean> {
         { target -> target != SheetValue.Hidden || dismissibleState.value }
@@ -75,9 +62,6 @@ fun OptionSheet(
     )
     val scope = rememberCoroutineScope()
 
-    // 页面虚化与蒙版强度取 sheet 自身进度：已被遮住的像素高度 / sheet 自身高度，
-    // 拖拽与开合全程同帧同步，收起后由 onDispose 归零。
-    // 页面没提供（页面不是 LiquidScreen 壳）时返回 null，此时蒙版交回 M3 自带 scrim。
     val sheetProgressState = LocalSheetProgress.current
     val windowHeightPx = LocalWindowInfo.current.containerSize.height.toFloat()
     DisposableEffect(sheetProgressState) {
@@ -92,10 +76,8 @@ fun OptionSheet(
             shouldDismissOnBackPress = dismissible,
             shouldDismissOnClickOutside = dismissible,
         ),
-        // 蒙版已由页面侧按占屏进度画好；这里传一个「透明但已指定」的颜色，
-        // 既让 M3 不自己画 scrim（它跟锚点阶跃），又保住它在 scrim 上装的空白点击关闭与语义。
+        // WHY: pass Color.Transparent when LiquidScreen draws the scrim so M3 keeps click-to-dismiss and semantics without drawing its own anchor-snapping scrim.
         scrimColor = if (sheetProgressState != null) Color.Transparent else BottomSheetDefaults.ScrimColor,
-        // 只圆上面两角：底边贴在屏幕外
         shape = G2FieldShape(
             topStart = 32.dp,
             topEnd = 32.dp,
@@ -141,10 +123,6 @@ fun OptionSheet(
     }
 }
 
-/**
- * 选项单里的一行：G2 圆角 + 按下底色，[checked] 时用对比色底 + 勾。
- * [leadingContent] 供调用方在标题前塞图标（行内自带尾部间距）。
- */
 @Composable
 fun OptionRow(
     title: String,
@@ -153,8 +131,7 @@ fun OptionRow(
     checked: Boolean = false,
     leadingContent: (@Composable () -> Unit)? = null,
 ) {
-    // 选中态 = 对比色底 + G2 圆角框，文字换 onContainer 保可读；未选中透明。
-    // clip 保证按下底色与选中底色同形状（SettingsItemSurface 自身无 shape 参数）。
+    // WHY: clip with highlightShape so press ripple matches the checked container shape (SettingsItemSurface has no shape param).
     val highlightShape = G2FieldShape(20.dp)
     SettingsItemSurface(
         onClick = onClick,

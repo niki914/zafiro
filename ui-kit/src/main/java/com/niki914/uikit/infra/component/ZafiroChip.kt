@@ -27,13 +27,6 @@ import com.niki914.uikit.base.LocalThemeStyle
 import com.niki914.uikit.base.ThemeStyle
 import com.niki914.uikit.infra.shape.G2FieldShape
 
-/**
- * Zafiro 规范胶囊 Chip 基建：
- * - 采用 G2 曲率剪裁（G2FieldShape）；
- * - 选中项与非选中项仅存在颜色区别（选中的项和其他项相比只有颜色的区别，无图标或布局跳变）；
- * - 集成点击触感反馈（ContextClick）；
- * - 依据主题风格（LiquidGlass / Material3 / Expressive）自动适配色彩表现。
- */
 @Composable
 fun ZafiroChip(
     selected: Boolean,

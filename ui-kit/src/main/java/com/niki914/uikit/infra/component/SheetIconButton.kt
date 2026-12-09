@@ -20,12 +20,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
-/**
- * 通用底部单（OptionSheet）顶部操作图标按钮基建：
- * - 48dp 标准点击热区与圆底；
- * - 带有触感反馈与高亮/选中态支持；
- * - 支持直接传 ImageVector 或自定义 content 插槽（如加载态展示 LoadingIndicator）。
- */
 @Composable
 fun SheetIconButton(
     onClick: () -> Unit,

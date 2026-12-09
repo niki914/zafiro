@@ -33,19 +33,6 @@ import com.niki914.uikit.infra.scrollbar.LiquidScrollbarDefaults
 import com.niki914.uikit.infra.scrollbar.rememberLiquidOverscrollController
 import com.niki914.uikit.infra.scrollbar.rememberScrollStateAdapter
 
-/**
- * 设置列表页容器，必须运行在 `LiquidScreen` 内容树内。
- *
- * 内容顶部渲染页面大标题（`LocalPageTitle`，由页面宿主按 entry 提供），
- * 随滚动淡出；顶栏背景渐显与小标题浮现由 `LiquidScreen` 经 nestedScroll 自动感知，
- * 页面无需上报。
- *
- * Preview 或独立样例请用 `ProvideLiquidScreenContentForPreview` 提供壳层上下文。
- *
- * @param contentBottomPadding 内容区底部安全距离。null（默认）走壳层下发的
- * `liquidScreenBottomPadding()`；非空则严格使用传入值，供业务主动覆盖重写。
- * @param onBackgroundTap 点击列表背景空白处时的回调（如用于收起已展开的滑块或输入框）。
- */
 @Composable
 fun SettingsListPageContent(
     description: String? = null,
@@ -63,9 +50,6 @@ fun SettingsListPageContent(
     val overscrollController = rememberLiquidOverscrollController()
     val scrollbarState = rememberScrollStateAdapter(scrollState, overscrollController)
 
-    // 精确接管顶栏折叠：
-    // - Collapsible 页：内容滚出超过大标题高度或向上拉扯超滚时折叠；回弹归位或滚回顶部绝对变回透明；
-    // - Pinned 页：首屏即常驻小标题，产生任何滚动或向上拉扯时显示顶栏背景，归零时背景恢复透明。
     ReportTitleBarCollapsed {
         if (isTitleCollapsible) {
             val upwardOverscrollPx = (-overscrollController.overscrollOffset.value).coerceAtLeast(0f)
@@ -99,7 +83,6 @@ fun SettingsListPageContent(
                 .padding(
                     start = 16.dp,
                     end = 16.dp,
-                    // 顶部原来为 topPadding 与 24dp 两层叠加，此处保持等价
                     top = liquidScreenTopPadding(24.dp),
                     bottom = resolvedBottomPadding,
                 ),
@@ -115,7 +98,6 @@ fun SettingsListPageContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .graphicsLayer {
-                        // 大标题随滚动与向上拉扯超滚连续淡出（跟随内容移动，与顶栏布尔动画互补）。
                         val upwardOverscrollPx = (-overscrollController.overscrollOffset.value).coerceAtLeast(0f)
                         val effectiveScrollPx = scrollState.value + upwardOverscrollPx / LiquidScrollbarDefaults.RubberBandDamping
                         alpha = 1f - (effectiveScrollPx / collapseRangePx).coerceIn(0f, 1f)
