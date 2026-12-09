@@ -67,8 +67,7 @@ internal fun CodeToolBody(
 
     SelectionContainer(modifier = modifier.fillMaxWidth()) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // 上段：命令行（单行文本占满可用宽度，垂直居中对齐复制按钮，超出尾部省略，整体裁剪 G2 圆角）
-            // 外层从右往左时，命令仍从物理左边读。控制台输出不在这一层。
+            // WHY: force LTR so commands remain left-aligned under RTL layouts; console output follows ambient direction.
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Row(
                     modifier = Modifier
@@ -102,7 +101,6 @@ internal fun CodeToolBody(
 
             Spacer(modifier = Modifier.height(3.dp))
 
-            // 下段：控制台输出（垂直居中对齐复制按钮，超出尾部省略，整体裁剪 G2 圆角）
             val hasOutput = ui.output.isNotBlank()
             val runningPlaceholder = stringResource(R.string.ui_tool_status_running) + "..."
             val displayText = if (hasOutput) ui.output else if (ui.isRunning) runningPlaceholder else ""

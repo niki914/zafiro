@@ -27,10 +27,6 @@ import com.niki914.zafiro.app.ui.chat.model.ActionBodyUi
 import com.niki914.zafiro.app.ui.chat.model.ActionUiModel
 import com.niki914.zafiro.app.ui.chat.composable.spacing.BlockIconDot
 
-/**
- * 复合步骤收纳容器内的轻量内嵌步骤行：
- * 剥离独立卡片外壳（背景、形状与过度边距），作为列表行无缝融入父容器。
- */
 @Composable
 internal fun EmbeddedActionStep(
     action: ActionUiModel,
@@ -43,7 +39,6 @@ internal fun EmbeddedActionStep(
     Column(
         modifier = modifier.fillMaxWidth(),
     ) {
-        // 单行 Header：整行具备充裕的点击热区（~38-40dp），保证无论展开收起均可精准点击
         ActionHeader(
             action = action,
             modifier = Modifier
@@ -93,10 +88,7 @@ internal fun EmbeddedActionStep(
     }
 }
 
-/**
- * 在折叠/退出动画期间拦截子项轻触（如 tapToOpenViewer），防止向上收拢时误触进入全屏 Viewer；
- * 仅拦截消费点击（Down/Up），放行滑动（Move）事件，保证外层列表滑动不受任何干扰。
- */
+// WHY: consume Down/Up during collapse animation to prevent accidental child taps while passing Move through for list scroll.
 private fun Modifier.blockClicksWhenCollapsing(isExpanded: Boolean): Modifier =
     if (isExpanded) this else pointerInput(Unit) {
         awaitPointerEventScope {

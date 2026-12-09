@@ -16,10 +16,6 @@ import com.niki914.zafiro.app.ui.chat.composable.text.ToolResultText
 private val CommandPanelPadX = 14.dp
 private val OutputPadY = 8.dp
 
-/**
- * 技能（load_skill）专属阅读排版：
- * 属于有意义的内容阅读卡片，自身全权负责布局，不提供复制按钮。
- */
 @Composable
 internal fun SkillBody(
     ui: ActionBodyUi.Custom.SkillContent,

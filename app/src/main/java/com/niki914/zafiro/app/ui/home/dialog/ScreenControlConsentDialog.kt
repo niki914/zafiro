@@ -10,9 +10,6 @@ import com.niki914.uikit.dialog.ZafiroDialog
 import com.niki914.uikit.dialog.ZafiroDialogButton
 import com.niki914.zafiro.app.R
 
-/**
- * 屏幕控制知情同意对话框（无障碍 + 悬浮窗）。
- */
 @Composable
 internal fun ScreenControlConsentDialog(
     onAgree: () -> Unit,

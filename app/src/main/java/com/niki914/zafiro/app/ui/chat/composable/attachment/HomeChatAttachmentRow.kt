@@ -48,12 +48,6 @@ import com.niki914.zafiro.app.ui.helper.rememberPathBitmapState
 import com.niki914.zafiro.app.ui.viewer.LocalViewerOpener
 import com.niki914.zafiro.app.ui.viewer.ViewerContent
 
-/**
- * 卡片的顶部遮罩 + 右上角关闭钮（图片卡 / 文件卡共用）。
- *
- * BoxScope 扩展：调用方是卡片的 Box，两者都对齐在卡片里。遮罩是卡片高度 30% 的
- * 纵向渐变（black 50% → 0%），用来衬出白色关闭钮。
- */
 @Composable
 private fun BoxScope.CardRemoveOverlay(
     size: Dp,
@@ -88,10 +82,6 @@ private fun BoxScope.CardRemoveOverlay(
     )
 }
 
-/**
- * 单张图片卡。尺寸由调用方决定（composer 待发 60dp / 消息内大图卡 / 工具结果预览）。
- * 顶部 30% 纵向渐变遮罩（black 50% → 0%），右上角白色关闭钮（可选），无圆形背景。
- */
 @Composable
 internal fun HomeChatImageCard(
     image: HomeChatImage,
@@ -166,12 +156,6 @@ internal fun HomeChatImageCard(
     }
 }
 
-/**
- * 单个文件 / 文件夹卡。
- *
- * 紧凑态（待发条 60dp）：左上角圆角图标徽章 + 底部居左单行截断文字（加大底部边距）+ 右上角关闭钮。
- * 展开态（消息气泡 120dp）：左上角 36dp 徽章 + 底部加粗文件名 + 粗粒度分类副标题（多语言）。
- */
 @Composable
 internal fun HomeChatFileCard(
     file: HomeChatFile,
@@ -191,7 +175,6 @@ internal fun HomeChatFileCard(
             .background(MaterialTheme.colorScheme.surfaceVariant),
     ) {
         if (isCompact) {
-            // 待发条 60dp：纯图标（无背景容器，尺寸放大至 20dp）+ 底部单行截断文字
             val displayName = formatFileNameMiddleTruncated(file.name, 11)
             Icon(
                 imageVector = category.icon,
@@ -215,7 +198,6 @@ internal fun HomeChatFileCard(
                     .padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
             )
         } else {
-            // 消息卡片 120dp：实心图标（30dp）+ 底部 2 行文件名（字号 12sp）+ 粗粒度分类说明（完全展示不截断）
             val displayName = formatFileNameMiddleTruncated(file.name, 32)
             Column(
                 modifier = Modifier
@@ -262,13 +244,6 @@ internal fun HomeChatFileCard(
     }
 }
 
-/**
- * 附件行（composer 待发条 / 用户消息附件区共用）：图片与文件**同一行**横向滚动。
- *
- * 两种卡**同尺寸同形状**（同一个 [G2CardShape]、同一圆角、同一方形边长）：
- * 预览区尺寸不一很跳跃，而文件名可以在卡内省略。
- * 外层以与卡片相同的 G2 圆角 clip——边缘卡被裁切时仍呈现圆角形态。宽度约束由调用方给。
- */
 @Composable
 fun HomeChatAttachmentRow(
     images: List<HomeChatImage>,
@@ -284,8 +259,7 @@ fun HomeChatAttachmentRow(
 
     Row(
         modifier = modifier
-            // 宽度由调用方决定（贴内容宽或撑满）：不加 fillMaxWidth，
-            // 否则消息附件行无法右对齐贴内容宽
+            // WHY: omit fillMaxWidth so callers can right-align the row to its content width.
             .clip(G2CardShape(cornerRadius))
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),

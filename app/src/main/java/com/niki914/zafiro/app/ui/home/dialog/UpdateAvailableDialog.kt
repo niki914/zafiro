@@ -18,10 +18,6 @@ import com.niki914.zafiro.app.R
 import com.niki914.zafiro.app.ui.chat.composable.text.AssistantOutputText
 import com.niki914.zafiro.repo.UpdateCheckResult
 
-/**
- * 更新弹窗：标题 + 版本提示 + GitHub release 原文（markdown，可滚动）。
- * 只负责展示；"同一版本只弹一次" 的记账在 [com.niki914.zafiro.business.application.UpdateCheckHolder.dismiss]。
- */
 @Composable
 internal fun UpdateAvailableDialog(
     update: UpdateCheckResult?,
@@ -54,7 +50,6 @@ internal fun UpdateAvailableDialog(
         content = {
             val notes = update?.releaseNotes.orEmpty()
             if (notes.isNotBlank()) {
-                // 说明单独限高滚动，标题与按钮常驻
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()

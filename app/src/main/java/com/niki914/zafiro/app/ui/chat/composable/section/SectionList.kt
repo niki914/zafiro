@@ -13,15 +13,6 @@ import com.niki914.zafiro.app.ui.chat.composable.spacing.AssistantSectionSpacing
 import com.niki914.zafiro.app.ui.chat.composable.text.AssistantOutputText
 import com.niki914.zafiro.app.ui.chat.model.TurnSection
 
-/**
- * Level 2: 助手段落分流器。
- * 纯粹的 when cases 分流：
- * - Text: 助手 Markdown 正文
- * - Step: 独立步骤卡片（单步穿透或流式平铺）
- * - WrappedSteps: 复合步骤收纳块
- * - Error: 系统/网络错误卡片
- * - Retrying: 重试中卡片
- */
 @Composable
 internal fun SectionList(
     sections: List<TurnSection>,

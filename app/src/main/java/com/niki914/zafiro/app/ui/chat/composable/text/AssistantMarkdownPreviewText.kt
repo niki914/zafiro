@@ -1,6 +1,5 @@
 package com.niki914.zafiro.app.ui.chat.composable.text
 
-/** 预览样张：同一句 hello 的多文字变体 + 字符表 + 符号，只做字形展示，不作阅读内容。 */
 internal const val AssistantMarkdownPreviewText = """
 # hello
 

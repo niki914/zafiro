@@ -19,9 +19,6 @@ import com.niki914.uikit.dialog.ZafiroDialogButton
 import com.niki914.zafiro.app.R
 import com.niki914.zafiro.api.model.ApprovalRequest
 
-/**
- * CONFIRM 型执行规则的用户确认对话框（永不超时，PRD §3）。
- */
 @Composable
 internal fun ToolPermissionDialog(
     request: ApprovalRequest.ToolExecution,

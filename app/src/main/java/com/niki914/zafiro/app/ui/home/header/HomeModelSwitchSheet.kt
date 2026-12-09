@@ -75,7 +75,6 @@ internal fun HomeModelSwitchSheet(
                     .padding(bottom = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                // 分类 1：配置
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = stringResource(R.string.ui_home_model_sheet_section_config),
@@ -98,7 +97,6 @@ internal fun HomeModelSwitchSheet(
                     }
                 }
 
-                // 分类 2：思考强度
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = stringResource(R.string.ui_home_model_sheet_section_thinking),
@@ -130,7 +128,6 @@ internal fun HomeModelSwitchSheet(
                     }
                 }
 
-                // 分类 3：模型
                 Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
                     Text(
                         text = stringResource(R.string.ui_home_model_sheet_section_model),
@@ -153,7 +150,6 @@ internal fun HomeModelSwitchSheet(
             }
         },
     ) { _ ->
-        // 主内容区：当前配置对应的可选模型列表（点击切换打勾，绝不自动收起 Sheet）
         if (filteredModels.isEmpty()) {
             Text(
                 text = stringResource(R.string.ui_onboard_configure_model_catalog_empty),

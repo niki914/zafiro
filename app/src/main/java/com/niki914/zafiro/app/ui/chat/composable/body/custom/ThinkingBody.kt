@@ -11,11 +11,6 @@ import com.niki914.zafiro.app.ui.chat.model.ActionBodyUi
 import com.niki914.zafiro.app.ui.viewer.LocalViewerOpener
 import com.niki914.zafiro.app.ui.viewer.ViewerContent
 
-/**
- * 思考过程专属阅读排版：
- * 属于生成式的思考内容，不提供复制按钮；流式更新时支持自动滚到底跟随；
- * 仅在思考完成态下支持轻触卡片打开全屏 Text Viewer，长按可就地划选。
- */
 @Composable
 internal fun ThinkingBody(
     ui: ActionBodyUi.Custom.Thinking,
