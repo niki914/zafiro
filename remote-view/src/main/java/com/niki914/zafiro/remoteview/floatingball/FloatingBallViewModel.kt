@@ -7,9 +7,6 @@ import com.niki914.zafiro.api.model.ApprovalRequest
 import com.niki914.zafiro.api.model.TurnOutcome
 import com.niki914.zafiro.service.requireService
 
-/**
- * 悬浮球统一 MVI UI 状态。
- */
 data class FloatingBallUiState(
     val ballState: FloatingBallState = FloatingBallState.Collapsed,
     val isDetailOpen: Boolean = false,
@@ -19,16 +16,12 @@ data class FloatingBallUiState(
     val approvalRequest: ApprovalRequest? = null,
     val isStopEnabled: Boolean = false,
     val yRatio: Float = 0.68f,
-    /** 末轮结局；null = 尚无结局。「结局到达」据此判断（自动展开的触发条件之一）。 */
     val lastOutcome: TurnOutcome? = null,
 ) {
     val isApprovalPending: Boolean
         get() = approvalRequest != null
 }
 
-/**
- * 悬浮球统一用户与系统意图。
- */
 sealed interface FloatingBallIntent {
     data object RequestExpand : FloatingBallIntent
     data object CommitExpand : FloatingBallIntent
@@ -51,9 +44,6 @@ sealed interface FloatingBallIntent {
     data class UpdateApprovalRequest(val request: ApprovalRequest?) : FloatingBallIntent
 }
 
-/**
- * 悬浮球单次副作用（驱动窗口动画、系统导航与审批结算）。
- */
 sealed interface FloatingBallEffect {
     data object LaunchApp : FloatingBallEffect
     data object RequestStopAgent : FloatingBallEffect
@@ -64,14 +54,6 @@ sealed interface FloatingBallEffect {
     data object DismissDetail : FloatingBallEffect
 }
 
-/**
- * 悬浮球及多窗口统一状态机 ViewModel（基于 [ComposeMVIViewModel]）。
- *
- * 核心设计：
- * - 统一管理小球（Ball）、卡片（Card）、授权详情（Detail）3 个 Window 的逻辑状态；
- * - 集中处理自动展开、审批决策结算、双向收缩等转场约束；
- * - 消除宿主 OverlayManager 对状态与业务逻辑的强耦合。
- */
 class FloatingBallViewModel :
     ComposeMVIViewModel<FloatingBallIntent, FloatingBallUiState, FloatingBallEffect>() {
 
@@ -79,7 +61,6 @@ class FloatingBallViewModel :
 
     override fun initUiState(): FloatingBallUiState = FloatingBallUiState()
 
-    /** 展开请求的唯一出口（用户点击 / 自动展开共用），已展开时幂等。 */
     private fun requestExpand() {
         if (currentState.ballState.isExpanded) return
         sendEffect(FloatingBallEffect.ExpandCard)
@@ -155,8 +136,7 @@ class FloatingBallViewModel :
                         intent.lastOutcome != currentState.lastOutcome &&
                         wasRunning
 
-                // 到预字上限后上游还会每 250ms 推同一段前缀，内容已无变化时直接不更新状态：
-                // 少一次重组就少一次 500 字文本重排版。
+                // WHY: upstream re-emits the same truncated prefix every 250ms; skip state updates to avoid redundant recomposition.
                 val clampedPreview = intent.preview?.clampPreview()
                 if (clampedPreview == currentState.preview &&
                     intent.isRunning == currentState.isStopEnabled &&
@@ -172,7 +152,6 @@ class FloatingBallViewModel :
                         lastOutcome = intent.lastOutcome,
                     )
                 }
-                // 末轮结局到达：自动展开由设置控制（否则小球只用颜色提示）
                 if (outcomeArrived && wasCollapsed && settings.floatingBallAutoExpand.value) {
                     requestExpand()
                 }

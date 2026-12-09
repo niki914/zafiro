@@ -7,7 +7,7 @@ import org.json.JSONObject
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
 
-/** `ledger.json`。解析失败时返回 null，调用方不得覆盖原文件。没有 `deleted_days` 时按空数组读。 */
+// WHY: returns null on parse failure so callers preserve the unreadable file rather than overwriting it.
 internal object LedgerJson {
     fun encode(state: LedgerState): String = encodeState(state).toString()
 

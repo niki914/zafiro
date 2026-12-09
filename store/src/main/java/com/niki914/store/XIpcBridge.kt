@@ -252,8 +252,6 @@ object XIpcBridge {
         }
     }
 
-    // --- Inlined notification posting (formerly XNotificationBridge) ---
-
     private const val CHANNEL_ID = "nexus_xservice_default_channel"
     private const val CHANNEL_NAME = "Zafiro"
 
@@ -263,7 +261,7 @@ object XIpcBridge {
         content: String,
         uri: String?
     ) {
-        // 不查通知权限：没授权时 NotificationManagerCompat.notify 本来就静默丢弃
+        // WHY: skips notification permission check because NotificationManagerCompat.notify silently drops unauthorized posts.
         ensureNotificationChannel(context)
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)

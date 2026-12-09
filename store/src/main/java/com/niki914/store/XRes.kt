@@ -2,8 +2,6 @@ package com.niki914.store
 
 import android.content.Context
 
-// TODO: Once ServiceManager lands, expose its unified package-name API from app; remove this module BuildConfig.
-
 enum class HostApp(val packageName: String, val displayNameRes: Int) {
     Breeno("com.heytap.speechassist", R.string.host_breeno_display_name),
     XiaoAi("com.miui.voiceassist", R.string.host_xiaoai_display_name);

@@ -7,13 +7,9 @@ import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 
-/** schema §8：遥测文件放在 `filesDir` 下的这个目录，只有主进程读写。 */
+// WHY: telemetry files live under filesDir/telemetry and are read/written only by the main process.
 internal const val TELEMETRY_DIRECTORY_NAME = "telemetry"
 
-/**
- * 把 [InstallFacts] 写成 `install.json`。
- * 文件里的安装戳和这次的 `firstInstallTime` 不同时，清空整个遥测目录再写入。
- */
 internal class InstallFactsStore(private val directory: File) {
     private val file = File(directory, INSTALL_FILE_NAME)
 

@@ -41,11 +41,6 @@ private const val INITIAL_REPORT_DELAY_MS = 3_000L
 private const val TELEMETRY_PREFS_NAME = "telemetry_facts"
 private const val KEY_TELEMETRY_VERSION = "telemetry_version"
 
-/**
- * [Telemetry] 的完整实现。
- *
- * 全仓仅在组合根装配，保留单主构造。重 I/O（APK 解析、安装事实落盘、远程配置）全在后台 IO 协程完成。
- */
 class TelemetryImpl(
     context: Context,
     private val http: () -> OkHttpClient,
@@ -146,9 +141,6 @@ class TelemetryImpl(
         )
     }
 
-    /**
-     * 绑定活跃监听。需在主线程调用（内部注册 ProcessLifecycleOwner 依赖主线程）。
-     */
     @MainThread
     fun attach() {
         tracker.attach()

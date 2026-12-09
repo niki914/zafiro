@@ -10,7 +10,6 @@ import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.abs
 
-/** 发送时能直接读到的设备信号。分档之前的原始值。 */
 internal data class DeviceSignals(
     val apiLevel: Int,
     val systemLocale: Locale?,
@@ -23,7 +22,6 @@ internal data class DeviceSignals(
     val timeZone: TimeZone,
 )
 
-/** schema §3 的 `device` 对象。没有 gms，也没有 rom_family。 */
 internal data class DeviceProfile(
     val apiLevel: Int?,
     val lang: String?,
@@ -37,9 +35,6 @@ internal data class DeviceProfile(
     val tzOffsetMin: Int,
 )
 
-/**
- * 发送时采集设备画像。档位来自 [TelemetryContract]，不在这里另写一份数字。
- */
 internal object DeviceProfileReader {
     private const val GIB = 1024L * 1024L * 1024L
     private val ramBuckets = csvInts(TelemetryContract.RAM_GB_BUCKETS)
@@ -78,10 +73,7 @@ internal object DeviceProfileReader {
     fun read(context: Context, nowMillis: Long = System.currentTimeMillis()): DeviceProfile =
         read(signalsFrom(context), nowMillis)
 
-    /**
-     * 总内存字节按 1024³ 换成 GB，再向上取到不小于它的最小档。
-     * 标称 8 GB 的机器系统读数约 7.4，向上才落回 8。超过最大档记最大档。
-     */
+    // WHY: rounds up to the next bucket because reported totalMem (e.g. ~7.4 GiB for 8 GB) is below nominal RAM.
     private fun ramGb(totalBytes: Long): Int {
         for (bucket in ramBuckets) {
             if (totalBytes <= bucket.toLong() * GIB) return bucket
@@ -89,7 +81,6 @@ internal object DeviceProfileReader {
         return ramBuckets.last()
     }
 
-    /** 最小宽度 dp 向下取档；小于最小档时用最小档。 */
     private fun widthBucket(widthDp: Int): Int {
         var chosen = widthBuckets.first()
         for (bucket in widthBuckets) {
@@ -98,7 +89,7 @@ internal object DeviceProfileReader {
         return chosen
     }
 
-    /** 离 densityDpi 最近的一档；距离相等取较高档。 */
+    // WHY: ties resolve to the higher density bucket.
     private fun densityName(dpi: Int): String {
         var best = densityBuckets.first()
         var bestDistance = abs(dpi - best.dpi)
@@ -135,7 +126,7 @@ internal object DeviceProfileReader {
         )
     }
 
-    /** 系统语言，不读应用内语言覆盖后的默认 Locale。 */
+    // WHY: reads system locale rather than per-app overridden Locale.getDefault().
     private fun systemLocale(context: Context): Locale? {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val locales = context.getSystemService(LocaleManager::class.java)?.systemLocales

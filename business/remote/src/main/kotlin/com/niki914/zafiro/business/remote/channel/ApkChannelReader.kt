@@ -5,47 +5,31 @@ import com.niki914.zafiro.api.util.tryOrNull
 import java.io.File
 import java.io.RandomAccessFile
 
-/**
- * 从 APK Signing Block 读取渠道。
- *
- * 与 `tools/apk_channel.py` 的读回规则一致：块 ID 为 0x7A616672，
- * 值是无空白的 ASCII JSON `{"channel":"<name>"}`，name 匹配
- * [TelemetryContract.LIMIT_CHANNEL_NAME_PATTERN]，且整个块里恰好一对。
- * 读不到就不返回名字，调用方不会因为坏 APK 崩溃。
- */
+// WHY: matches tools/apk_channel.py APK Signing Block format (ID 0x7A616672, compact JSON {"channel":"<name>"}).
 internal object ApkChannelReader {
     private const val CHANNEL_ID = 0x7A616672L
     private const val EOCD_WINDOW = 65535 + 22
     private val SIGNING_BLOCK_MAGIC = "APK Sig Block 42".encodeToByteArray()
     private val ZIP64_LOCATOR = byteArrayOf(0x50, 0x4b, 0x06, 0x07)
     private val CHANNEL_NAME = Regex(TelemetryContract.LIMIT_CHANNEL_NAME_PATTERN)
-    private const val CHANNEL_JSON_WRAPPER = 14 // {"channel":""}
+    // WHY: byte length of {"channel":""} JSON wrapper.
+    private const val CHANNEL_JSON_WRAPPER = 14
     private val channelValueLength =
         (CHANNEL_JSON_WRAPPER + TelemetryContract.LIMIT_CHANNEL_NAME_MIN).toLong()..
             (CHANNEL_JSON_WRAPPER + TelemetryContract.LIMIT_CHANNEL_NAME_MAX).toLong()
 
-    /** 签名块里的渠道名。没有、重复或字节不合法时返回 null。 */
     fun readStampedName(apk: File): String? = tryOrNull {
         RandomAccessFile(apk, "r").use { readStampedName(FileSource(it)) }
     }
 
-    /** 签名块里的渠道名。没有、重复或字节不合法时返回 null。 */
     fun readStampedName(bytes: ByteArray): String? = readStampedName(BytesSource(bytes))
 
-    /**
-     * `app.current_channel`。
-     * 调试包固定为 [TelemetryContract.CHANNEL_DEV_NAME]，不打开 APK。
-     * 发布包读不到、名字不合法，或签名块里是 legacy 时，记 [TelemetryContract.CHANNEL_UNKNOWN_NAME]。
-     */
     fun currentChannel(isDebug: Boolean, apk: File): String {
         if (isDebug) return TelemetryContract.CHANNEL_DEV_NAME
         return releaseChannel(readStampedName(apk))
     }
 
-    /**
-     * 全新安装的 `install.first_channel`。
-     * 调试包为 dev。发布包用签名块里的合法名字（legacy 可以留在首装渠道）；否则为 unknown。
-     */
+    // WHY: legacy is valid for install.first_channel, unlike app.current_channel.
     fun freshInstallChannel(isDebug: Boolean, stamped: String?): String {
         if (isDebug) return TelemetryContract.CHANNEL_DEV_NAME
         if (stamped != null && CHANNEL_NAME.matches(stamped)) return stamped

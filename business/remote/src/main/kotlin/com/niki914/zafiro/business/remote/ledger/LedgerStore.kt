@@ -16,7 +16,6 @@ internal interface LedgerStore {
     suspend fun save(state: LedgerState)
 }
 
-/** `filesDir/telemetry/ledger.json`。调用方传入 telemetry 目录。 */
 internal class FileLedgerStore(directory: File) : LedgerStore {
     private val file = File(directory, LEDGER_FILE_NAME)
 

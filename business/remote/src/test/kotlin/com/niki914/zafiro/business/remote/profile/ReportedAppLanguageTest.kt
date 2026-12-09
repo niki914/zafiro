@@ -1,4 +1,3 @@
-// 保护：应用内语言空串或超长时上报成一段语言，跟随系统和服务端长度上限就失效
 package com.niki914.zafiro.business.remote.profile
 
 import com.niki914.xsettings.XSettings
