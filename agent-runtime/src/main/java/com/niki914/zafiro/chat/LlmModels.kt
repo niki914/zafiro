@@ -22,9 +22,8 @@ data class ResolvedLlmConfig(
     val idleTimeoutSeconds: Long? = 60L,
     val retryMaxAttempts: Int = 3,
     val maxTokens: Int,
-    /** 思考强度；null = 不发送思考字段（Provider 默认行为）。 */
+    // WHY: null omits the thinking field so the provider uses its default behavior.
     val thinkingLevel: ThinkingLevel? = null,
-    /** 复读检测灵敏度档位。 */
     val repetitionSensitivity: RepetitionSensitivity = RepetitionSensitivity.DEFAULT,
 )
 
@@ -44,9 +43,7 @@ sealed interface LocalTool {
         val tool: BuiltinTool,
     ) : LocalTool
 
-    /**
-     * 持久化 Python 工具：code 在 ：python 进程执行，参数 schema 来自签名反射缓存。
-     */
+    // WHY: code runs in the :python process with inputSchemaJson populated from signature reflection cache.
     data class Py(
         override val name: String,
         override val description: String,

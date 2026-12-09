@@ -9,7 +9,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 object TerminalToolResponse {
-    /** Hermes-aligned flat success: {"stdout":"...","stderr":"","exit_code":0} */
     fun commandSuccessFlat(
         stdout: String,
         stderr: String,
@@ -24,7 +23,6 @@ object TerminalToolResponse {
         ).toString()
     }
 
-    /** Hermes-aligned flat timeout: {"stdout":"...(partial)...","stderr":"","error":{"code":"TIMEOUT","message":"..."}} */
     fun commandTimeoutFlat(
         stdout: String,
         stderr: String,
@@ -42,7 +40,6 @@ object TerminalToolResponse {
         ).toString()
     }
 
-    /** Hermes-aligned background acceptance: {"session_id":"a3f9","background":true,"output":"Background process started."} */
     fun backgroundAccepted(sessionId: String): String {
         return JsonObject(
             mapOf(
@@ -53,7 +50,6 @@ object TerminalToolResponse {
         ).toString()
     }
 
-    /** Hermes-aligned session read result: {"session_id":"...","status":"running|exited","output":"...","exit_code":0,"elapsed_seconds":30} */
     fun readResult(
         sessionId: String,
         status: String,
@@ -71,7 +67,6 @@ object TerminalToolResponse {
         return JsonObject(payload).toString()
     }
 
-    /** Hermes-aligned write/submit confirmation: {"session_id":"...","bytes_written":5} */
     fun writeResult(sessionId: String, bytesWritten: Int): String {
         return JsonObject(
             mapOf(
@@ -81,7 +76,6 @@ object TerminalToolResponse {
         ).toString()
     }
 
-    /** Flat error for command-first failures: {"stdout":"","stderr":"","exit_code":-1,"error":{...}} */
     fun commandError(code: String, message: String): String {
         return JsonObject(
             mapOf(
@@ -118,7 +112,6 @@ object TerminalToolResponse {
         )
     }
 
-    /** 掉线/被回收的僵尸会话：给可行动的错误，而不是谎报 connected 或白等超时。 */
     fun sessionGone(session: String): String {
         return error(
             code = "INVALID_REQUEST",
@@ -128,7 +121,7 @@ object TerminalToolResponse {
         )
     }
 
-    /** 会话身份在开辟时固化：显式指定的会话与本次请求身份不一致时报错，不静默复用。 */
+    // WHY: session identity is immutable after creation, so mismatched requests fail explicitly.
     fun identityMismatch(label: String, actual: String, requested: String): String {
         return error(
             code = "INVALID_REQUEST",

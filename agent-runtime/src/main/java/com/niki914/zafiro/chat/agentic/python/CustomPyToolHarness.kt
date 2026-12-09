@@ -4,15 +4,7 @@ import com.niki914.zafiro.chat.agentic.python.CustomPyToolHarness.buildIntrospec
 import com.niki914.zafiro.chat.agentic.python.CustomPyToolHarness.buildRunner
 import java.util.Base64
 
-/**
- * CustomPyTool 的两段代码拼接器：
- * - [buildRunner]：LLM 调用时的执行 harness——b64 解出参数 → 定义 main 的工具代码 → main(**args)。
- *   结果经 stdout 回传（runtime.py 的 OutputBudget 已做 50KB 截断）。
- * - [buildIntrospection]：write 校验时的签名反射——提取 main 的基本类型标注与 docstring，
- *   输出一行 JSON：{"error":...} 或 {"description":..., "schema":...}。
- *
- * 两段都用 Base64 嵌入内容，避免任何引号/三引号冲突。
- */
+// WHY: embeds code and JSON arguments as Base64 so Python string/triple-quote escaping cannot break the harness.
 object CustomPyToolHarness {
 
     fun buildRunner(code: String, argumentsJson: String): String {

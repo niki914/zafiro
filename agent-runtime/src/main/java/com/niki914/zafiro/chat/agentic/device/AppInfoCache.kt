@@ -19,10 +19,7 @@ data class AppInfo(
     val appName: String,
     val isSystemApp: Boolean,
 
-    /**
-     * 多语言标签全集（系统默认 + zh-CN/zh-TW/en/ja/es），匹配层用；
-     * appName 仍是系统语言标签，用于展示与排序。
-     */
+    // WHY: holds multi-locale app labels for matching while appName stays in the system locale for display/sorting.
     val labels: Set<String> = setOf(appName),
 )
 
@@ -58,7 +55,7 @@ object AppInfoMatcher {
             }
         }
 
-        // 仅包含命中属于弱匹配：即使唯一也返回候选，由模型裁决，避免“微信”误启动“微信输入法”类产品族子串。
+        // WHY: substring matches always return Candidates even for a single hit so the model disambiguates product variants.
         val candidates = apps.filter { it.matches { label -> label.contains(query) } }
         return when (candidates.size) {
             0 -> AppMatchResult.NotFound
@@ -126,7 +123,6 @@ class AppInfoCache(
             .sortedWith(compareBy<AppInfo> { it.isSystemApp }.thenBy { it.appName.lowercase() })
     }
 
-    /** 补上第一次扫描。已经加载过则返回。 */
     internal suspend fun warmUp() {
         ensureInitialized()
     }
@@ -181,7 +177,6 @@ class AppInfoCache(
         }
     }
 
-    /** 按固定语言槽位加载标签；无对应语言资源时回退该应用默认语言的字符串，去重后入集。 */
     private fun loadLabels(appInfo: ApplicationInfo): Set<String> {
         val labels = LinkedHashSet<String>()
         appInfo.nonLocalizedLabel?.let { labels += it.toString() }
@@ -198,7 +193,7 @@ class AppInfoCache(
                 val config = Configuration().apply { setLocale(locale) }
                 labels += pkgContext.createConfigurationContext(config).getString(appInfo.labelRes)
             } catch (_: Throwable) {
-                // 单个语言资源异常不影响其余槽位
+                // WHY: ignore missing or broken per-locale resources so other locales still load.
             }
         }
         return labels
@@ -207,7 +202,6 @@ class AppInfoCache(
     companion object {
         private const val MAX_SEARCH_LIMIT = 20
 
-        // 中文（简/繁）、英文、日语、西语覆盖主流应用命名语言；系统默认语言始终参与。
         private val LABEL_LOCALES = listOf(
             Locale.getDefault(),
             Locale.SIMPLIFIED_CHINESE,

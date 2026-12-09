@@ -37,14 +37,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 
-/**
- * 独立的 Agent 底层会话引擎。
- *
- * 每个 Agent 实例独立持有一份：
- * - 独立的底层 Okia 会话树与 Hooks（[OkiaSessionAssembler]）；
- * - 独立的工具注册表（[ToolRegistrySynchronizer]）；
- * - 独立的流执行管道与回合状态（[LlmStreamPipeline]）。
- */
 class AgentSessionEngine {
     companion object {
         const val LOG_TAG = "niki914_zafiro_AgentSessionEngine"
@@ -109,7 +101,6 @@ class AgentSessionEngine {
     val currentConversation: StateFlow<Conversation?> get() = sessionAssembler.currentConversation
     val keepScreenOn: StateFlow<Boolean> get() = streamPipeline.turnActive
 
-    /** 当前生效配置的上下文窗口；[refresh] 时随配置一起落。读者：`AgentImpl.contextUsage` 的分母。 */
     private val contextWindowFlow = MutableStateFlow(DEFAULT_CONTEXT_WINDOW_TOKENS)
     val contextWindowTokens: StateFlow<Long> = contextWindowFlow.asStateFlow()
 
@@ -138,10 +129,6 @@ class AgentSessionEngine {
 
     private val refreshMutex = Mutex()
 
-    /**
-     * 预热底层 Okia 会话与 MCP 工具发现。
-     * 幂等调用：无可用会话时触发首轮 refresh；已有会话时不做多余重装配。
-     */
     suspend fun warmup() {
         if (runtimeState == null) {
             runCatchingCancellable {
@@ -270,9 +257,6 @@ class AgentSessionEngine {
 
     suspend fun snapshot(): LlmRuntimeSnapshot? = runtimeState?.snapshot
 
-    /**
-     * 确保存在一个可用会话实例（无则建空实例）并返回其树 id。
-     */
     suspend fun ensureSession(): String {
         if (okia == null) {
             refresh()
@@ -281,9 +265,6 @@ class AgentSessionEngine {
             ?: error("session not available")
     }
 
-    /**
-     * 恢复会话：以快照重建实例。
-     */
     suspend fun openSession(restore: SessionSnapshot) {
         val startedAtMs = System.currentTimeMillis()
         prefixComposer.reset()

@@ -1,26 +1,12 @@
 package com.niki914.zafiro.chat.compaction
 
-/**
- * 上下文压缩提示词模板集合。
- *
- * 全面参考并对齐 Pi (`@earendil-works/pi`) 在上下文压缩方面的成熟实现：
- * - 明确助手角色，严禁接话与回答；
- * - 纯 Markdown 结构化输出（Goal, Constraints, Progress, Key Decisions, Next Steps, Critical Context）；
- * - 支持旧摘要滚动增量合并（<previous-summary>）。
- */
 object CompactorPrompts {
 
-    /**
-     * 摘要角色设定系统提示词（对齐 Pi 的 SUMMARIZATION_SYSTEM_PROMPT）。
-     */
     const val SUMMARIZATION_SYSTEM_PROMPT =
         """You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.
 
 Do NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary."""
 
-    /**
-     * 初次生成摘要的结构化提示词（对齐 Pi 的 SUMMARIZATION_PROMPT）。
-     */
     const val SUMMARIZATION_PROMPT =
         """The messages above are a conversation to summarize. Create a structured context checkpoint summary that another LLM will use to continue the work.
 
@@ -55,9 +41,6 @@ Use this EXACT format:
 
 Keep each section concise. Preserve exact file paths, function names, and error messages."""
 
-    /**
-     * 存在旧摘要时的增量合并指令（对齐 Pi 的 UPDATE_SUMMARIZATION_INSTRUCTIONS）。
-     */
     const val UPDATE_SUMMARIZATION_INSTRUCTIONS =
         """Update the existing structured summary with new information. RULES:
 - PRESERVE all existing information from the previous summary
@@ -96,9 +79,6 @@ Use this EXACT format:
 
 Keep each section concise. Preserve exact file paths, function names, and error messages."""
 
-    /**
-     * 构建发送给摘要模型的最终用户提示词。
-     */
     fun buildSummarizationUserPrompt(conversationText: String, previousSummary: String?): String {
         return if (previousSummary.isNullOrBlank()) {
             "$conversationText\n\n$SUMMARIZATION_PROMPT"

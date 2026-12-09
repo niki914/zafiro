@@ -13,11 +13,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
 
-/**
- * Android ImageLoader 实现：从文件系统读取图片字节（suspend + IO dispatcher）。
- * 返回 null = 文件不存在或不可读（外部存储被用户删除等场景）。
- * 护栏：文件 ≤12MB（纵深防御，ingest 已保证落盘图小，但历史路径无保证）。
- */
+// WHY: caps reads at 12MB (ImageFormat.MAX_IMAGE_BYTES) as defense-in-depth for legacy paths.
 class AndroidImageLoader(
     private val maxBytes: Int = ImageFormat.MAX_IMAGE_BYTES,
 ) : ImageLoader {
@@ -33,13 +29,9 @@ class AndroidImageLoader(
     }
 }
 
-/** ingest 成功产出：落盘路径（mimeType 由 ImageCodec 管线保证恒为 image/jpeg，不重复携带）。 */
+// WHY: ImageCodec always outputs image/jpeg, so mimeType is omitted here.
 data class IngestedImage(val path: String)
 
-/**
- * 图片类内置工具（view_image / screenshot）共享的 codec 惰性单例：
- * 进程内缓存一个 ImageCodec 实例，避免每次调用重复构建。
- */
 internal object SharedImageCodec {
     @Volatile
     private var codec: ImageCodec? = null
@@ -59,7 +51,6 @@ internal object SharedImageCodec {
     }
 }
 
-/** ingest 成功 → 与 view_image/screenshot 共用的 data.image JSON 结果（契约两工具一致）。 */
 internal fun IngestResult.Ok.toImageToolResult(message: String): BuiltinToolResult =
     BuiltinToolResult.success(
         message = message,
@@ -78,7 +69,6 @@ internal fun IngestResult.Ok.toImageToolResult(message: String): BuiltinToolResu
         )
     )
 
-/** IngestError → 工具错误码 JSON 的映射（供 ViewImageBuiltin / ScreenshotBuiltin 使用）。 */
 internal fun IngestError.toToolError(): Pair<String, String> = when (this) {
     IngestError.FileNotFound -> "FILE_NOT_FOUND" to "Image file not found or is not a readable file."
     IngestError.EmptyContent -> "EMPTY_CONTENT" to "Image file is empty."

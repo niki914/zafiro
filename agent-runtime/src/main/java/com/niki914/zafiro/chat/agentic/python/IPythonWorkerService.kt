@@ -5,13 +5,7 @@ import android.os.IBinder
 import android.os.IInterface
 import android.os.Parcel
 
-/**
- * Python exec 的结构化结果。Binder 返回值不再承载两种语义（路径 vs 内容）：
- * - [Status.OK]：输出已写入 [filePath]（worker 自算 cacheDir，无需入参传递）
- * - [Status.TIMEOUT]：超时，[filePath] 指向已产出的部分输出文件
- * - [Status.EXEC_ERROR]：worker 侧异常文本，走 [inlineText]（历史遗留字符串路径）
- * - 写盘失败（极罕见）：[Status.OK] + [inlineText] 装尾部 1MB clip（谁裁剪谁负责，Java 不感知）
- */
+// WHY: OK/TIMEOUT write output to filePath; inlineText carries EXEC_ERROR text or a 1MB tail clip if disk write fails.
 data class PyExecResult(
     val status: Status,
     val filePath: String?,
@@ -49,20 +43,7 @@ data class PyExecResult(
     }
 }
 
-/**
- * Binder interface to the Python worker running in the dedicated `:python` process.
- *
- * All three methods are synchronous (blocking) calls:
- * - [exec] blocks until the Python code finishes or its own join timeout fires
- *   (returns [PyExecResult.Status.TIMEOUT] with a partial-output file). If the
- *   interpreter is hard-stuck (native code holding the GIL), the call may never
- *   return — the client must wrap it in a timeout and then call [kill].
- * - [ping] performs a fast interpreter probe; it also never returns when the
- *   interpreter is stuck. The client uses it to detect a dead interpreter
- *   before paying a full exec timeout.
- * - [kill] destroys the worker process without touching the interpreter
- *   (always executable while a Binder thread is free).
- */
+// WHY: exec() and ping() are blocking Binder calls that hang if native code holds the GIL; kill() destroys :python without touching the interpreter.
 interface IPythonWorkerService : IInterface {
     fun exec(code: String?, timeoutMs: Long): PyExecResult
     fun ping(): String?

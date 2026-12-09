@@ -10,19 +10,10 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
 
-/**
- * CustomPyTool 执行器：把 LLM 的参数 JSON 经 [CustomPyToolHarness.buildRunner] 拼接后
- * 交给 [PyRuntime.exec]（:python 进程）。输出即 stdout（截断+导出由
- * [ToolOutputTruncator.filterForAgent] 统一处理）。结果用 {"ok":...} JSON 约定，
- * 与 BuiltinToolResult 对齐，由 LocalToolResultClassifier 拆 Success/Failure。
- *
- * 执行前过 [ToolExecutionPreflight]（规则 + 路径权限）：保存期校验过的不算数，
- * 规则可能事后新增；参数里的路径更是只有执行期才看得到。
- */
+// WHY: re-evaluates preflight rules and path permissions at execution time because rules may be added after save or paths may come from runtime args.
 class CustomPyToolExecutor(
     private val exec: suspend (code: String, timeoutMs: Long) -> PyExecOutput = PyRuntime::exec,
     private val preflight: ToolExecutionPreflight = ToolExecutionPreflight(),
-    /** 截断导出目录，测试可注入临时目录；默认 filesDir/tool_output。 */
     private val exportDir: File? = ToolOutputTruncator.defaultExportDir(),
 ) {
     suspend fun execute(tool: LocalTool.Py, argumentsJson: String): String {

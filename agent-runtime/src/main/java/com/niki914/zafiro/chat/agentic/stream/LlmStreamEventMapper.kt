@@ -12,34 +12,20 @@ import com.niki914.zafiro.chat.RetryableErrorClassifier
 import com.niki914.zafiro.chat.ToolCallKind
 import com.niki914.zafiro.chat.ToolCallStatus
 
-/**
- * TurnEvent → LlmStreamEvent 映射器（OKIA 接入 T1 重写）。
- * OKIA 终态以 send 返回值承载（TurnResult），事件流只承担中间过程；
- * 本映射只负责单条事件的投影，流结束语义由 LLMController 按返回值处理。
- * 工具事件映射为 T2 铺路：T1 无工具注册，事件不会出现，但映射逻辑完整。
- * 错误的 Zafiro 侧 code 映射留 T4（可重试维度，LlmErrorCode 暂不扩展）。
- */
+// WHY: maps OKIA intermediate TurnEvents only; terminal TurnResult status is handled by LlmStreamPipeline.
 object LlmStreamEventMapper {
     private const val LOG_TAG = "niki914_zafiro_LlmStreamEventMapper"
 
-    /**
-     * 当前正在流式的文本块已累积文本（跨事件状态）。
-     * OKIA 把第一个 text delta 发在 TextStarted（不携带增量文本，只在 partial 里），
-     * 后续 TextDelta.delta 才是增量——若直接丢弃 TextStarted，UI 会缺第一个 delta。
-     * 这里以 partial 全文为基线，TextStarted 发全量、TextDelta 发增量。
-     */
+    // WHY: OKIA sends the first text delta inside TextStarted.partial, so TextStarted emits fullText and TextDelta slices by prefix.
     private var accumulatedText: String = ""
 
-    /** 思考块在途状态：OKIA 的 content index 仅单轮内唯一（StreamState 每轮新建），
-     *  跨工具轮会复用 → 身份用 Mapper 分配的回合内单调 id。
-     *  nextBlockId 在 TurnFailed 时重置：重试会重发同一块，id 归零让 HomeChat 覆盖旧块。 */
+    // WHY: OKIA content indices are reused across tool rounds, so Mapper assigns monotonic per-turn IDs and resets on TurnFailed so retries overwrite.
     private var nextThinkingId = 0
     private var activeThinkingId: Int? = null
     private var activeThinkingIndex: Int? = null
     private var activeThinkingText: String = ""
 
-    /** 本回合已排定的重试次数（RetryScheduled 累计；TurnStarted 重置）。
-     *  RetryExhausted 时随 Error 事件结构化携带，不反向解析错误串。 */
+    // WHY: tracks RetryScheduled count per turn so RetryExhausted carries structured attempts without string parsing.
     private var retryAttemptsScheduled = 0
 
     fun map(
@@ -54,8 +40,6 @@ object LlmStreamEventMapper {
                 LlmStreamEvent.RoundStarted
             }
 
-            // 文本块开始：partial 含第一个 delta（OKIA 不单发），以全量作 delta。
-            // isSegmentStart = true：工具块等边界后 fullText 从新坐标开始，消费端据此重置段内状态。
             is TurnEvent.TextStarted -> {
                 val fullText = event.partial.textContent()
                 accumulatedText = fullText
@@ -69,7 +53,6 @@ object LlmStreamEventMapper {
 
             is TurnEvent.TextDelta -> {
                 val fullText = event.partial.textContent()
-                // removePrefix 不匹配前缀时返回接收者自身，无需分支
                 val delta = fullText.removePrefix(accumulatedText)
                 accumulatedText = fullText
                 LlmStreamEvent.TextDelta(
@@ -92,8 +75,7 @@ object LlmStreamEventMapper {
             is TurnEvent.TurnCompleted -> {
                 accumulatedText = ""
                 resetThinkingState()
-                // Length = 输出被上限截断：走错误通道（错误卡按 code 渲染「去调大最大输出
-                // 长度」），而不是 Completed——否则用户只看到回答/思考突然停住。
+                // WHY: maps StopReason.Length to OutputTruncated error instead of Completed so UI prompts user to raise max tokens.
                 if (event.message.stopReason == StopReason.Length) {
                     LlmStreamEvent.Error(
                         message = null,
@@ -123,8 +105,7 @@ object LlmStreamEventMapper {
                 )
             }
 
-            // 超时也视为回合终止：清思考在途态（不合成——正常流不会走到这里）。
-            // 文案归 UI 层（toAssistantErrorUi 按 IdleTimeout 出专属标题），此处只带类型。
+            // WHY: clears in-flight thinking state on idle timeout without synthesizing ThinkingEnded.
             is TurnEvent.TurnIdleTimeout -> {
                 resetThinkingState()
                 LlmStreamEvent.Error(
@@ -134,9 +115,7 @@ object LlmStreamEventMapper {
                 )
             }
 
-            // 思考块：全量直传两态，块身份 = Mapper 回合内单调 id。
-            // ThinkingStarted 恒为新块（OKIA 每块只发一次 Started）；Delta 续接当前块。
-            // 文本为空不发事件（"一个字都没有就不显示块"）。
+            // WHY: suppresses blank ThinkingStarted blocks so empty thinking UI cards are not rendered.
             is TurnEvent.ThinkingStarted -> {
                 if (event.partial.thinkingContent().isBlank()) {
                     clearActiveThinking()
@@ -156,7 +135,7 @@ object LlmStreamEventMapper {
 
             is TurnEvent.ThinkingEnded -> {
                 if (activeThinkingIndex != event.index) {
-                    // 已关闭块再次 ended（异常流）：不重复处理
+                    // WHY: ignores duplicate ThinkingEnded events for already-closed blocks.
                     null
                 } else {
                     val content = event.content
@@ -167,15 +146,13 @@ object LlmStreamEventMapper {
                 }
             }
 
-            // 工具意图阶段无消费端（T2）；TextEnded 是文本块边界：重置累积（多段/跨工具轮）。
+            // WHY: resets accumulatedText at TextEnded boundaries between multi-segment or tool-round text blocks.
             is TurnEvent.TextEnded -> {
                 accumulatedText = ""
                 null
             }
 
-            // 重试已排定：透传为 Retrying（UI 展示 retry 卡片，流恢复即清除）；
-            // 重试会重发同一请求，partial 丢弃不 commit，故重试边界重置文本累积，
-            // 让成功尝试的全量重放与 UI 累积重新对齐（避免重复/缺段）。
+            // WHY: resets accumulatedText on retry so the retried attempt replays cleanly without duplicating partial text.
             is TurnEvent.RetryScheduled -> {
                 accumulatedText = ""
                 retryAttemptsScheduled = event.attempt
@@ -187,9 +164,7 @@ object LlmStreamEventMapper {
                 )
             }
 
-            // 工具意图阶段：名字已知、参数在途——透传为 ToolPending，UI 以 Running 占位（转圈、不可展开）。
-            // 身份取自事件字段：发起中的调用未进 partial.content，从 partial 里取不到。
-            // Delta 不透传（无需参数实时预览）；Ready 与 Running 几乎同时，走 Running 即可。
+            // WHY: ToolCallStarted is not in partial.content yet, so ToolPending reads identity from event fields; Delta/Ready are skipped.
             is TurnEvent.ToolCallStarted -> LlmStreamEvent.ToolPending(
                 ToolCallStatus(
                     callId = event.callId.ifEmpty { null },
@@ -199,8 +174,7 @@ object LlmStreamEventMapper {
 
             is TurnEvent.ToolCallDelta, is TurnEvent.ToolCallReady -> null
 
-            // 用户停止：不映射为错误事件（停止由消费端 cancel 表达）；
-            // 若思考块仍在途，为最后一块合成 ThinkingEnded（被掐也算完成）。
+            // WHY: user abort is not an error; synthesizes ThinkingEnded if a thinking block was active.
             is TurnEvent.TurnAborted -> {
                 accumulatedText = ""
                 completeInterruptedThinking()
@@ -216,10 +190,9 @@ object LlmStreamEventMapper {
         return mapped
     }
 
-    /** 思考中续接：Delta 沿用当前块 id，全量替换文本。 */
     private fun thinkingInProgress(index: Int, text: String): LlmStreamEvent? {
         if (text.isBlank()) return null
-        // 防御：无 Started 直接来 Delta 时按新块处理
+        // WHY: allocates a new thinking ID if ThinkingDelta arrives without a preceding ThinkingStarted.
         if (activeThinkingIndex != index || activeThinkingId == null) {
             activeThinkingId = nextThinkingId++
         }
@@ -228,7 +201,6 @@ object LlmStreamEventMapper {
         return LlmStreamEvent.ThinkingStarted(activeThinkingId!!, text)
     }
 
-    /** 回合非正常终止时，若思考在途则补发完成事件（被掐 = 完成）。 */
     private fun completeInterruptedThinking(): LlmStreamEvent? {
         val id = activeThinkingId ?: return null
         val text = activeThinkingText
@@ -241,7 +213,7 @@ object LlmStreamEventMapper {
         clearActiveThinking()
     }
 
-    /** 块结束：只清在途块，保留 id 计数器（下一轮思考块继续递增，避免跨轮合并）。 */
+    // WHY: clears only the active block while preserving nextThinkingId to prevent cross-round merging.
     private fun clearActiveThinking() {
         activeThinkingId = null
         activeThinkingIndex = null

@@ -25,10 +25,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 
-/**
- * Python 桥不可用。[reason] 携带最后一次连接失败的原因，让工具层能回报可读诊断，
- * 而不是只抛一个没有上下文的 IllegalStateException。
- */
 class PythonWorkerUnavailableException(
     reason: String? = null,
 ) : IllegalStateException(
@@ -39,48 +35,19 @@ class PythonWorkerUnavailableException(
     }
 )
 
-/**
- * exec 的最终结果，供下游消费：
- * - [output]：完整输出文本（优先从传输文件读取）
- * - [file]：输出传输文件（cacheDir/py_output），未消费时保留给上层做截断导出
- * - [timedOut]：worker 侧 join 超时（部分输出在 [file]/[output] 里）
- */
 data class PyExecOutput(
     val output: String,
     val file: File?,
     val timedOut: Boolean,
 )
 
-/**
- * Client for the Python worker in the dedicated `:python` process.
- *
- * Executes code through [IPythonWorkerService] with a two-layer timeout:
- * 1. [exec] first pings the interpreter (2s) to detect a hard-stuck
- *    interpreter before paying the full exec timeout. On failure the worker
- *    process is killed and reconnected once, then the call is retried.
- * 2. The exec call itself is wrapped in `timeoutMs + 2s`. A normal timeout
- *    returns promptly from `runtime.exec_code` (it joins its own worker
- *    thread), so exceeding the wrapper means the interpreter is stuck in
- *    native code — the worker process is killed and the
- *    [TimeoutCancellationException] rethrown so callers report TIMEOUT.
- *
- * [warmUp] should be called during [android.app.Application.onCreate] to
- * bring up the worker process and start the interpreter early. [kill] is
- * wired to the round-terminate path so stopping a turn hard-stops any
- * in-flight Python tool.
- *
- * The Binder call is blocking, so every interaction is dispatched through
- * [Dispatchers.IO] — this is what makes [withTimeout] able to fire: it
- * cancels at the `withContext` boundary while the underlying Binder thread
- * stays blocked until the worker process dies.
- */
+// WHY: two-layer timeout—ping() probes for a stuck interpreter before exec(), and exec() uses timeoutMs + 2s grace to catch native GIL deadlocks.
+// WHY: Binder calls are dispatched on Dispatchers.IO so withTimeout cancels at the withContext boundary while the blocked Binder thread waits for worker death.
 object PyRuntime {
 
     private const val LOG_TAG = "niki914_zafiro_PyRuntime"
 
-    // 锁死检测的 ping 窗口：与 worker 的 30s 初始化上限对齐，覆盖慢设备冷启动
-    // （Python.start 首次可达数十秒）。ping 只是预检优化——真正的锁死由 exec
-    // 的 timeout+2s 兜底，放宽窗口不损失正确性。
+    // WHY: 30s ping timeout matches the worker's cold-start init budget so slow devices are not misdiagnosed as stuck.
     private const val PING_TIMEOUT_MS = 30_000L
     private const val EXEC_GRACE_MS = 2_000L
     private const val CONNECT_TIMEOUT_MS = 10_000L
@@ -91,22 +58,19 @@ object PyRuntime {
     @Volatile
     private var service: IPythonWorkerService? = null
 
-    /** 当前生效的绑定。每次 bind 都换新实例，旧回调不会落到新一轮绑定上。 */
+    // WHY: each bind allocates a fresh ServiceConnection so stale callbacks cannot complete a newer bind deferred.
     @Volatile
     private var activeConnection: ServiceConnection? = null
 
-    /** 最后一次连接失败的原因，用于 [PythonWorkerUnavailableException] 的可读诊断。 */
     @Volatile
     private var lastConnectFailure: String? = null
 
     @Volatile
     private var appContext: Context? = null
 
-    /** Test hook: when set, all calls bypass the Binder layer. */
     @Volatile
     internal var testService: IPythonWorkerService? = null
 
-    /** Test hook: shorten the ping window so stuck-interpreter tests run fast. */
     @Volatile
     internal var pingTimeoutMsOverride: Long? = null
 
@@ -122,17 +86,10 @@ object PyRuntime {
         appContext = null
     }
 
-    /** True when the current worker process has executed python since warm-up. */
     @Volatile
     private var pythonUsed = false
 
-    /**
-     * P1 竞态收口：kill() 在 service 为 null（killAndReconnect 的重连窗口内）
-     * 时无法立即杀进程，把终止意图记在这里；killAndReconnect 完成 bind 后
-     * 检查并消费，杀掉刚重连的 worker，让在途 exec 终止。
-     * 仅在 exec 在途时记录（activeExecCount > 0），避免 idle 状态的终止键
-     * 污染下一次调用。
-     */
+    // WHY: records kill() intent during reconnect when activeExecCount > 0 so killAndReconnect aborts the fresh worker instead of letting in-flight exec continue.
     @Volatile
     private var terminatePending = false
 
@@ -144,20 +101,13 @@ object PyRuntime {
 
     suspend fun warmUp() {
         ensureConnected()
-        // 等待解释器真正就绪（幂等）：Python.start 在 worker 的 HandlerThread
-        // 异步执行，首次调用若未就绪会让 ping 误判为卡死并触发杀进程重连。
+        // WHY: Python.start runs asynchronously on the worker HandlerThread; warmUp leaves unready workers to exec's reconnect path instead of killing during cold start.
         val svc = testService ?: service ?: return
         if (!isHealthy(svc)) {
-            // 启动窗口未完成——留给首次 exec 的重连逻辑处理，预热不杀进程
             return
         }
     }
 
-    /**
-     * Execute Python code in the worker process and return captured stdout.
-     * Never returns a stuck result: a hard-stuck interpreter is killed and
-     * the connection re-established before the retry.
-     */
     suspend fun exec(code: String, timeoutMs: Long): PyExecOutput {
         pythonUsed = true
         activeExecCount.incrementAndGet()
@@ -193,8 +143,7 @@ object PyRuntime {
         if (!isHealthy(svc)) {
             killAndReconnect()
             svc = testService ?: service ?: throw PythonWorkerUnavailableException(lastConnectFailure)
-            // 新进程冷启动中：等待就绪再执行，避免未就绪的 exec 被兜底超时
-            // 误判为卡死而再次杀进程（循环重连）
+            // WHY: verify health after reconnect so a cold-starting worker fails fast instead of triggering a kill-reconnect loop.
             if (!isHealthy(svc)) {
                 throw PythonWorkerUnavailableException(lastConnectFailure)
             }
@@ -202,7 +151,6 @@ object PyRuntime {
         return execOn(svc, code, timeoutMs)
     }
 
-    /** Kill the worker process — used by the round-terminate path. */
     suspend fun kill() {
         if (!pythonUsed) return
         pythonUsed = false
@@ -210,9 +158,6 @@ object PyRuntime {
         val target = testService ?: service
         service = null
         if (target == null) {
-            // 重连窗口内（service 尚未就绪）且有 exec 在途：记下终止意图，
-            // 由 killAndReconnect 在 bind 完成后收口——否则在途 exec 会继续
-            // 使用重连后的新 worker。idle 状态下不记录，避免污染下一次调用。
             if (activeExecCount.get() > 0) {
                 terminatePending = true
             }
@@ -221,7 +166,7 @@ object PyRuntime {
         try {
             withContext(Dispatchers.IO) { target.kill() }
         } catch (_: Throwable) {
-            // process dies mid-transact — expected
+            // WHY: target.kill() terminates the remote process mid-Binder transaction.
         }
     }
 
@@ -255,20 +200,17 @@ object PyRuntime {
         }
     }
 
-    /** worker 结构化结果 → [PyExecOutput]：读传输文件还原全文，文件留给上层决定导出或删除。 */
     private fun consume(result: PyExecResult): PyExecOutput {
         val file = result.filePath?.takeIf { it.isNotEmpty() }?.let(::File)
         val output = when {
             file != null && file.exists() -> {
-                // ponytail: 全文一次性读入内存；输出源头已有 1MB Binder clip 兜底，
-                // 若未来需要处理超大输出应改为流式读取
+                // WHY: reads full file into memory because worker output is already bounded at the source.
                 file.readText(Charsets.UTF_8)
             }
 
             result.inlineText != null -> result.inlineText
             else -> ""
         }
-        // inline 降级路径没有文件；文件路径仅在正常写盘时存在
         return PyExecOutput(
             output = output,
             file = file?.takeIf { it.exists() },
@@ -276,10 +218,6 @@ object PyRuntime {
         )
     }
 
-    /**
-     * 显式自愈：丢弃当前 worker 与绑定，下一次调用重新拉起解释器。
-     * 用于「解释器坏掉但进程还在」的场景，避免用户只能重启整个 App。
-     */
     suspend fun restart() {
         Logger.i(LOG_TAG, "python worker restart requested")
         killAndReconnect()
@@ -300,9 +238,7 @@ object PyRuntime {
 
     private suspend fun bindLocked(ctx: Context) {
         unbindLocked(ctx)
-        // 先建 deferred 再 bindService：若 onServiceConnected 在赋值前回调，
-        // 被完成的是上一轮的 deferred，本轮 await 永远等不到 —— 表现为
-        // 每次调用都连接超时、整会话不可用，只能重启 App。
+        // WHY: create deferred before bindService so an immediate onServiceConnected callback completes this attempt's deferred.
         val deferred = CompletableDeferred<IBinder?>()
         val conn = newConnection(deferred)
         val bindAccepted = runCatchingCancellable {
@@ -332,7 +268,6 @@ object PyRuntime {
         lastConnectFailure = null
     }
 
-    /** 每次绑定使用独立的 ServiceConnection：避免旧连接的回调完成新一轮的 deferred。 */
     private fun newConnection(deferred: CompletableDeferred<IBinder?>): ServiceConnection =
         object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
@@ -355,15 +290,14 @@ object PyRuntime {
         try {
             ctx.unbindService(current)
         } catch (e: IllegalArgumentException) {
-            // 尚未真正绑定时 unbind 会抛：忽略即可
+            // WHY: unbindService throws IllegalArgumentException if the connection was never bound.
             Logger.d(LOG_TAG, "unbind ignored: ${e.message}")
         }
     }
 
     private suspend fun killAndReconnect() {
         Logger.w(LOG_TAG, "python worker kill & reconnect")
-        // 注意：不重置 pythonUsed。重连后的在途 exec 仍是本次周期内的 Python 工具，
-        // 终止键必须能杀掉它（P1：健康检查失败后的重连不能关闭终止保护）。
+        // WHY: keep pythonUsed true across reconnect so a subsequent kill() still terminates the in-flight exec.
         val target = testService ?: service
         service = null
         if (target != null) {
@@ -379,8 +313,6 @@ object PyRuntime {
             val ctx = appContext ?: ContextProvider.await().applicationContext.also { appContext = it }
             bindLocked(ctx)
             if (terminatePending) {
-                // 重连期间终止键已按：杀掉刚重连的 worker，终止在途 exec。
-                // 消费掉 pending，避免误伤后续调用。
                 terminatePending = false
                 val fresh = service
                 service = null
