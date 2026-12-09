@@ -1,4 +1,3 @@
-// 保护：落盘字段名写错，或坏文件、缺 deleted_days 的旧文件被覆盖后，重发会换掉 day_key
 package com.niki914.zafiro.business.remote.ledger
 
 import com.niki914.logging.Backend
@@ -19,7 +18,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class LedgerJsonTest {
-    /** JVM 单测没有 Android 框架，默认的 LogcatBackend 会在业务代码打日志时抛异常。 */
+    // WHY: JVM unit tests lack Android's LogcatBackend, which throws when production code logs.
     @BeforeTest
     fun silenceLogger() {
         Logger.install(object : Backend {

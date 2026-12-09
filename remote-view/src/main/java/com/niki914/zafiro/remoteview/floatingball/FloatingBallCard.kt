@@ -56,15 +56,6 @@ private suspend fun Animatable<Float, *>.animateSpin(
     snapTo(0f)
 }
 
-/**
- * 悬浮球统一原子操作按钮组件。
- *
- * 尺寸由 [FloatingBallTokens.buttonDiameterDp] 约束。
- * 形状固定为 [CircleShape] 正圆形。
- * 当 [icon] 发生变更时，自动触发 720° 先快后慢的减速旋转动效，并在初始小幅转动后迅速切换为新图标。
- * 支持点击触发触感反馈，且在 [spinOnClick] 开启时点击亦会触发 720° 旋转动效。
- * 收起态悬浮球本体、展开态底部的 Jump、Stop、Minimize 按钮均复用本组件。
- */
 @Composable
 fun FloatingBallActionButton(
     icon: ImageVector,
@@ -128,9 +119,6 @@ fun FloatingBallActionButton(
     }
 }
 
-/**
- * 收起态悬浮球静态方块。
- */
 @Composable
 fun FloatingBallCollapsedBall(
     onClick: () -> Unit = {},

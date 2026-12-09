@@ -12,7 +12,7 @@ abstract class XProvider<T> {
         return contextDeferred.await()
     }
 
-    /** 非挂起快照读：未 provide 时返回 null，供无法 suspend 的路径（同步过滤器等）使用。 */
+    // WHY: non-suspending snapshot read for synchronous call sites such as filters.
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun awaitIfAvailable(): T? =
         if (contextDeferred.isCompleted) contextDeferred.getCompleted() else null

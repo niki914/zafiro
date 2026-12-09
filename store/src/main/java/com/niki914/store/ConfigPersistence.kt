@@ -10,20 +10,10 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 
-/**
- * 配置文件读写。
- *
- * 写入走 [AtomicFile]（写临时文件再替换），保证不会读到半个文件。
- * 读取额外做两件事：
- * 1. 内容必须可解析为 JSON，否则视为损坏；
- * 2. 损坏时回落到最近一次成功写入的快照（`<name>.good`）并写回主文件，
- *    用户无需清应用数据即可恢复该配置。
- */
 internal object ConfigPersistence {
 
     private const val LOG_TAG = "niki914_zafiro_ConfigPersistence"
 
-    /** 最近一次成功写入的可解析快照后缀。 */
     private const val SNAPSHOT_SUFFIX = ".good"
 
     fun fileFor(context: Context, descriptor: StoreDescriptor): File =
@@ -36,7 +26,6 @@ internal object ConfigPersistence {
         writeJsonTo(fileFor(context, descriptor), descriptor.id, json)
     }
 
-    /** 与 Context 解耦的读入口：便于用临时目录做单测。 */
     internal fun readJsonFrom(file: File, storeId: String): String? {
         val text = readTextOrNull(file, storeId) ?: return null
         if (isWellFormedJson(text)) return text
@@ -44,7 +33,7 @@ internal object ConfigPersistence {
         Logger.w(LOG_TAG, "malformed json storeId=$storeId path=${file.path} length=${text.length}")
         val snapshot = readTextOrNull(snapshotFileFor(file), storeId)
         if (snapshot == null || !isWellFormedJson(snapshot)) {
-            // 没有可用快照：保持历史行为，原样交给上层 codec 决定如何处理
+            // WHY: returns raw text when no valid snapshot exists so the upper codec handles recovery.
             Logger.w(LOG_TAG, "no usable snapshot storeId=$storeId")
             return text
         }
@@ -53,11 +42,10 @@ internal object ConfigPersistence {
         return snapshot
     }
 
-    /** 与 Context 解耦的写入口：主文件写成功后，尽力维护快照。 */
     internal fun writeJsonTo(file: File, storeId: String, json: String) {
         writeTextAtomically(file, json)
         if (!isWellFormedJson(json)) {
-            // 不让坏内容覆盖掉上一份好快照，否则损坏就真的无从恢复
+            // WHY: skip snapshot write on malformed JSON to preserve the last known-good snapshot.
             Logger.w(LOG_TAG, "skip snapshot storeId=$storeId reason=malformed-json")
             return
         }
@@ -74,13 +62,12 @@ internal object ConfigPersistence {
 
     internal fun snapshotFileFor(file: File): File = File(file.path + SNAPSHOT_SUFFIX)
 
-    /** 只判形态、不判 schema：能解析成任意 JSON 值即视为未损坏。 */
     internal fun isWellFormedJson(text: String): Boolean {
         if (text.isBlank()) return false
         return try {
             val tokener = JSONTokener(text)
             tokener.nextValue()
-            // nextValue 只吃前缀：`{"a":1} trailing` 同样会“成功”，因此必须读到结尾
+            // WHY: JSONTokener.nextValue() only consumes a prefix, so nextClean() verifies no trailing tokens remain.
             tokener.nextClean() == '\u0000'
         } catch (_: JSONException) {
             false

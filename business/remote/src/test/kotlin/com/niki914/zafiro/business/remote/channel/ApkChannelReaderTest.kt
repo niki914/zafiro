@@ -1,4 +1,3 @@
-// 保护：签名块渠道和调试包规则读错时，发布包会被记成别的渠道，或在坏 APK 上崩溃
 package com.niki914.zafiro.business.remote.channel
 
 import com.niki914.zafiro.api.telemetry.TelemetryContract

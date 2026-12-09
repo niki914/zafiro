@@ -1,4 +1,3 @@
-// 保护：备份恢复后安装戳不一致时，旧账页还在就会和另一台设备共用 day_key
 package com.niki914.zafiro.business.remote.ledger
 
 import com.niki914.logging.Backend
@@ -15,7 +14,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class InstallFactsStoreTest {
-    /** JVM 单测没有 Android 框架，默认的 LogcatBackend 会在业务代码打日志时抛异常。 */
+    // WHY: JVM unit tests lack Android's LogcatBackend, which throws when production code logs.
     @BeforeTest
     fun silenceLogger() {
         Logger.install(object : Backend {

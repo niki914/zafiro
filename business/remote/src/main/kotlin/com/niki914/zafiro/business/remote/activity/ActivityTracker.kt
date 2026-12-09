@@ -12,10 +12,6 @@ import com.niki914.zafiro.business.remote.ledger.Ledger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-/**
- * 主进程启动，以及进程回到前台时，把当天交给账本记为活跃。
- * 没有界面、只在后台被拉起时，[attach] 同样记当天。
- */
 internal class ActivityTracker(
     private val ledger: Ledger,
     private val versionCode: Int,

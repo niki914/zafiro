@@ -6,9 +6,6 @@ import com.niki914.xposed.runtime.runtime.Hook
 import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.callbacks.XC_LoadPackage
 
-/**
- * Especially for context provider
- */
 class ContextHook : Hook {
     override val name: String = "ContextHook"
 

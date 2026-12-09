@@ -113,7 +113,6 @@ class RemoteConfigTest {
         assertEquals(18, config.configTtlHours)
         assertEquals(1000L, config.fetchedAtMs)
 
-        // Verify store was written
         val fromDisk = store.load()
         assertEquals(config, fromDisk)
     }

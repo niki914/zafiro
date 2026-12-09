@@ -21,7 +21,6 @@ class FloatWindowHook : Hook {
             Logger.d(LOG_TAG, "[FloatWindow] $name $lifecycle")
         }
 
-        // 1. Hook WindowManagerImpl (精准捕获所有添加到 WindowManager 的根视图/悬浮窗)
         lpparam.hookMethod(
             "android.view.WindowManagerImpl", "addView",
             View::class.java, ViewGroup.LayoutParams::class.java,
@@ -42,7 +41,6 @@ class FloatWindowHook : Hook {
             }
         )
 
-        // 2. Hook Dialog (语音助手常使用 Dialog 承载面板)
         lpparam.hookMethod(
             "android.app.Dialog", "show",
             before = {

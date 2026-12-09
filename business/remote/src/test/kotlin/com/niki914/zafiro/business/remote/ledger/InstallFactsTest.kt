@@ -1,4 +1,3 @@
-// 保护：没有可读本地记录时，存量安装被记成 legacy 且版本为空；已有记录或全新安装不改写首装渠道
 package com.niki914.zafiro.business.remote.ledger
 
 import com.niki914.zafiro.api.telemetry.TelemetryContract
