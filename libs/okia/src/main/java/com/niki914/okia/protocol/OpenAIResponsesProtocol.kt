@@ -26,28 +26,6 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlin.io.encoding.Base64
 
-/**
- * OpenAI Responses API（Messages 形态）协议。输入是 item 数组（非 messages），
- * 输出是命名事件流（event: response.*）。真实流格式经 DeepSeek /responses
- * 网关实测（2026-08-18）：
- * response.created → response.in_progress → response.output_item.added →
- * response.content_part.added → response.output_text.delta* →
- * response.function_call_arguments.delta* → response.output_item.done →
- * response.completed（带 status / usage / output）。
- * 事件细节（实测）：
- * - function_call item 携带双 id：item.id（事件引用）与 item.call_id（工具结果
- *   引用）；arguments delta 用 item_id 关联，须映射回 call_id
- * - 思考：DeepSeek 走 response.reasoning_text.delta；OpenAI 官方走
- *   response.reasoning_summary_text.delta（摘要）。两者都解析为 ThinkingDelta。
- *   OpenAI 官方 reasoning item（含 encrypted_content）在 output_item.done 捕获，
- *   以 ThinkingOpaquePayload 全量保存（envelope = openai-responses:reasoning:v1: +
- *   {"items":[...]}），回放时原样还原——不转明文（有损）。
- * - response.completed status=completed → Stop / ToolUse（按 output 是否含
- *   function_call）；status=incomplete 且 reason=max_tokens / max_output_tokens
- *   → Length；其余不完整或 failed → Error。
- * Design source: pi api/openai-responses.ts + openai-responses-shared.ts；
- * 实测 DeepSeek /responses 字节流（文本/工具/推理/usage 全形态）。
- */
 class OpenAIResponsesProtocol(
     private val codec: Json = Json,
     override val compat: Compat = OpenAIResponsesCompat()
@@ -84,28 +62,21 @@ class OpenAIResponsesProtocol(
             if (failed) return@collect
             try {
                 when (event.event) {
-                    // 工具调用 item 注册（item.id → call_id/name 映射）与生命周期起点
                     "response.output_item.added" -> handleItemAdded(event.data, state, ::emit)
-                    // 文本增量：正文 → TextDelta；推理（DeepSeek reasoning_text /
-                    // OpenAI 官方 reasoning_summary_text 摘要）→ ThinkingDelta
                     "response.output_text.delta" -> handleTextDelta(event.data, ::emit)
                     "response.reasoning_text.delta" -> handleThinkingDelta(event.data, ::emit)
                     "response.reasoning_summary_text.delta" -> handleThinkingDelta(
                         event.data,
                         ::emit
                     )
-                    // 工具参数增量
                     "response.function_call_arguments.delta" ->
                         handleArgsDelta(event.data, state, ::emit)
 
                     "response.function_call_arguments.done" ->
                         handleArgsDone(event.data, state, ::emit)
-                    // 工具调用完成：item 携带完整 arguments
                     "response.output_item.done" -> handleItemDone(event.data, state, ::emit)
-                    // 终态
                     "response.completed" -> handleCompleted(event.data, state, ::emit)
-                    // 官方独立终态事件（OpenAI Streaming Events：达到输出上限时发
-                    // response.incomplete，reason=max_tokens；不是 completed 的变体）
+                    // WHY: response.incomplete is a standalone terminal event for max_tokens/max_output_tokens.
                     "response.incomplete" -> handleIncomplete(event.data, state, ::emit)
                     "response.failed" -> {
                         emit(
@@ -137,7 +108,7 @@ class OpenAIResponsesProtocol(
                         failed = true
                     }
 
-                    else -> Unit  // created / in_progress / content_part.* / output_text.done 等忽略
+                    else -> Unit
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -146,13 +117,11 @@ class OpenAIResponsesProtocol(
                 emit(ProtocolEvent.Error(SerializationException("malformed chunk ($preview): ${e.message}", e)))
                 failed = true
             } catch (e: IllegalStateException) {
-                // 协议自身错误（status 异常等）；loop 的流终止哨兵（StreamCompleted）
-                // 不是 IllegalStateException，自然传播
+                // WHY: loop's stream-termination sentinel is not IllegalStateException and propagates unhandled.
                 emit(ProtocolEvent.Error(e))
                 failed = true
             }
         }
-        // 流结束无 response.completed：协议不完整
         if (!failed && !state.finished) {
             emit(ProtocolEvent.Error(IllegalStateException("stream ended without response.completed (server disconnected prematurely)")))
         }
@@ -160,8 +129,6 @@ class OpenAIResponsesProtocol(
 
     override fun encodeToolResult(call: ContentBlock.ToolCall, outcome: ToolCallOutcome): Message =
         Message.ToolResult(call.id, call.name, outcome)
-
-    // ── 请求体 ─────────────────────────────────────────────────────────────
 
     private suspend fun buildRequestBody(
         snapshot: RequestSnapshot,
@@ -176,8 +143,7 @@ class OpenAIResponsesProtocol(
             put("stream", true)
             put("max_output_tokens", snapshot.maxTokens)
             put("temperature", snapshot.temperature)
-            // 思考强度：Responses API 的 reasoning 对象（对齐 pi openai-responses.ts：
-            // effort + summary=auto）。OFF = "none"；null = 不发字段（Provider 默认行为）。
+            // WHY: null omits reasoning to keep provider defaults; OFF sends effort="none".
             snapshot.thinkingLevel?.let {
                 put("reasoning", buildJsonObject {
                     put("effort", it.wireValue)
@@ -189,13 +155,7 @@ class OpenAIResponsesProtocol(
             }
         }
 
-    /**
-     * 消息 → Responses input item 列表。一条助手消息可能产出多个 item：
-     * 文本 role 消息 + 每条工具调用一个 function_call item。
-     * 思考回放：带合法 OpenAI reasoning payload 的 Thinking 块原样还原为
-     * reasoning item（不把其文本拼进 message，避免重复）；无 payload 或前缀
-     * 不认识的思考块继续按明文合并进文本（DeepSeek 网关形态）。
-     */
+    // WHY: replays Thinking blocks with a valid reasoning envelope as raw reasoning items without duplicating their text into the assistant message.
     private suspend fun addInputItem(
         snapshot: RequestSnapshot,
         message: Message
@@ -210,11 +170,9 @@ class OpenAIResponsesProtocol(
             val textBlocks = message.message.content.filterIsInstance<ContentBlock.Text>()
             val thinkingBlocks = message.message.content.filterIsInstance<ContentBlock.Thinking>()
             val toolCalls = message.message.content.filterIsInstance<ContentBlock.ToolCall>()
-            // 带合法 OpenAI reasoning payload 的块 → 原样回放 reasoning items（保序）
             thinkingBlocks.forEach { block ->
                 extractReasoningItems(block.opaquePayload)?.forEach { items += it }
             }
-            // 无 payload / 前缀不认识 / envelope 损坏的思考文本 → 明文合并路径
             val plainThinkingText = thinkingBlocks
                 .filter { extractReasoningItems(it.opaquePayload) == null }
                 .joinToString("\n") { it.text }
@@ -272,10 +230,7 @@ class OpenAIResponsesProtocol(
         })
     }
 
-    // ── reasoning opaque payload（envelope 封装 / 解析） ───────────────────
-
-    /** 带前缀的 reasoning envelope：openai-responses:reasoning:v1:{"items":[...]}。
-     *  前缀路由 + 版本化；items 恒为数组（单元素也包装），未来多块不升级格式。 */
+    // WHY: versioned prefix wraps reasoning items in {"items":[...]} for opaque round-trip replay.
     private fun reasoningEnvelope(items: List<String>): String =
         REASONING_PAYLOAD_PREFIX + codec.encodeToString(
             JsonObject.serializer(),
@@ -284,7 +239,6 @@ class OpenAIResponsesProtocol(
             }
         )
 
-    /** 解析带前缀 envelope → reasoning items；null = 无 payload / 前缀不认识 / 损坏。 */
     private fun extractReasoningItems(payload: String?): List<JsonObject>? {
         if (payload == null || !payload.startsWith(REASONING_PAYLOAD_PREFIX)) return null
         val envelope = try {
@@ -295,7 +249,6 @@ class OpenAIResponsesProtocol(
         return (envelope["items"] as? JsonArray)?.mapNotNull { it as? JsonObject } ?: return null
     }
 
-    /** 累积的 reasoning items 已就绪（阶段边界 / 终态）→ 发一次完整 envelope。 */
     private suspend fun emitReasoningEnvelope(
         state: StreamState,
         emit: suspend (ProtocolEvent) -> Unit
@@ -311,11 +264,9 @@ class OpenAIResponsesProtocol(
     ): kotlinx.serialization.json.JsonElement {
         val text = blocks.filterIsInstance<ContentBlock.Text>().joinToString("\n") { it.text }
         val images = blocks.filterIsInstance<ContentBlock.Image>()
-        // 无图：纯文本
         if (images.isEmpty()) {
             return kotlinx.serialization.json.JsonPrimitive(text)
         }
-        // 不支持图片或无 loader：全部降级为文本注记（text 非空时换行分隔）
         if (!snapshot.supportsImages) {
             return kotlinx.serialization.json.JsonPrimitive(
                 text.withImageNotes(images) { "[image omitted: model does not support images]" }
@@ -325,7 +276,6 @@ class OpenAIResponsesProtocol(
             ?: return kotlinx.serialization.json.JsonPrimitive(
                 text.withImageNotes(images) { "[image omitted: file not found]" }
             )
-        // 多图逐张加载：成功 → input_image part；失败 → text note（保留原文）
         val parts = mutableListOf<JsonElement>()
         if (text.isNotBlank()) {
             parts += buildJsonObject {
@@ -345,7 +295,6 @@ class OpenAIResponsesProtocol(
                 loadNotes += "[image omitted: file not found]"
             }
         }
-        // 注记并入文本 part；全部失败时文本 part 仍在，原文不丢
         if (loadNotes.isNotEmpty()) {
             val noteText = loadNotes.joinToString("\n")
             val textPart = parts.firstOrNull() as? JsonObject
@@ -376,8 +325,6 @@ class OpenAIResponsesProtocol(
             }
         }
 
-    // ── 流解析 ─────────────────────────────────────────────────────────────
-
     private suspend fun handleItemAdded(
         data: String,
         state: StreamState,
@@ -386,12 +333,10 @@ class OpenAIResponsesProtocol(
         val obj = codec.parseToJsonElement(data) as? JsonObject ?: return
         val item = obj["item"] as? JsonObject ?: return
         val type = (item["type"] as? JsonPrimitive)?.contentOrNull ?: return
-        // reasoning 阶段结束边界：非 reasoning item 开始 → 先把已累积的 reasoning
-        // envelope 发出（loop 的思考块在后续文本/工具 delta 到达时 flush，须先于
-        // 它们收到 payload）
+        // WHY: flush accumulated reasoning envelope before the next non-reasoning item so the loop attaches it to the current Thinking block.
         if (type != "reasoning") emitReasoningEnvelope(state, emit)
         if (type != "function_call") return
-        // item.id 是事件引用 id；call_id 是工具结果引用 id（Anthropic 语义同源）。
+        // WHY: events key arguments deltas by item.id, whereas tool results reference call_id.
         val itemId = (item["id"] as? JsonPrimitive)?.contentOrNull ?: ""
         val callId = (item["call_id"] as? JsonPrimitive)?.contentOrNull ?: itemId
         val name = (item["name"] as? JsonPrimitive)?.contentOrNull ?: ""
@@ -426,9 +371,7 @@ class OpenAIResponsesProtocol(
         emit(ProtocolEvent.ToolCallDelta(callId, "", delta))
     }
 
-    /** 参数补全：delta 缺省时（某些 Provider 不发逐片 delta），
-     *  从 arguments.done 的顶层 arguments 或 item.done 的 item.arguments 全量补发。
-     *  返回该工具调用的最终参数 JSON（空串 = 无参数）。 */
+    // WHY: some providers omit argument deltas and supply full arguments only in *.done; emit once if buffer is empty.
     private suspend fun completeArguments(
         obj: JsonObject,
         state: StreamState,
@@ -442,7 +385,6 @@ class OpenAIResponsesProtocol(
             ?: (obj["arguments"] as? JsonPrimitive)?.contentOrNull
         val (_, callId) = state.itemToCall[itemId] ?: return ""
         val buf = state.toolArgs[itemId] ?: StringBuilder().also { state.toolArgs[itemId] = it }
-        // 已通过 delta 累积过：不重复发（避免参数翻倍）
         if (buf.isEmpty() && !full.isNullOrEmpty()) {
             buf.append(full)
             emit(ProtocolEvent.ToolCallDelta(callId, "", full))
@@ -467,15 +409,12 @@ class OpenAIResponsesProtocol(
         val obj = codec.parseToJsonElement(data) as? JsonObject ?: return
         val item = obj["item"] as? JsonObject ?: return
         val type = (item["type"] as? JsonPrimitive)?.contentOrNull ?: return
-        // reasoning item 完成：完整 item（id / summary / content / encrypted_content）
-        // 原样累积，阶段边界（下一个非 reasoning item）或终态时统一封装发出。
-        // 支持 payload-only：即使没有 reasoning 文本 delta，item 也完整保存。
+        // WHY: buffer full reasoning items (including encrypted_content) for emission at phase boundary or stream end.
         if (type == "reasoning") {
             state.reasoningItems += codec.encodeToString(JsonObject.serializer(), item)
             return
         }
         if (type != "function_call") return
-        // 无 delta 场景补齐全量参数；同时取回最终参数供 Ready 携带
         val fullArgs = completeArguments(obj, state, emit)
         val itemId = (item["id"] as? JsonPrimitive)?.contentOrNull ?: ""
         val callId = (item["call_id"] as? JsonPrimitive)?.contentOrNull ?: itemId
@@ -497,13 +436,10 @@ class OpenAIResponsesProtocol(
         val usage = (response["usage"] as? JsonObject)?.let { parseUsage(it) }
         when (status) {
             "completed" -> {
-                // 按 response.output 是否含 function_call 决定 stopReason（与
-                // chat 的 finish_reason=tool_calls 同语义；循环按 ToolUse 执行工具）。
                 val hasToolUse = (response["output"] as? JsonArray)
                     ?.any { it is JsonObject && (it["type"] as? JsonPrimitive)?.contentOrNull == "function_call" }
                     ?: false
                 state.finished = true
-                // reasoning-only 回合（无后续非 reasoning item）：终态前补发 envelope
                 emitReasoningEnvelope(state, emit)
                 emit(
                     ProtocolEvent.Completed(
@@ -518,7 +454,7 @@ class OpenAIResponsesProtocol(
                 val reason = (response["incomplete_details"] as? JsonObject)
                     ?.get("reason")?.let { (it as? JsonPrimitive)?.contentOrNull }
                 when (reason) {
-                    // 官方 reason=max_tokens；DeepSeek 网关形态 = max_output_tokens
+                    // WHY: OpenAI uses reason="max_tokens"; DeepSeek gateway uses "max_output_tokens".
                     "max_tokens", "max_output_tokens" -> {
                         state.finished = true
                         emitReasoningEnvelope(state, emit)
@@ -549,9 +485,7 @@ class OpenAIResponsesProtocol(
         when (reason) {
             "max_tokens", "max_output_tokens" -> {
                 state.finished = true
-                // 与 handleCompleted 的 incomplete 分支一致：最后一批 reasoning item
-                // 在终态前补发 envelope——否则 response.incomplete 是独立终态（无后续
-                // completed），reasoningItems 留在 buffer 里永久丢失（CR3 #4）。
+                // WHY: flush buffered reasoning items before completing because response.incomplete is a terminal event.
                 emitReasoningEnvelope(state, emit)
                 emit(ProtocolEvent.Completed(usage, state.responseModel, StopReason.Length))
             }
@@ -589,30 +523,21 @@ class OpenAIResponsesProtocol(
         }
     }
 
-    // ── 流状态 ─────────────────────────────────────────────────────────────
-
     private class StreamState {
-        // item.id → (itemId, callId)：arguments delta / done 用 item_id 关联，
-        // 但工具结果引用 call_id，需要映射
         val itemToCall = mutableMapOf<String, Pair<String, String>>()
 
-        // item.id → 已累积参数（append 顺序 = 字节序；可能首次 delta 就有全量）
         val toolArgs = mutableMapOf<String, StringBuilder>()
 
-        // 本段已完成的 reasoning item JSON（原样保存，阶段边界/终态统一封装）
         val reasoningItems = mutableListOf<String>()
         var responseModel: String? = null
         var finished = false
     }
 
     private companion object {
-        // reasoning opaque payload envelope 前缀（provider + 版本标记）；
-        // 内容 = {"items":[<reasoning item>...]}。
         const val REASONING_PAYLOAD_PREFIX = "openai-responses:reasoning:v1:"
     }
 }
 
-/** outcome → tool 消息 output：内容原样，null 用空串。 */
 private fun ToolCallOutcome.providerContent(): String = when (this) {
     is ToolCallOutcome.Success -> content
     is ToolCallOutcome.Failure -> content ?: ""

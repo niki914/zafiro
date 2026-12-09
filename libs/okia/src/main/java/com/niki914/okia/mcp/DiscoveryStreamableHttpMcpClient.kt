@@ -9,16 +9,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
-/**
- * MCP 实现二：2026-07-28 无状态化客户端（minimal）。
- * discoverTools = server/discover（版本协商 + 能力确认）→ tools/list 分页；
- * callTool = tools/call。每请求携带自包含元数据（_meta 内嵌 protocolVersion
- * 与 clientInfo，codex "self-contained request metadata" 同构）。
- * 未实现（推迟，低 ROI）：OAuth 发现 / elicitation / 8MB 消息上限 / ttlMs
- * 缓存语义、partial 流式工具结果。未来按需在同类内扩展。
- * Design source: MCP 2026-07-28（codex rmcp-client mcp_2026_* 测试实证
- * 的 wire 形态：params._meta.io.modelcontextprotocol/protocolVersion）。
- */
 internal class DiscoveryStreamableHttpMcpClient(
     engine: HttpEngine,
     timeouts: HttpTimeouts = McpWire.DEFAULT_MCP_TIMEOUTS
@@ -26,13 +16,7 @@ internal class DiscoveryStreamableHttpMcpClient(
 
     private val wire = McpWire(engine, timeouts)
 
-    /**
-     * 探测：服务器是否接受 2026-07-28 协议。发一次 server/discover：
-     * 返回 result → true；JSON-RPC -32601（MethodNotFound，服务器不认识
-     * 该方法）→ false（调用方回退 legacy）；其他错误原样抛。
-     * 会话终止（服务器重启后的陈旧 session id，-32000 session 类错误）→
-     * 丢弃旧会话后重试一次（规范：不携带旧会话重新发起），自动治愈。
-     */
+    // WHY: probes 2026-07-28 support via server/discover; discards stale session and retries once on session termination.
     suspend fun probe(server: McpServer): Boolean {
         var retried = false
         while (true) {
@@ -45,18 +29,17 @@ internal class DiscoveryStreamableHttpMcpClient(
                     continue
                 }
                 if (e.jsonRpcCode == McpWire.JSONRPC_METHOD_NOT_FOUND) return false
-                // 有状态服务器对 server/discover 返回 -32000 "Server not initialized"（未先
-                // initialize 会话）：不支持无前置握手的 2026 形态，回退 legacy。
+                // WHY: stateful servers return -32000 "Server not initialized" to uninitialized server/discover; fall back to legacy.
                 if (e.jsonRpcCode == -32000 &&
                     e.message?.contains("not initialized", ignoreCase = true) == true
                 ) {
                     return false
                 }
-                // 服务端明确拒绝 2026 探测（4xx HTTP 错误码）：不支持或信封拒绝，回退 legacy。
+                // WHY: 4xx HTTP errors indicate the server rejects the 2026 probe; fall back to legacy.
                 if (e.statusCode != null && e.statusCode in 400..499) {
                     return false
                 }
-                // 服务端返回格式/参数/协议拒绝错误码（-32600 / -32602 / -32020 等）：不支持 2026 形态，回退 legacy。
+                // WHY: -32600 / -32602 / -32020 indicate unsupported 2026 envelope/params; fall back to legacy.
                 if (e.jsonRpcCode != null && e.jsonRpcCode in FALLBACK_JSONRPC_CODES) {
                     return false
                 }
@@ -72,7 +55,7 @@ internal class DiscoveryStreamableHttpMcpClient(
             buildJsonObject { put("_meta", modernMeta()) },
             wire.nextId()
         )
-        // 服务器必须显式声明支持我们发起的版本（协商失败 = 明确失败）
+        // WHY: a server accepting server/discover must explicitly list DISCOVERY_VERSION in supportedVersions.
         val supported = (result["supportedVersions"] as? JsonArray)
             ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
             .orEmpty()
@@ -88,7 +71,7 @@ internal class DiscoveryStreamableHttpMcpClient(
     }
 
     override suspend fun discoverTools(server: McpServer): List<McpDiscoveredTool> {
-        probe(server)  // 确认 + 版本协商（幂等；AutoDetect 可能已探测一次）
+        probe(server)
         return wire.listTools(server, modernMeta())
     }
 
@@ -114,7 +97,6 @@ internal class DiscoveryStreamableHttpMcpClient(
         return wire.parseCallResult(result)
     }
 
-    /** 自包含请求元数据：版本与客户端标识内嵌于 params._meta（2026 形态）。 */
     private fun modernMeta(): JsonObject = buildJsonObject {
         put("io.modelcontextprotocol/protocolVersion", DISCOVERY_VERSION)
         put("io.modelcontextprotocol/clientInfo", McpWire.clientInfo())
@@ -123,7 +105,6 @@ internal class DiscoveryStreamableHttpMcpClient(
 
     companion object {
 
-        /** 2026 协议版本。 */
         const val DISCOVERY_VERSION = "2026-07-28"
 
         private val FALLBACK_JSONRPC_CODES = intArrayOf(-32600, -32602, -32020)

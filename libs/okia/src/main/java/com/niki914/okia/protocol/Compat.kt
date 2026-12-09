@@ -1,93 +1,50 @@
 package com.niki914.okia.protocol
 
-/**
- * 每 Provider 的兼容性事实。loop 在提交历史与重试时查询，不只是构建请求时。
- * 身份字段（id / defaultEndpoint）也在此：端点是 provider 固有事实（D43，
- * 同 useApiKey / compat 一类），id 是同一身份事实的另一半。
- * Design source: pi OpenAICompletionsCompat / AnthropicMessagesCompat /
- * GoogleCompat，kai PRD §4.3。
- */
 interface Compat {
 
-    // 稳定协议 id（如 "deepseek"）。协议类从 compat 取 id，保证 withCodec 后身份不变。
     val id: String
 
-    // 协议自带的默认端点（null = 协议不自带，调用方必须提供 endpoint）。
-    // 调用方在 config.endpoint 显式设置时覆盖（方案 A，§8.17）。
     val defaultEndpoint: String?
 
-    // 请求体中的 maxTokens 字段名
     val maxTokensField: MaxTokensField
 
-    // 思考格式
     val thinkingFormat: ThinkingFormat
 
-    // 是否支持 reasoning effort
     val supportsReasoningEffort: Boolean
 
-    // 是否要求思考以文本形式出现
     val requiresThinkingAsText: Boolean
 
-    // 是否要求助手消息携带 reasoning content
     val requiresReasoningContentOnAssistantMessages: Boolean
 
-    // 是否要求工具结果后紧跟助手消息
     val requiresAssistantAfterToolResult: Boolean
 
-    // 是否要求工具结果携带名称
     val requiresToolResultName: Boolean
 
-    // 是否回带工具调用的 Provider 私有签名。Google（Gemini 3 思维内工具调用）在
-    // tool_calls 上携带 extra_content.google.thought_signature，assistant 历史必须
-    // 原样回带，缺失时下一轮 400 "Function call is missing a thought_signature"。
-    // 该字段不在 OpenAI 规范内，非 Google Provider 一律不写（中途切 Provider 后
-    // 回放同一段历史时，严格网关会拒绝未知字段）。
-    // Design source: vercel/ai openai-compatible thoughtSignature（PR #11745）。
+    // WHY: Gemini 3 requires extra_content.google.thought_signature replayed on assistant tool_calls (400 if missing); non-Google providers reject unknown fields.
     val replaysToolCallSignature: Boolean get() = false
 
-    // 流式响应是否支持 usage
     val supportsUsageInStreaming: Boolean
 
-    // 流式响应是否支持 finish reason
     val supportsFinishReason: Boolean
 
-    // 可重试状态码
     val retryableStatusCodes: Set<Int>
 
-    // 协议层补充的敏感 header 名（默认无）。buildRequest 时填入
-    // HttpRequest.sensitiveHeaderNames，用于 toString / 日志脱敏；
-    // 通用片段匹配覆盖不到的 Provider 特定名（如 Ocp-Apim-Subscription-Key）在此补充。
+    // WHY: extra provider-specific header names redacted in HttpRequest.toString() beyond generic substring matching.
     val sensitiveHeaderNames: Set<String> get() = emptySet()
 }
 
-/** 请求体中的 maxTokens 字段名。 */
 enum class MaxTokensField {
     MaxTokens,
     MaxCompletionTokens
 }
 
-/** Provider 如何表达思考。 */
 enum class ThinkingFormat {
-    /** reasoning_content 字段族：思考走 delta.reasoning_content 明文传输，
-     *  assistant 历史可回带（DeepSeek 属此格式）。 */
     ReasoningContent,
-
-    /** reasoning_effort 参数族：思考内容默认加密不可回放，历史转文本。 */
     ReasoningEffort,
-
-    /** 模板参数驱动族（chat_template_kwargs.enable_thinking 形态）。 */
     ChatTemplate,
-
-    /** thinking 块族：content 内 thinking 块 + signature，历史原样回带（签名必填）。 */
     ThinkingBlocks,
 }
 
-/**
- * M0 默认兼容配置：DeepSeek OpenAI 兼容 API。
- * DeepSeek 私有语义：max_tokens 字段、reasoning_content 思考、
- * assistant 历史必须带 reasoning_content（可为空串）。
- * Design source: kai PRD §4.3 DeepSeekCompat（M0 范围）。
- */
 class DeepSeekCompat : Compat {
     override val id: String = "deepseek"
     override val defaultEndpoint: String? = "https://api.deepseek.com/chat/completions"
@@ -100,17 +57,9 @@ class DeepSeekCompat : Compat {
     override val requiresToolResultName: Boolean = false
     override val supportsUsageInStreaming: Boolean = true
     override val supportsFinishReason: Boolean = true
-
-    // 约定俗成集合（G4 裁决，对照 pi provider-retry / codex retry）：
-    // 408 / 409 / 429 + 全部 5xx。其余 4xx（400/401/403/402/404 等）不可重试。
     override val retryableStatusCodes: Set<Int> = setOf(408, 409, 429) + (500..599).toSet()
 }
 
-/**
- * OpenAI 官方 Chat Completions 兼容配置。
- * 与 DeepSeek 的差异：max_completion_tokens 字段、thinking 走 reasoning_effort
- * 且内容不可原样回放（加密，历史转文本）、assistant 不接受 reasoning_content 字段。
- */
 open class OpenAIChatCompletionCompat : Compat {
     override val id: String = "openai"
     override val defaultEndpoint: String? = "https://api.openai.com/v1/chat/completions"
@@ -126,15 +75,7 @@ open class OpenAIChatCompletionCompat : Compat {
     override val retryableStatusCodes: Set<Int> = setOf(408, 409, 429) + (500..599).toSet()
 }
 
-/**
- * Google Gemini 官方 OpenAI 兼容端点
- * （generativelanguage.googleapis.com/v1beta/openai/chat/completions）。
- * 与 OpenAI 官方的差异只有工具调用签名：Gemini 3 的思维内工具调用在 tool_calls 上
- * 携带 extra_content.google.thought_signature，assistant 历史必须回带。
- * 其余事实与 OpenAI 官方一致（实测兼容端点接受 max_completion_tokens /
- * reasoning_effort）。
- * 边界：并行工具调用时签名只挂在第一个调用上（per-call 存储，不向兄弟调用扩散）。
- */
+// WHY: Gemini 3 attaches extra_content.google.thought_signature only to the first parallel tool call (per-call storage, not broadcast to siblings).
 class GoogleOpenAiCompat : OpenAIChatCompletionCompat() {
     override val id: String = "google-openai"
     override val defaultEndpoint: String? =
@@ -142,12 +83,9 @@ class GoogleOpenAiCompat : OpenAIChatCompletionCompat() {
     override val replaysToolCallSignature: Boolean = true
 }
 
-/** OpenAI Responses API（Messages 形态）兼容配置。 */
 class OpenAIResponsesCompat : Compat {
     override val id: String = "openai-responses"
     override val defaultEndpoint: String? = "https://api.openai.com/v1/responses"
-
-    // Responses 请求体字段为 max_output_tokens，语义 = 输出 token 上限
     override val maxTokensField: MaxTokensField = MaxTokensField.MaxCompletionTokens
     override val thinkingFormat: ThinkingFormat = ThinkingFormat.ReasoningEffort
     override val supportsReasoningEffort: Boolean = true
@@ -160,11 +98,6 @@ class OpenAIResponsesCompat : Compat {
     override val retryableStatusCodes: Set<Int> = setOf(408, 409, 429) + (500..599).toSet()
 }
 
-/**
- * Anthropic Messages API 兼容配置。
- * 约束：max_tokens 必填、system 顶层字段、user/assistant 严格交替
- * （工具结果并入 user 消息的 tool_result 块）、thinking 块带 signature 回带。
- */
 class AnthropicMessagesCompat : Compat {
     override val id: String = "anthropic"
     override val defaultEndpoint: String? = "https://api.anthropic.com/v1/messages"
