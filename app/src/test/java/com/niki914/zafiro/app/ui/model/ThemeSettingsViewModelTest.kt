@@ -23,7 +23,6 @@ import org.junit.Test
 import java.io.File
 import java.nio.file.Files
 
-// 保护：选择语言后落盘并广播 locales 应用 effect（漏掉任一步 = 选了不生效）。
 @OptIn(ExperimentalCoroutinesApi::class)
 class ThemeSettingsViewModelTest {
 

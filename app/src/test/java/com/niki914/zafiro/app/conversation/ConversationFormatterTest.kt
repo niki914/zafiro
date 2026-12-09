@@ -1,4 +1,3 @@
-// 保护：会话历史投影为 UI 契约对象及列表预览生成的正确性（含标题清洗、多语言前缀、注入块剥离、压缩分割条与防 XML 泄露）。
 package com.niki914.zafiro.app.conversation
 
 import com.niki914.okia.conversation.ConversationEntry
@@ -49,18 +48,15 @@ class ConversationFormatterTest {
 
     @Test
     fun parseDisplayTitle_detectsKindAndStripsNestedMultiLocalePrefixes() {
-        // 单层前缀
         val regen = ConversationFormatter.parseDisplayTitle("Regenerate · 测试会话")
         assertEquals("测试会话", regen.cleanTitle)
         assertEquals(ConversationOriginKind.Regenerate, regen.originKind)
 
-        // 嵌套多层相同前缀
         val nestedRegen =
             ConversationFormatter.parseDisplayTitle("Regenerate · Regenerate · 深度测试")
         assertEquals("深度测试", nestedRegen.cleanTitle)
         assertEquals(ConversationOriginKind.Regenerate, nestedRegen.originKind)
 
-        // 嵌套不同前缀：以最外层（第一个）为准
         val forkThenRegen =
             ConversationFormatter.parseDisplayTitle("Fork · Regenerate · 派生后重新生成")
         assertEquals("派生后重新生成", forkThenRegen.cleanTitle)
@@ -70,7 +66,6 @@ class ConversationFormatterTest {
         assertEquals("回退后分支", rewindThenFork.cleanTitle)
         assertEquals(ConversationOriginKind.Rewind, rewindThenFork.originKind)
 
-        // 多语言前缀：西班牙语、中文、日文
         val spanish = ConversationFormatter.parseDisplayTitle("Regenerar · Mi charla")
         assertEquals("Mi charla", spanish.cleanTitle)
         assertEquals(ConversationOriginKind.Regenerate, spanish.originKind)
@@ -83,7 +78,6 @@ class ConversationFormatterTest {
         assertEquals("日本語の会話", japanese.cleanTitle)
         assertEquals(ConversationOriginKind.Regenerate, japanese.originKind)
 
-        // 不同分隔符 (·, •, :, ：)
         val bullet = ConversationFormatter.parseDisplayTitle("Regenerate • 圆点分隔")
         assertEquals("圆点分隔", bullet.cleanTitle)
         assertEquals(ConversationOriginKind.Regenerate, bullet.originKind)
@@ -96,17 +90,14 @@ class ConversationFormatterTest {
         assertEquals("全角冒号", fullWidthColon.cleanTitle)
         assertEquals(ConversationOriginKind.Rewind, fullWidthColon.originKind)
 
-        // 包含前缀关键词但不是前缀（如文件名 Fork.kt）
         val filename = ConversationFormatter.parseDisplayTitle("Fork.kt is a kotlin file")
         assertEquals("Fork.kt is a kotlin file", filename.cleanTitle)
         assertNull(filename.originKind)
 
-        // 无前缀普通标题
         val normal = ConversationFormatter.parseDisplayTitle("今日工作小结")
         assertEquals("今日工作小结", normal.cleanTitle)
         assertNull(normal.originKind)
 
-        // 空标题与仅有前缀
         val onlyPrefix = ConversationFormatter.parseDisplayTitle("Regenerate · ")
         assertEquals("", onlyPrefix.cleanTitle)
         assertEquals(ConversationOriginKind.Regenerate, onlyPrefix.originKind)
@@ -122,7 +113,7 @@ class ConversationFormatterTest {
 
         val longText = "a".repeat(150)
         val preview = ConversationFormatter.previewFromText(longText)
-        assertEquals(120 + 3, preview.length) // 120 + "..."
+        assertEquals(120 + 3, preview.length)
     }
 
     @Test
@@ -225,7 +216,6 @@ class ConversationFormatterTest {
         assertEquals(listOf(Attachment("/files/a.png", "image/png")), turn.images)
         val thinking = turn.blocks.single() as TurnBlock.Thinking
         assertEquals("想一想", thinking.text)
-        // 恢复后不再流式：块已结束
         assertEquals(true, thinking.isComplete)
     }
 
@@ -243,11 +233,7 @@ class ConversationFormatterTest {
         assertEquals("t0", conversation.turns.single().id.value)
     }
 
-    /**
-     * 块序必须跟 `assistant.content` 的原序一致。按类型分批（旧装配的写法）会让
-     * 「想 → 答 → 再想 → 再答 → 调工具」排成 Thinking×2 → Text → Tool，
-     * 下标 id 与流式归约（事件到达顺序）对不上。
-     */
+    // WHY: block index IDs must match streaming reducer arrival order rather than grouping by block type.
     @Test
     fun toConversation_keepsAssistantContentOrder() {
         val snapshot = snapshotOf(
@@ -283,7 +269,6 @@ class ConversationFormatterTest {
         )
     }
 
-    /** 相邻文本段原位合并（与归约器 `appendText` 同规则），隔了块的段另起一块。 */
     @Test
     fun toConversation_mergesAdjacentTextBlocks() {
         val snapshot = snapshotOf(
@@ -311,7 +296,7 @@ class ConversationFormatterTest {
         })
     }
 
-    /** 没有配对 ToolResult 的调用：旧装配记为失败且无原因，恢复后不再当作未结算。 */
+    // WHY: persisted unpaired ToolCall is treated as settled Failed("") rather than pending.
     @Test
     fun toConversation_unpairedToolCallIsFailedWithoutReason() {
         val snapshot = snapshotOf(
@@ -342,18 +327,15 @@ class ConversationFormatterTest {
         val conversation = ConversationFormatter.toConversation(snapshot)
 
         assertEquals(3, conversation.turns.size)
-        // Turn 0: normal turn
         assertFalse(conversation.turns[0].isCompactedDivider)
         assertEquals("u1", conversation.turns[0].userText)
         assertEquals(turnIdAt(0), conversation.turns[0].id)
 
-        // Turn 1: compacted divider
         assertTrue(conversation.turns[1].isCompactedDivider)
         assertEquals("", conversation.turns[1].userText)
         assertEquals(turnIdAt(1), conversation.turns[1].id)
         assertTrue(conversation.turns[1].blocks.isEmpty())
 
-        // Turn 2: normal turn after compaction
         assertFalse(conversation.turns[2].isCompactedDivider)
         assertEquals("u2", conversation.turns[2].userText)
         assertEquals(turnIdAt(2), conversation.turns[2].id)

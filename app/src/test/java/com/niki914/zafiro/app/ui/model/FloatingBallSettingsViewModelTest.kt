@@ -27,7 +27,6 @@ import org.junit.Test
 import java.io.File
 import java.nio.file.Files
 
-// 保护：悬浮球设置的加载、开关落盘、权限门禁与参数范围约束。
 @OptIn(ExperimentalCoroutinesApi::class)
 class FloatingBallSettingsViewModelTest {
 

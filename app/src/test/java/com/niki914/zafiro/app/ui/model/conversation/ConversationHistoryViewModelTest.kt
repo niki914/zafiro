@@ -1,4 +1,3 @@
-// 保护：历史页 ViewModel 的状态计算——加载成败落点、删除的活动/普通分流与收尾、批量置顶/删除状态保持与分流、重命名重载、分叉导航及搜索防抖编排。
 // githooks:ignore-file file-token-limit
 package com.niki914.zafiro.app.ui.model.conversation
 
@@ -33,7 +32,6 @@ class ConversationHistoryViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
-    /** 记录式依赖：删除会同步改动内存列表，便于断言删除后的重载结果。 */
     private class FakeDeps {
         private val conversationsFlow = MutableStateFlow<List<ConversationSummary>>(emptyList())
         var conversations: List<ConversationSummary>
@@ -126,7 +124,6 @@ class ConversationHistoryViewModelTest {
         advanceUntilIdle()
         assertEquals(listOf("a"), viewModel.uiStateFlow.value.conversations.map { it.id })
 
-        // 底层 Flow 产生新发射（如后台落盘或外部删除/重命名）：UI 自动更新，无须再发 Load
         deps.conversations = listOf(summary("b"), summary("a"))
         advanceUntilIdle()
         assertEquals(listOf("b", "a"), viewModel.uiStateFlow.value.conversations.map { it.id })
@@ -442,17 +439,14 @@ class ConversationHistoryViewModelTest {
         val viewModel = ConversationHistoryViewModel(deps.toDependencies())
 
         viewModel.sendIntent(ConversationHistoryIntent.UpdateSearchQuery("hello"))
-        // 推进 intent 分发，但不越过 250ms 防抖窗口
         advanceTimeBy(50)
 
-        // 输入框 searchQuery 立即可见，isSearching 已标记，但查询还未发出
         assertEquals("hello", viewModel.uiStateFlow.value.searchQuery)
         assertTrue(viewModel.uiStateFlow.value.isSearching)
         assertTrue(deps.searchQueries.isEmpty())
 
         advanceUntilIdle()
 
-        // 防抖后：查询已发出，结果已填充
         assertEquals(listOf("hello"), deps.searchQueries)
         assertFalse(viewModel.uiStateFlow.value.isSearching)
         assertEquals(1, viewModel.uiStateFlow.value.searchResults.size)
@@ -471,7 +465,6 @@ class ConversationHistoryViewModelTest {
         viewModel.sendIntent(ConversationHistoryIntent.UpdateSearchQuery("hel"))
         advanceUntilIdle()
 
-        // 只有最后一次查询被执行
         assertEquals(listOf("hel"), deps.searchQueries)
     }
 
@@ -486,7 +479,6 @@ class ConversationHistoryViewModelTest {
 
         viewModel.sendIntent(ConversationHistoryIntent.UpdateSearchQuery("hello"))
         advanceTimeBy(10)
-        // 防抖窗口内退出搜索
         viewModel.sendIntent(ConversationHistoryIntent.ExitSearch)
         advanceUntilIdle()
 

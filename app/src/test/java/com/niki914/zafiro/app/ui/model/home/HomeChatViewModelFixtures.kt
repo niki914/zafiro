@@ -94,7 +94,7 @@ internal class FakeHomeAgent(private val store: FakeHomeConversationStore) : Age
 
     var streamResult = TurnStart.Started
 
-    /** 发起回合时写入的正文块文本；null = 不写（思考块下标从 0 起的空回合）。 */
+    // WHY: null omits the text block so tests can simulate a turn starting with a thinking block at index 0.
     var streamText: String? = "answer"
     var stopCount = 0
     var discardCount = 0
@@ -182,7 +182,6 @@ internal class FakeHomeAgent(private val store: FakeHomeConversationStore) : Age
         mutableConversation.value = conversation
     }
 
-    /** 在本轮回合末尾追加一个思考块（模拟流式新块首发）。 */
     fun publishThinking(text: String, isComplete: Boolean) {
         val conversation = mutableConversation.value
         val turnIndex = conversation.turns.lastIndex
@@ -201,7 +200,6 @@ internal class FakeHomeAgent(private val store: FakeHomeConversationStore) : Age
         )
     }
 
-    /** 改写本轮回合里的已有思考块（模拟流式续接与结束）。 */
     fun updateThinking(blockIndex: Int, text: String, isComplete: Boolean) {
         val conversation = mutableConversation.value
         val turnIndex = conversation.turns.lastIndex
@@ -233,7 +231,6 @@ internal class FakeHomeAgent(private val store: FakeHomeConversationStore) : Age
     override suspend fun decideApproval(request: ApprovalRequest): ApprovalDecision =
         error("unused in HomeChatViewModelTest")
 
-    /** ViewModel 注册进来的前台审批来源（本类不代它结算）。 */
     var registeredApprover: Approver? = null
 }
 
@@ -275,7 +272,6 @@ internal class FakeHomeConversationStore(
     }
 
     override suspend fun deleteConversation(id: String) {
-        // 与仓储一致：删除一个会话 = 删掉它的整个分支组
         val rootId = records[id]?.summary?.rootId ?: id
         records.keys.filter { key ->
             val summary = records[key]?.summary
@@ -372,7 +368,6 @@ internal class FakeHomeConversationStore(
             ForkKind.Rewind -> "Rewind · "
         }
         val id = "fork-${records.size}"
-        // Regenerate 聚成同一组：共享原始标题并记录父节点和分叉轮次；Fork/Rewind 另起一线
         val isRegenerate = kind == ForkKind.Regenerate
         val rootId = if (isRegenerate) source.summary.rootId else id
         val parentId = if (isRegenerate) source.summary.id else null

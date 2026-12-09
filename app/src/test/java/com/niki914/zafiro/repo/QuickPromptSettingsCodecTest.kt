@@ -1,4 +1,3 @@
-// 保护：快速提示词 JSON 编解码的容错与双向保真（畸形数据过滤、字段完整性丢失时拦截）
 package com.niki914.zafiro.repo
 
 import org.junit.Assert.assertEquals

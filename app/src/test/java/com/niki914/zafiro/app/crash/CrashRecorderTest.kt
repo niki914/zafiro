@@ -1,5 +1,3 @@
-// 保护：CrashRecorder.peekPendingCrash 必须完成 read-and-delete 消费契约，且在畸形内容下安全降级不引发冷启动崩溃；
-// consumeStartupCrash 只能消费启动窗口内的崩溃报告——窗口外的报告必须原样留给弹窗，否则现有的崩溃提示会静默消失。
 package com.niki914.zafiro.app.crash
 
 import android.content.Context
@@ -107,7 +105,7 @@ class CrashRecorderTest {
         )
     }
 
-    /** [timeSinceStartupMillis] 为 null 时写入不含该字段的报告，覆盖缺少 uptime 的文件。 */
+    // WHY: null omits timeSinceStartupMillis from JSON (via default -1L with encodeDefaults=false) to simulate legacy reports without uptime.
     private fun writePendingReport(timeSinceStartupMillis: Long?) {
         val report = CrashReport(
             timestamp = 0L,

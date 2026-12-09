@@ -1,4 +1,3 @@
-// 保护：历史会话综合全文搜索——空白/未命中、标题命中、正文 Snippet 提取及 JSON 假阳性排除。
 package com.niki914.zafiro.app.conversation
 
 import android.content.Context

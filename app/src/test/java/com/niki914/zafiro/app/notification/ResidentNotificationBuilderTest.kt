@@ -1,4 +1,3 @@
-// 保护：常驻通知在各运行阶段（生成/思考/工具/审批/失败/待命）的文案、操作按钮、底色与整卡着色标记映射，避免错误配置导致用户无法操作或界面混乱。
 package com.niki914.zafiro.app.notification
 
 import android.app.Notification
@@ -178,7 +177,6 @@ class ResidentNotificationBuilderTest {
                 context,
             ),
         )
-        // 命令为空时回落 toolName，命中条目仍要带上
         assertEquals(
             "terminal · " + context.getString(R.string.agent_resident_body_matched_pattern, "su"),
             ResidentNotificationBuilder.resolveBody(

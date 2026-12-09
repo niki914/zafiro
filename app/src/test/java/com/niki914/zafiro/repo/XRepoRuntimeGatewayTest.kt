@@ -101,17 +101,14 @@ class XRepoRuntimeGatewayTest {
 
         val gateway = XRepoRuntimeGateway(XRepo)
 
-        // 1. 指定有效 configId -> 使用该配置
         val targetConfig = gateway.readLlmConfig(configId = "cfg-other")
         assertEquals("claude-other", targetConfig.model)
         assertEquals("anthropic", targetConfig.provider)
 
-        // 2. 指定不存在的 configId -> 回落全局 active
         val fallbackConfig = gateway.readLlmConfig(configId = "cfg-deleted")
         assertEquals("gpt-active", fallbackConfig.model)
         assertEquals("openai", fallbackConfig.provider)
 
-        // 3. 空白 / null configId -> 默认使用全局 active
         val defaultConfig = gateway.readLlmConfig(configId = "")
         assertEquals("gpt-active", defaultConfig.model)
     }
@@ -165,19 +162,15 @@ class XRepoRuntimeGatewayTest {
 
         val gateway = XRepoRuntimeGateway(XRepo)
 
-        // 1. 独立 prompt 存在且非空 -> 使用独立 prompt
         val customConfig = gateway.readLlmConfig(configId = "cfg-custom-prompt")
         assertEquals("Independent Prompt", customConfig.prompt)
 
-        // 2. 独立 prompt 为空串 -> 回退到全局 prompt
         val emptyConfig = gateway.readLlmConfig(configId = "cfg-empty-prompt")
         assertEquals("Global System Prompt", emptyConfig.prompt)
 
-        // 3. 独立 prompt 仅为纯空白字符 -> 回退到全局 prompt
         val whitespaceConfig = gateway.readLlmConfig(configId = "cfg-whitespace-prompt")
         assertEquals("Global System Prompt", whitespaceConfig.prompt)
 
-        // 4. 清空全局 prompt -> 空串
         XRepo.llmConfigs.savePrompt("")
         val noGlobalConfig = gateway.readLlmConfig(configId = "cfg-empty-prompt")
         assertEquals("", noGlobalConfig.prompt)
@@ -231,7 +224,6 @@ class XRepoRuntimeGatewayTest {
             )
         }
 
-        // 1. 用户填了 → 用户赢（宽松文本，含后缀），且完全不读两个云端缓存 store
         upsertActive(maxTokensText = "32k", contextWindowText = "200k")
         store.readIds.clear()
         with(gateway.readLlmConfig()) {
@@ -246,7 +238,6 @@ class XRepoRuntimeGatewayTest {
             }
         )
 
-        // 准备两层云端事实：provider 以 endpoint+model 为键；OpenRouter 按归一化名
         XRepo.cloudFacts.saveProviderFacts(
             endpoint = "https://api.deepseek.com/responses",
             factsByModel = mapOf(
@@ -268,28 +259,24 @@ class XRepoRuntimeGatewayTest {
             )
         )
 
-        // 2. 留空 → provider /models 事实赢
         upsertActive(maxTokensText = "", contextWindowText = "")
         with(gateway.readLlmConfig()) {
             assertEquals(393_216, maxTokens)
             assertEquals(1_048_576L, contextWindowTokens)
         }
 
-        // 3. 换一个无 provider 事实的 endpoint → OpenRouter 裸名匹配赢
         upsertActiveOnOtherEndpoint(model = "deepseek-chat")
         with(gateway.readLlmConfig()) {
             assertEquals(8_192, maxTokens)
             assertEquals(128_000L, contextWindowTokens)
         }
 
-        // 4. 两层都匹配不上 → 兕底默认
         upsertActiveOnOtherEndpoint(model = "unknown-model")
         with(gateway.readLlmConfig()) {
             assertEquals(DEFAULT_MAX_TOKENS, maxTokens)
             assertEquals(DEFAULT_CONTEXT_WINDOW_TOKENS, contextWindowTokens)
         }
 
-        // 5. 旧格式的 "0" 与脏文本也当未设置 → 落到云端（provider 缓存仍在），不是直接跳默认
         upsertActive(maxTokensText = "0", contextWindowText = "garbage")
         with(gateway.readLlmConfig()) {
             assertEquals(393_216, maxTokens)
@@ -297,7 +284,6 @@ class XRepoRuntimeGatewayTest {
         }
     }
 
-    /** 同一配置 id，但 endpoint/model 不在缓存里：用于探解析链的下层。 */
     private suspend fun upsertActiveOnOtherEndpoint(model: String) {
         XRepo.llmConfigs.upsert(
             SavedLlmConfig(

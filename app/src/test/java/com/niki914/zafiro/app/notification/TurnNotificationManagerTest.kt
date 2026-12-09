@@ -1,4 +1,3 @@
-// 保护：回合即时通知的分派分支（开关、前台可见性防骚扰、宿主隔离），以及通知撤销行为
 package com.niki914.zafiro.app.notification
 
 import android.app.Activity

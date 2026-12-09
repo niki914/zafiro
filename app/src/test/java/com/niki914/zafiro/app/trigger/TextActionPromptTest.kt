@@ -1,4 +1,3 @@
-// 保护：选中文本清洗（BOM、零宽、换行归一）、Prompt 引用格式拼接契约、截图失败 NOTE 前置及其失败原因回传
 package com.niki914.zafiro.app.trigger
 
 import org.junit.Assert.assertEquals
@@ -87,8 +86,7 @@ class TextActionPromptComposerTest {
 
     @Test
     fun compose_captureFailureReasonJoinsCaptureNote() {
-        // 无障碍不可用时，失败原因里那句“指引用户去开无障碍”必须原样进 prompt，
-        // 否则模型只会说“截图失败了”，用户不知道该怎么办。
+        // WHY: accessibility-disabled guidance must pass through verbatim into the prompt so the model tells the user how to enable it.
         val result = TextActionPromptComposer.compose(
             template = "Explain the screen.",
             selectedText = "Hello world",
@@ -138,7 +136,6 @@ class TextSelectionInputTest {
 
     @Test
     fun parse_invisibleCharactersOnlyIsRejected() {
-        // BOM + zero-width space + word joiner
         assertNull(TextSelectionInput.parse("\uFEFF\u200B\u2060"))
     }
 
@@ -149,7 +146,7 @@ class TextSelectionInputTest {
 
     @Test
     fun parse_preservesLeadingWhitespaceOfRealContent() {
-        // 段落缩进是内容，trim 只用于判空
+        // WHY: leading indentation is user content; trimming applies only to blank detection.
         assertEquals("    indented", TextSelectionInput.parse("    indented"))
     }
 }

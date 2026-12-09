@@ -45,7 +45,6 @@ class TextPacerTest {
         pacer.pace(targetChars = 20) { from, to -> chunks += from to to }
         assertEquals(0, chunks.first().first)
         assertEquals(20, chunks.last().second)
-        // 区间连续无缝
         chunks.zipWithNext().forEach { (a, b) -> assertEquals(a.second, b.first) }
         assertEquals(20, pacer.released)
     }

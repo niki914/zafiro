@@ -1,5 +1,3 @@
-// 保护：Onboarding 一键开启及完成向导时，悬浮球/常驻通知开关随授权状态同步落盘；
-// 且「执行规则」页是默认规则的减配视图——不动它就写回与默认逐字相同的列表。
 package com.niki914.zafiro.app.ui.model
 
 import android.content.Context
@@ -94,8 +92,7 @@ class OnboardingPreferencesViewModelTest {
         assertTrue(XRepo.onboardingCompleted())
     }
 
-    // 保护：onboarding 页是默认规则的减配视图。不动它就不能把默认写坏——
-    // 漏了它，这里又会退回写死一份更粗的列表，与设置页的默认分叉（本次修的 bug）。
+    // WHY: onboarding execution rules are a subset view of defaultExecutionPatterns and must persist the full default list when unedited.
     @Test
     fun complete_withoutEditing_persistsExactlyTheDefaultPatterns() = runTest {
         installService<PermissionManager>(FakePermissionManager(PermissionState.GRANTED))

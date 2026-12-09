@@ -1,4 +1,3 @@
-// 保护：快速提示词表单校验与增删改状态机流转（触发词空格/冒号/重名拦截失效时拦截）
 package com.niki914.zafiro.app.ui.model
 
 import android.content.Context
@@ -69,13 +68,13 @@ class QuickPromptsSettingsViewModelTest {
         viewModel.sendIntent(QuickPromptsSettingsIntent.PromptChanged("Some prompt"))
 
         val invalidNames = listOf(
-            "my prompt", // 空格
-            "cmd:foo",   // 冒号
-            "/btw",      // 前导斜杠
-            "foo/bar",   // 内部斜杠
-            "foo@bar",   // 特殊符号
-            "!bang",     // 标点符号
-            "--",        // 纯连字符无字母数字
+            "my prompt",
+            "cmd:foo",
+            "/btw",
+            "foo/bar",
+            "foo@bar",
+            "!bang",
+            "--",
         )
 
         for (invalidName in invalidNames) {
@@ -118,7 +117,6 @@ class QuickPromptsSettingsViewModelTest {
         viewModel.sendIntent(QuickPromptsSettingsIntent.StartCreate)
         viewModel.sendIntent(QuickPromptsSettingsIntent.PromptChanged("Some prompt"))
 
-        // 测试内置命令 new
         viewModel.sendIntent(QuickPromptsSettingsIntent.NameChanged("new"))
         viewModel.sendIntent(QuickPromptsSettingsIntent.Save)
         advanceUntilIdle()
@@ -128,7 +126,6 @@ class QuickPromptsSettingsViewModelTest {
             viewModel.uiStateFlow.value.formState.nameErrorResId,
         )
 
-        // 测试分类前缀 skill
         viewModel.sendIntent(QuickPromptsSettingsIntent.NameChanged("skill"))
         viewModel.sendIntent(QuickPromptsSettingsIntent.Save)
         advanceUntilIdle()

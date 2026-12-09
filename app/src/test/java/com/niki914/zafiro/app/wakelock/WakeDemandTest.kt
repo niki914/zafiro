@@ -5,8 +5,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 保护：需求归并的两个分支。MCP 服务单独持锁时只能防 CPU 休眠，不能强制屏幕常亮——
-// 这个差异只体现在 WakeDemand.needsScreenOn 一行上，改错后不看代码无法从现象中发现。
 class WakeDemandTest {
 
     @Test

@@ -1,5 +1,3 @@
-// 保护：宿主在生成中发新消息时的抢占重试契约——必须 stop 并等到回合真正落地（Idle）
-// 之后才重新 stream；stop 落地窗口内 stream 仍回 Busy 时必须重试，不得直接放弃。
 package com.niki914.zafiro.runtime.service
 
 import android.app.Application
@@ -44,7 +42,6 @@ class PreemptPreviousTurnTest {
 
     @Test
     fun retriesWhileStopHasNotSettledYet() = runTest {
-        // 旧回合在 stop 之后连回两次 Busy，只有第三次才真正可发起
         val agent = FakeAgent(this, busyStreamsBeforeStart = 2)
 
         val started = preemptPreviousTurn(agent)
@@ -73,10 +70,6 @@ class PreemptPreviousTurnTest {
         assertFalse(started)
     }
 
-    /**
-     * 模拟 Agent 的 stop 落地窗口：stop() 之后状态不立即变 Idle，而是异步晚一拍；
-     * 前 [busyStreamsBeforeStart] 次 stream() 返回 Busy，之后返回 Started。
-     */
     private class FakeAgent(
         private val scope: CoroutineScope,
         private val busyStreamsBeforeStart: Int,
@@ -92,7 +85,7 @@ class PreemptPreviousTurnTest {
 
         override fun stop() {
             stopCount++
-            // 异步落 Idle：模拟 stop 与 Idle 之间的窗口，逼重试逻辑不能只测一次
+            // WHY: transition to Idle asynchronously to model the window between stop() and Idle.
             scope.launch { mutableStatus.value = AgentState.Idle() }
         }
 

@@ -87,7 +87,7 @@ class HostConversationProjectorTest {
                         label = "air_quality",
                         argumentsJson = "{}"
                     ),
-                    outcome = null, // running
+                    outcome = null,
                 ),
                 TurnBlock.Text(
                     id = "b3",
@@ -191,7 +191,7 @@ class HostConversationProjectorTest {
                         label = "air_quality",
                         argumentsJson = "{}"
                     ),
-                    outcome = null, // running
+                    outcome = null,
                 ),
                 TurnBlock.Text(
                     id = "b3",

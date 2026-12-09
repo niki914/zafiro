@@ -1,4 +1,3 @@
-// 保护：配置名称品牌预填、查重拦截与唯一名称生成。
 package com.niki914.zafiro.app.ui.model
 
 import com.niki914.zafiro.app.R

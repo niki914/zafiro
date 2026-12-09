@@ -1,4 +1,3 @@
-// 保护：环境变量与上下文注入的表单校验与状态流转（改坏键名保留字/格式校验或增删改查时拦截）
 package com.niki914.zafiro.app.ui.model
 
 import android.content.Context
@@ -80,7 +79,6 @@ class EnvContextSettingsViewModelTest {
         viewModel.sendIntent(EnvContextSettingsIntent.Load)
         advanceUntilIdle()
 
-        // 1. 尝试保存空键名
         viewModel.sendIntent(EnvContextSettingsIntent.StartCreateVariable)
         viewModel.sendIntent(EnvContextSettingsIntent.SaveVariable)
         advanceUntilIdle()
@@ -88,7 +86,6 @@ class EnvContextSettingsViewModelTest {
         var formState = viewModel.uiStateFlow.value.formState
         assertEquals(R.string.ui_settings_env_context_error_key_required, formState.keyErrorResId)
 
-        // 2. 尝试使用保留键名 (date)
         viewModel.sendIntent(EnvContextSettingsIntent.KeyInputChanged("date"))
         viewModel.sendIntent(EnvContextSettingsIntent.SaveVariable)
         advanceUntilIdle()
@@ -96,7 +93,6 @@ class EnvContextSettingsViewModelTest {
         formState = viewModel.uiStateFlow.value.formState
         assertEquals(R.string.ui_settings_env_context_error_key_reserved, formState.keyErrorResId)
 
-        // 3. 尝试包含非法字符（管道符与空格）
         viewModel.sendIntent(EnvContextSettingsIntent.KeyInputChanged("my|key"))
         viewModel.sendIntent(EnvContextSettingsIntent.SaveVariable)
         advanceUntilIdle()
@@ -104,7 +100,6 @@ class EnvContextSettingsViewModelTest {
         formState = viewModel.uiStateFlow.value.formState
         assertEquals(R.string.ui_settings_env_context_error_key_invalid_format, formState.keyErrorResId)
 
-        // 4. 尝试重名键名
         viewModel.sendIntent(EnvContextSettingsIntent.KeyInputChanged("existing_key"))
         viewModel.sendIntent(EnvContextSettingsIntent.SaveVariable)
         advanceUntilIdle()
@@ -112,7 +107,6 @@ class EnvContextSettingsViewModelTest {
         formState = viewModel.uiStateFlow.value.formState
         assertEquals(R.string.ui_settings_env_context_error_key_duplicate, formState.keyErrorResId)
 
-        // 5. 合法键名，但值为空
         viewModel.sendIntent(EnvContextSettingsIntent.KeyInputChanged("role"))
         viewModel.sendIntent(EnvContextSettingsIntent.SaveVariable)
         advanceUntilIdle()
@@ -142,7 +136,6 @@ class EnvContextSettingsViewModelTest {
         viewModel.sendIntent(EnvContextSettingsIntent.Load)
         advanceUntilIdle()
 
-        // 1. 新建并保存变量
         viewModel.sendIntent(EnvContextSettingsIntent.StartCreateVariable)
         viewModel.sendIntent(EnvContextSettingsIntent.KeyInputChanged("role"))
         viewModel.sendIntent(EnvContextSettingsIntent.ValueInputChanged("Developer"))
@@ -156,7 +149,6 @@ class EnvContextSettingsViewModelTest {
         assertEquals("Developer", persisted.variables["role"])
         assertTrue(persisted.keys.contains("role"))
 
-        // 2. 编辑现有变量值
         viewModel.sendIntent(EnvContextSettingsIntent.StartEditVariable("role"))
         viewModel.sendIntent(EnvContextSettingsIntent.ValueInputChanged("Architect"))
         advanceUntilIdle()
@@ -167,7 +159,6 @@ class EnvContextSettingsViewModelTest {
         persisted = XRepo.llmConfigs.envContext()
         assertEquals("Architect", persisted.variables["role"])
 
-        // 3. 删除变量
         viewModel.sendIntent(EnvContextSettingsIntent.StartEditVariable("role"))
         viewModel.sendIntent(EnvContextSettingsIntent.RequestDeleteVariable)
         viewModel.sendIntent(EnvContextSettingsIntent.ConfirmDeleteVariable)
@@ -203,7 +194,6 @@ class EnvContextSettingsViewModelTest {
         listViewModel.sendIntent(EnvContextSettingsIntent.Load)
         advanceUntilIdle()
 
-        // 模拟详情页的独立 ViewModel 实例
         val detailViewModel = EnvContextSettingsViewModel()
         detailViewModel.sendIntent(EnvContextSettingsIntent.StartCreateVariable)
         detailViewModel.sendIntent(EnvContextSettingsIntent.KeyInputChanged("role"))
@@ -212,7 +202,6 @@ class EnvContextSettingsViewModelTest {
         detailViewModel.sendIntent(EnvContextSettingsIntent.SaveVariable)
         advanceUntilIdle()
 
-        // 验证持久化层：总开关未被覆写为 false，内置 keys 未丢失
         val persisted = XRepo.llmConfigs.envContext()
         assertTrue(persisted.enabled)
         assertTrue(persisted.keys.contains(RuntimeEnvContextConfig.KEY_DATE))
@@ -221,7 +210,6 @@ class EnvContextSettingsViewModelTest {
         assertTrue(persisted.keys.contains("role"))
         assertEquals("Developer", persisted.variables["role"])
 
-        // 验证列表页 ViewModel 收到广播并自动更新
         val listState = listViewModel.uiStateFlow.value
         assertTrue(listState.enabled)
         assertTrue(listState.keys.contains(RuntimeEnvContextConfig.KEY_DATE))

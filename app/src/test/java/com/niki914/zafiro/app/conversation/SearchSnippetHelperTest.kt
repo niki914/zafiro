@@ -1,4 +1,3 @@
-// 保护：单行会话预览中文本截断不遗漏命中关键词，以及大小写敏感与边界字符处理
 package com.niki914.zafiro.app.conversation
 
 import org.junit.Assert.assertEquals
@@ -87,7 +86,7 @@ class SearchSnippetHelperTest {
 
         val snippet = SearchSnippetHelper.extractSnippet(text, "核心词汇")
 
-        // 默认 leadingRadius 为 5，前面只有 "..." + 5 个字，确保关键词不会被单行截断挤出视野
+        // WHY: default leadingRadius=5 keeps the keyword within index 3..9 so single-line truncation does not clip it.
         val index = snippet.indexOf("核心词汇")
         assertTrue("关键词应位于开头附近，实际 index: $index", index in 3..9)
     }

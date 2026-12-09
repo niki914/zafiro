@@ -38,12 +38,10 @@ class TokenCountTextTest {
 
     @Test
     fun parse_rejectsOverflow() {
-        // 溢出必须回 null，不能落成错误的“小值”：位数超 Long 与乘法 wrap 成负数
         assertNull(TokenCountText.parse("99999999999999999999b"))
         assertNull(TokenCountText.parse("92233720368547758b"))
-        // wrap 成整数也是错的：1e17 × 1e3 溢出后回 +7.7e18，曾被当成合法值
+        // WHY: 1e17 * 1e3 overflows Long to a positive wrapped value (+7.7e18) and must still be rejected.
         assertNull(TokenCountText.parse("100000000000000000k"))
-        // 边界内允许（b = 十亿倍，Long.MAX/1e9 ≈ 9.22e9）
         assertEquals(9_223_372_036_000_000_000L, TokenCountText.parse("9223372036b"))
     }
 }

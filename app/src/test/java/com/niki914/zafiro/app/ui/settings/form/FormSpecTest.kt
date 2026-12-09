@@ -75,7 +75,7 @@ class FormSpecTest {
     fun multipleFieldsSharingSameLabelRes_deduplicatesDirtyLabels() {
         val sharedLabelSpec = buildFormSpec<DummyState, DummyField> {
             field(DummyField.Name, 201) { it.name }
-            field(DummyField.Age, 201) { it.age } // 共享同一个展示 LabelRes
+            field(DummyField.Age, 201) { it.age }
         }
         val baseline = DummyState(name = "bob", age = 25)
         val modified = DummyState(name = "alice", age = 30)

@@ -1,5 +1,3 @@
-// 保护：文本动作按 name 合并或覆盖。包里没有这个分区时不动本地；
-// 空数组和带 _explicit 的空数组导回后仍是这份空文档，不会回到文件缺失时的两条内置动作。
 package com.niki914.zafiro.backup
 
 import com.niki914.store.StoreDescriptorRegistry

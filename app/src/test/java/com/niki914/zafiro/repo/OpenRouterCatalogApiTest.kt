@@ -46,8 +46,7 @@ class OpenRouterCatalogApiTest {
 
     @Test
     fun match_bareNameHitAcrossOrgPrefix() {
-        // Google 下拉存 models/gemini-…，OpenRouter 是 google/gemini-…；
-        // 用户侧无组织前缀（kimi-k2 ↔ moonshotai/kimi-k2）同理
+        // WHY: Google uses "models/" while OpenRouter uses "google/", and user inputs may omit org prefixes.
         assertEquals(
             1_048_576L,
             OpenRouterCatalogApi.match(catalog, "models/gemini-2.5-pro")?.windowTokens,

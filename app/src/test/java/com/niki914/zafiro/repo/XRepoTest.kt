@@ -101,7 +101,6 @@ class XRepoTest {
                 .map { it.name },
         )
 
-        // 幂等：已补齐后不再写
         val writesAfterFirst = store.writeCount
         XRepo.seedPyTools()
         assertEquals(writesAfterFirst, store.writeCount)
@@ -126,9 +125,7 @@ class XRepoTest {
 
         val tools =
             ToolSettingsCodec.parseCustomPyTools(store.jsonFor(StoreDescriptorRegistry.TOOLS_PY_ID))
-        // 用户改过的同名 seed 不被覆盖
         assertEquals("user-modified", tools.first { it.name == userEditedSeed }.code)
-        // 用户自定义工具保留，缺失 seed 全部补上
         assertEquals(seedNames.toSet() + setOf("py_custom_user"), tools.map { it.name }.toSet())
     }
 
@@ -150,7 +147,6 @@ class XRepoTest {
                 seed.timeoutMs in 1_000L..CustomPyTool.MAX_CUSTOM_PY_TOOL_TIMEOUT_MS,
             )
         }
-        // 名字唯一
         assertEquals(seeds.size, seeds.map { it.name }.toSet().size)
     }
 
@@ -174,7 +170,6 @@ class XRepoTest {
             LlmConfigsSettingsCodec.parse(store.jsonFor(StoreDescriptorRegistry.LLM_CONFIGS_ID))
         assertEquals(firstId, document.activeId)
 
-        // 编辑非 active 的第二份，active 不变
         val secondId = "cfg-second"
         XRepo.llmConfigs.upsert(savedConfig(id = secondId))
         document =
@@ -205,7 +200,7 @@ class XRepoTest {
         val createdAt = storeJson().configs.first { it.id == "cfg-a" }.createdAt
         assertTrue(createdAt > 0L)
 
-        // 编辑保存不得重置 createdAt，否则按 createdAt 排序的列表会重排
+        // WHY: editing an existing config must preserve createdAt so lists sorted by createdAt do not reorder.
         XRepo.llmConfigs.upsert(savedConfig(id = "cfg-a").copy(model = "edited-model"))
         assertEquals(createdAt, storeJson().configs.first { it.id == "cfg-a" }.createdAt)
     }
@@ -236,12 +231,10 @@ class XRepoTest {
 
         XRepo.llmConfigs.upsert(savedConfig(id = "cfg-a"))
         XRepo.llmConfigs.upsert(savedConfig(id = "cfg-b"))
-        // active = 最后新建的 cfg-b；删除 cfg-b 回落 cfg-a
         XRepo.llmConfigs.delete("cfg-b")
         assertEquals("cfg-a", XRepo.llmConfigs.document().activeId)
         assertTrue(XRepo.onboardingCompleted())
 
-        // 清空后回 onboarding
         XRepo.llmConfigs.delete("cfg-a")
         assertTrue(XRepo.llmConfigs.document().configs.isEmpty())
         assertFalse(XRepo.onboardingCompleted())
