@@ -1,18 +1,4 @@
 #!/usr/bin/env python3
-"""直装工具：给定 APK 直链 URL，用 su 下载并安装到本机 Android。
-
-默认非强制：目标应用已安装时跳过安装。不额外写包名判断 —— 依赖
-`pm install` 不带 -r 的既有语义：包已存在时报 INSTALL_FAILED_ALREADY_EXISTS，
-此时视为"已安装，跳过"。--force 时加 -r 覆盖安装。
-
-用法（Termux 或任意可调 su 的环境）：
-    python3 install_apk.py https://example.com/app.apk
-    python3 install_apk.py --force https://example.com/app.apk
-
-退出码：0 已安装；1 安装失败；2 su 不可用/未授权；3 已安装，跳过。
-
-也可注册为 Zafiro python tool：main(url, force=False)。
-"""
 import argparse
 import os
 import shlex
@@ -25,13 +11,11 @@ import uuid
 INSTALL_TIMEOUT = 300
 UA = "Mozilla/5.0 (Linux; Android 14)"
 
-# 播种时由宿主替换为绝对路径（files/downloads/py_install_apk）；
-# 占位符未替换时用 tempfile.mkstemp 兼容旧路径。
+# WHY: host replaces __DEFAULT_DOWNLOAD_DIR__ on seed.
 DEFAULT_DOWNLOAD_DIR = "__DEFAULT_DOWNLOAD_DIR__"
 
 
 def su_run(args, timeout=INSTALL_TIMEOUT):
-    """在 root 下执行命令；找不到 su 时抛 FileNotFoundError。"""
     cmd = ["su", "-c", " ".join(shlex.quote(a) for a in args)]
     return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
 
@@ -45,6 +29,7 @@ def download(url, dest):
 
 
 def install(apk_path, force):
+    # WHY: omit -r unless --force so pm install fails with INSTALL_FAILED_ALREADY_EXISTS when already installed.
     cmd = ["pm", "install"]
     if force:
         cmd.append("-r")

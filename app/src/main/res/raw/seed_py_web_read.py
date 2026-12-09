@@ -1,6 +1,4 @@
-# Seed tool: fetch a URL and extract readable article text (companion to py_web_search,
-# use when search only gives snippets and the full page is needed).
-# ponytail: article-container selectors break on site redesigns; Agent can self-update this script.
+# WHY: article-container selectors are heuristic and may break on site redesigns.
 import re
 import html
 import requests
@@ -13,12 +11,10 @@ def _clean(s: str) -> str:
 
 
 def _extract_article(raw: str) -> str:
-    # 1) <article> block
     m = re.search(r'<article\b[\s\S]*?</article>', raw, re.I)
     if m:
         return m.group(0)
 
-    # 2) common article container div, depth-aware closing match
     m = re.search(
         r'<div\b[^>]*(?:art_content|artibody|article-content|article_content|article|content)[^>]*>',
         raw, re.I,
@@ -45,7 +41,6 @@ def _extract_article(raw: str) -> str:
             i += 1
         return raw[start:]
 
-    # 3) <body> fallback
     m = re.search(r'<body\b[\s\S]*?</body>', raw, re.I)
     if m:
         return m.group(0)
@@ -75,8 +70,6 @@ def _decoded_text(r) -> str:
 
 
 def main(url: str, keyword: str = "", max_chars: int = 6000, timeout: int = 25):
-    """抓取网页并提取可读正文。可选 keyword：只返回关键词附近的一整段文本（定位到后前后各取一半 max_chars）。
-    当 py_web_search 只给摘要、需要读全文时使用。"""
     headers = {
         'User-Agent': 'Mozilla/5.0 (Linux; Android 12; Pixel 6) AppleWebKit/537.36 '
                       '(KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36',
@@ -86,7 +79,6 @@ def main(url: str, keyword: str = "", max_chars: int = 6000, timeout: int = 25):
     r.raise_for_status()
     raw = _decoded_text(r)
 
-    # strip noisy blocks
     raw = re.sub(r'<(script|style|noscript|iframe|svg)[\s\S]*?</\1>', ' ', raw, flags=re.I)
     raw = re.sub(r'<head[\s\S]*?</head>', ' ', raw, flags=re.I)
 

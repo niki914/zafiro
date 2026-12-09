@@ -1,17 +1,4 @@
 #!/usr/bin/env python3
-"""下载工具：给定 URL 下载文件到本地目录。
-
-默认目录为应用私有 downloads 子目录（由宿主注入参数，本脚本不自行决定），
-进程私有可写、零外部存储权限负担。下载后清理与重命名交由调用方处理。
-
-用法（Termux 或任意可调 python3 的环境）：
-    python3 download_file.py https://example.com/file.png
-    python3 download_file.py https://example.com/file.png --filename out.png
-
-退出码：0 成功；1 下载失败。
-
-也可注册为 Zafiro python tool：main(url, filename="", path="")。
-"""
 import argparse
 import json
 import os
@@ -23,13 +10,11 @@ from urllib.parse import urlparse
 UA = "Mozilla/5.0 (Linux; Android 14)"
 DOWNLOAD_TIMEOUT = 120
 
-# 播种时由宿主替换为绝对路径（files/downloads/py_download_file）；
-# 占位符未替换时退化为脚本当前目录，命令行直跑仍可用。
+# WHY: host replaces __DEFAULT_DOWNLOAD_DIR__ on seed; unresolved placeholder falls back to CWD for standalone CLI runs.
 DEFAULT_DOWNLOAD_DIR = "__DEFAULT_DOWNLOAD_DIR__"
 
 
 def resolve_dest(url, filename, download_dir):
-    """返回最终落盘路径：显式 filename > URL 提取 > UUID。"""
     if filename:
         return os.path.join(download_dir, filename)
     name = os.path.basename(urlparse(url).path)
