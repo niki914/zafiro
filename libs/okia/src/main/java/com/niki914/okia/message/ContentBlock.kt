@@ -2,21 +2,13 @@ package com.niki914.okia.message
 
 import kotlinx.serialization.Serializable
 
-/**
- * 消息内的一个内容单元。助手消息持有块列表，思考、文本与工具调用
- * 共处于单条响应（Anthropic 风格）。ToolResult 是消息类型而非块。
- * Design source: pi（packages/ai types.ts）content block union。
- */
 @Serializable
 sealed interface ContentBlock {
 
-    /** 纯文本输出，带可选的 Provider 签名用于回放。 */
     @Serializable
     data class Text(val text: String, val signature: String? = null) : ContentBlock
 
-    /** 模型思考，与最终文本分离。signature：Anthropic 块签名（原样回带）；
-     *  opaquePayload：协议私有的不可解释数据（如 OpenAI reasoning item 的完整
-     *  envelope），必须持久化但只由对应协议解析，其他协议不得读取。 */
+    // WHY: opaquePayload holds provider-private reasoning data (e.g., OpenAI envelope) that must persist but only be read by its originating protocol.
     @Serializable
     data class Thinking(
         val text: String,
@@ -24,15 +16,10 @@ sealed interface ContentBlock {
         val opaquePayload: String? = null
     ) : ContentBlock
 
-    /**
-     * 图像引用。存储文件路径（非 base64），发送时由 protocol 经 ImageLoader
-     * 读取并转为 base64。统一存储在 files/image_cache/（零权限，Auto Backup 覆盖）。
-     * 路径通过 [ImageLoader] 注入，工具返回的路径均指向此目录或 downloads 子目录。
-     */
+    // WHY: stores a file path rather than base64; ImageLoader reads and encodes it when building provider requests.
     @Serializable
     data class Image(val path: String, val mimeType: String) : ContentBlock
 
-    /** 模型发出的工具调用。参数保持 JSON 字符串。 */
     @Serializable
     data class ToolCall(
         val id: String,
