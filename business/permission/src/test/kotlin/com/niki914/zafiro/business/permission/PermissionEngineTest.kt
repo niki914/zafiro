@@ -80,7 +80,6 @@ class PermissionEngineTest {
             ),
             FakeChannelHandler(Channel.JUMP_SETTINGS, requestStatus = PermissionState.GRANTED),
         )
-        // currentApi=34 >= 33, so SYSTEM_DIALOG should be attempted and succeed
         val r = request(e, Channel.SYSTEM_DIALOG, Channel.JUMP_SETTINGS)
         assertEquals(PermissionState.GRANTED, r.finalState)
         assertEquals(1, r.attempts.size)
@@ -111,7 +110,7 @@ class PermissionEngineTest {
 
     @Test
     fun `no registered handler yields UNAVAILABLE`() {
-        val e = engine(/* empty */)
+        val e = engine()
         val r = request(e, Channel.ROOT_SHELL)
         assertEquals(PermissionState.UNAVAILABLE, r.finalState)
         assertEquals("handler not registered", r.attempts[0].detail)

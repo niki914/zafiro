@@ -14,10 +14,6 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * 归约器的纯单测：不碰引擎、不碰 Room。
- * 覆盖 id 规则（M3a）与折叠结果（M3b）。
- */
 class ConversationReducerTest {
 
     @Test
@@ -26,7 +22,6 @@ class ConversationReducerTest {
         assertEquals("t7", turnIdAt(7).value)
         assertEquals("t2:3", blockIdAt(2, 3))
 
-        // 同一输入恒得同一值（两条装配路径共用的前提）
         assertEquals(turnIdAt(3), turnIdAt(3))
         assertEquals(blockIdAt(1, 2), blockIdAt(1, 2))
     }
@@ -64,7 +59,6 @@ class ConversationReducerTest {
             afterText.conversation.turns.last().blocks,
         )
 
-        // 工具块之后的新文本段：新块、新位置 id，旧块不动
         val withTool = reduce(
             afterText,
             LlmStreamEvent.ToolRunning(call = call(callId = "c1", name = "search")),
@@ -100,7 +94,6 @@ class ConversationReducerTest {
 
     @Test
     fun retryReusesTheThinkingSlotOfTheFailedAttempt() {
-        // mapper 在回合重试时把思考 id 归零（同一 id 再次出现）
         val firstAttempt =
             reduce(startTurn("q"), LlmStreamEvent.ThinkingStarted(id = 0, text = "第一次"))
         val failed = reduce(
@@ -290,8 +283,6 @@ class ConversationReducerTest {
         assertTrue(completed.conversation.turns[1].isCompactedDivider)
         assertFalse(completed.conversation.turns[1].isCompacting)
     }
-
-    // ── 构造helper ──────────────────────────────────────────────────────────
 
     private fun startTurn(query: String): Reduced =
         ConversationReducer.startTurn(

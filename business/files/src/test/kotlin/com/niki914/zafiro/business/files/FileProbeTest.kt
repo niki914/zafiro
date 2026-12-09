@@ -5,7 +5,6 @@ import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** 可达性探测的四种情况。用临时目录造真实文件系统状态，不起 Android 框架。 */
 class FileProbeTest {
 
     @Test
@@ -37,7 +36,7 @@ class FileProbeTest {
         locked.setExecutable(false, false)
         try {
             if (locked.list() != null) {
-                // 以 root 跑测试时 chmod 拦不住（CI 容器里常见），这个断言没有意义
+                // WHY: chmod cannot block reads when running tests as root (e.g. CI containers), so skip the assertion.
                 return
             }
             assertEquals(FileReachability.PermissionDenied, FileProbe.probe(target.path))

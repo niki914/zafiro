@@ -6,22 +6,8 @@ import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 
-/**
- * SAF 的 `content://` uri → agent 能按路径读的真实路径。
- *
- * ## 支持的来源
- *
- * 1. **ExternalStorageProvider (`primary:`)**：内置主存储卷，直接映射 `/storage/emulated/0/...`。
- * 2. **ExternalStorageProvider (`<UUID>:`)**：外置 SD 卡 / U 盘卷，映射 `/storage/<UUID>/...`。
- * 3. **DownloadsProvider (`msf:<id>`)**：Android 10+ 下载项，通过 ContentResolver 查询 MediaStore 真实路径。
- * 4. **MediaProvider (`image:`, `video:`, `audio:`, `document:`)**：通过 ContentResolver 查询 MediaStore 真实路径。
- * 5. **`raw:<绝对路径>`**：provider 把真实位置写进 docId 的形态。
- *
- * 云盘等无本地物理路径的 provider 返回 null（由上层提示用户）。
- */
 internal object DocumentPathResolver {
 
-    /** 系统 ExternalStorageProvider 的 authority。 */
     private const val EXTERNAL_STORAGE_AUTHORITY = "com.android.externalstorage.documents"
     private const val DOWNLOADS_AUTHORITY = "com.android.providers.downloads.documents"
     private const val MEDIA_AUTHORITY = "com.android.providers.media.documents"
@@ -46,12 +32,10 @@ internal object DocumentPathResolver {
             return null
         }
 
-        // 1. raw: 绝对路径前缀（provider 主动给出）
         if (docId.startsWith(RAW_PREFIX)) {
             return rawPath(docId, isTree)
         }
 
-        // 2. Android 10+ 下载项 (msf:1000316915)
         if (authority == DOWNLOADS_AUTHORITY && docId.startsWith(MSF_PREFIX)) {
             val mediaId = docId.removePrefix(MSF_PREFIX).toLongOrNull()
             if (mediaId != null && contentResolver != null) {
@@ -66,7 +50,6 @@ internal object DocumentPathResolver {
             }
         }
 
-        // 3. 媒体库 (image:123, video:123, audio:123, document:123)
         if (authority == MEDIA_AUTHORITY) {
             val type = docId.substringBefore(':', missingDelimiterValue = "")
             val mediaId = docId.substringAfter(':', missingDelimiterValue = "").toLongOrNull()
@@ -84,7 +67,6 @@ internal object DocumentPathResolver {
             }
         }
 
-        // 4. 下载模块纯数字 ID
         if (authority == DOWNLOADS_AUTHORITY) {
             val downloadId = docId.toLongOrNull()
             if (downloadId != null && contentResolver != null) {
@@ -106,7 +88,6 @@ internal object DocumentPathResolver {
             }
         }
 
-        // 5. 外部存储卷：primary:path 或 <UUID>:path (外置 SD 卡)
         val root = Environment.getExternalStorageDirectory()?.path
         return toPath(docId = docId, root = root, isTree = isTree)
     }
@@ -122,7 +103,7 @@ internal object DocumentPathResolver {
             }
 
             volume.isNotEmpty() && volume != PRIMARY_VOLUME && volume.matches(UUID_PATTERN) -> {
-                // 外置 SD 卡 / U 盘卷：Android 恒定挂载在 /storage/<UUID>
+                // WHY: Android mounts removable SD/USB volumes at /storage/<UUID>.
                 val sdRoot = "/storage/$volume"
                 if (relative.isEmpty()) sdRoot else "$sdRoot/$relative"
             }
@@ -163,7 +144,6 @@ internal object DocumentPathResolver {
         }
     }.getOrNull()
 
-    /** 标准外置 SD 卡 UUID 格式（如 1234-5678 或 36 位 UUID）。 */
     private val UUID_PATTERN =
         Regex("^[0-9a-fA-F]{4}-[0-9a-fA-F]{4}$|^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 }

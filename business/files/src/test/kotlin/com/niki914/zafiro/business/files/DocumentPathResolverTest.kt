@@ -4,10 +4,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-/**
- * 路径规则的表测试。纯字符串层（[DocumentPathResolver.toPath]），
- * 不碰 `Uri` / `Environment` —— 那两个只在 [DocumentPathResolver.resolve] 里做取值。
- */
 class DocumentPathResolverTest {
 
     private val root = "/storage/emulated/0"
@@ -69,7 +65,7 @@ class DocumentPathResolverTest {
 
     @Test
     fun `download manager record ids are rejected`() {
-        // 下载抽屉里在 DownloadManager 数据库中的文件：裸数字 id，路径只有该 provider 自己知道
+        // WHY: bare numeric docIds require ContentResolver MediaStore lookup; pure string toPath() rejects them.
         assertNull(doc("5"))
         assertNull(tree("5"))
     }
