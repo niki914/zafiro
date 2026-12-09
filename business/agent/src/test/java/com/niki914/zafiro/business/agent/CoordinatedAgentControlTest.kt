@@ -1,7 +1,5 @@
 package com.niki914.zafiro.business.agent
 
-// 保护：先到先得仲裁状态机（主对话运行中防抢占、空闲时抢占、结束后归还）
-
 import com.niki914.logging.Backend
 import com.niki914.logging.Level
 import com.niki914.logging.Logger
@@ -84,7 +82,6 @@ class CoordinatedAgentControlTest {
         coordinator.addApprover(approver)
         assertEquals(listOf(approver), agent1.registeredApprovers)
 
-        // 切换到 agent2：approver 自动移交给 agent2，status 立即跟随 agent2
         mainFlow.value = agent2
         assertEquals(emptyList<Approver>(), agent1.registeredApprovers)
         assertEquals(listOf(approver), agent2.registeredApprovers)

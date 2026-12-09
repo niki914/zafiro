@@ -13,11 +13,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/**
- * SYSTEM_DIALOG 通道（minSdk 26：运行时权限弹框从 23 起就有，通知只是其中一例）。
- * 机制是 [GrantMechanism.Runtime] 的权限经 ApplicationService 弹框，一次一个、串行；
- * 其余（特殊权限 / 无障碍）没有系统弹框，报 UNAVAILABLE 让链降级。
- */
 internal class SystemDialogHandler(
     private val appService: ApplicationService,
 ) : ChannelHandler {
@@ -27,7 +22,6 @@ internal class SystemDialogHandler(
     override val channel = Channel.SYSTEM_DIALOG
     override val minSdk = MinSdk(26)
 
-    /** 申请状态无法静默得知（弹窗还没弹）；有弹框可弹的报 UNKNOWN，其余的明确 UNAVAILABLE。 */
     override fun status(permission: Permission): PermissionState =
         if (PermissionSpec.appLevelMechanism(
                 permission,
@@ -53,13 +47,12 @@ internal class SystemDialogHandler(
         permission: Permission,
         mechanism: GrantMechanism.Runtime,
     ): PermissionState {
-        // 弹框要前台。刚被 su / Shizuku 自己的授权框顶下去过时，我们的 resume 回调要晚几十毫秒
-        // 才到；那一刻判 null 会把这一环整环丢掉（链只给每环一次机会），所以先等一次前台。
+        // WHY: awaitForeground handles the brief delay in resume callback after su/Shizuku prompt dismissal.
         if (appService.awaitForeground(FOREGROUND_WAIT_MILLIS) == null) {
             Logger.d(TAG, "request($permission): no foreground -> UNAVAILABLE")
             return PermissionState.UNAVAILABLE
         }
-        // 结果槽是单槽的，并发弹窗用 Mutex 串行；同一次申请里的多个权限也逐个弹，不追着用户重复要
+        // WHY: single-slot permission launcher requires serializing concurrent dialog requests.
         return mutex.withLock {
             try {
                 var dialogShown = false
@@ -68,7 +61,7 @@ internal class SystemDialogHandler(
                     dialogShown = dialogShown || result != RuntimeDialogResult.NOT_SHOWN
                     if (result != RuntimeDialogResult.GRANTED) break
                 }
-                // 框的返回值只用来分辨「没弹成」；真值以系统里的权限状态收尾（与跳设置页复查同口径）
+                // WHY: dialog result only detects NOT_SHOWN; final state is queried from system via TargetStatus.
                 val state = if (dialogShown) {
                     TargetStatus.query(app, permission, accessibilityService = null)
                 } else {
@@ -85,11 +78,7 @@ internal class SystemDialogHandler(
         }
     }
 
-    /**
-     * 弹一次系统框；[RuntimeDialogResult.NOT_SHOWN]（未 RESUMED 导致 launch 抛 / 框没弹成）
-     * 再等一次前台并重试一次——竞态窗口只有几十毫秒，重试一次基本都能落到框上；
-     * 再失败就交回上层降级（本环只给这一次重试）。
-     */
+    // WHY: retry once after awaiting foreground to handle the brief race window where Activity is not yet resumed.
     private suspend fun requestRuntimePermissionWithRetry(name: String): RuntimeDialogResult {
         val first = appService.requestRuntimePermission(name)
         if (first != RuntimeDialogResult.NOT_SHOWN) return first
@@ -100,20 +89,12 @@ internal class SystemDialogHandler(
     private companion object {
         const val TAG = "niki914_zafiro_SystemDialogHandler"
 
-        /** 等前台的短超时：刚从 su / Shizuku 授权框回来时 resume 回调可能迟到。 */
         const val FOREGROUND_WAIT_MILLIS = 2_000L
 
         val mutex = Mutex()
     }
 }
 
-/**
- * JUMP_SETTINGS 通道：任何 permission 都能跳对应的设置页。
- * 前台 activity 经 ApplicationService 取 → startActivity 跳页 →
- * awaitNextResume 等用户回来 → 复查一次 status() 后确定结果。
- * 超时 60s 也复查一次（用户可能在别处授权了）。
- * 无前台时：短等 2s（刚从系统框回来 resume 回调可能迟到），等不到按 UNKNOWN 收尾，不跳页骚扰。
- */
 internal class JumpSettingsHandler(
     private val context: Context,
     private val appService: ApplicationService,
@@ -131,7 +112,6 @@ internal class JumpSettingsHandler(
     override suspend fun request(permission: Permission): PermissionState {
         var activity = appService.getActivity()
         if (activity == null) {
-            // 刚从系统授权框回来时 resume 回调可能还没到：等一次，等不到才放弃。
             activity = appService.awaitForeground(FOREGROUND_WAIT_MILLIS)
             if (activity == null) {
                 Logger.d(TAG, "request($permission): app in background, skip jump -> UNKNOWN")
@@ -144,7 +124,6 @@ internal class JumpSettingsHandler(
             Logger.d(TAG, "request($permission): startActivity threw -> FAILED")
             return PermissionState.FAILED
         }
-        // 等用户从设置页回来；60s 超时也复查一次，复查 status() 定结果。
         appService.awaitNextResume(SETTINGS_RETURN_TIMEOUT_MILLIS)
         return when (val s = TargetStatus.query(context, permission, accessibilityService)) {
             PermissionState.GRANTED -> {
@@ -172,7 +151,6 @@ internal class JumpSettingsHandler(
 
     private fun defaultIntent(permission: Permission): Intent =
         when (PermissionSpec.appLevelMechanism(permission, Build.VERSION.SDK_INT)) {
-            // 运行时权限里只有通知有专属页；存储（<30）只能进应用详情
             is GrantMechanism.Runtime -> when (permission) {
                 Permission.NOTIFICATION -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                     .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
@@ -181,7 +159,6 @@ internal class JumpSettingsHandler(
             }
 
             null -> appDetails()
-            // 特殊权限各有专属页；AppOp 机制目前只有存储与悬浮窗
             is GrantMechanism.AppOp -> when (permission) {
                 Permission.STORAGE -> Intent(
                     Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
@@ -197,7 +174,6 @@ internal class JumpSettingsHandler(
             }
 
             GrantMechanism.Accessibility -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-            // <33 的通知恒可用，跳页无意义，给一个落脚点
             GrantMechanism.None -> appDetails()
         }
 

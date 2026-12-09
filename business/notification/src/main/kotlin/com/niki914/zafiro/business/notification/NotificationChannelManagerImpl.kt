@@ -94,8 +94,7 @@ class NotificationChannelManagerImpl(
         }
 
         val builder = NotificationCompat.Builder(context, channel.id)
-        // 针对高优先级通知预设 IM 级别的提示音、震动与横幅优先级。
-        // 注意：部分厂商系统（如 ColorOS/Oppo 等）有额外的应用级策略，默认可能压制横幅显示或静音。
+        // WHY: IM-level priority/category enables heads-up banners on AOSP, though OEMs like ColorOS may still suppress them.
         if (channel.importance >= NotificationManager.IMPORTANCE_DEFAULT) {
             builder.setPriority(NotificationCompat.PRIORITY_MAX)
             builder.setCategory(NotificationCompat.CATEGORY_MESSAGE)

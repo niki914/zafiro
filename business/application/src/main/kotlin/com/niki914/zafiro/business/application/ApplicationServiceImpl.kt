@@ -15,8 +15,6 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
-// TODO: 扫一下全仓直接依赖 Context/Activity 的位置（AppServices 登记点/MainActivity 之外的
-//  散落点），确认 ApplicationService 的能力方法是否覆盖、还有没有该收编未收编的前台能力。
 class ApplicationServiceImpl(
     private val application: Application,
 ) : ApplicationService {
@@ -36,12 +34,11 @@ class ApplicationServiceImpl(
     private val resumeWaiters = mutableListOf<CancellableContinuation<Unit>>()
     private var permissionWaiter: CancellableContinuation<RuntimeDialogResult>? = null
 
-    /** MainActivity.onCreate：预注册 launcher 后装进来（STARTED 前注册是框架要求）。 */
+    // WHY: ActivityResultLauncher must be registered before Activity STARTED.
     override fun installPermissionLauncher(launcher: ActivityResultLauncher<String>) {
         this.launcher = launcher
     }
 
-    /** App.onCreate：注册一次，之后前台跟踪全自动，无需 Activity 手动转发。 */
     fun attach() {
         application.registerActivityLifecycleCallbacks(callbacks)
     }
@@ -51,7 +48,6 @@ class ApplicationServiceImpl(
         clearForeground(CancellationException("application service detached"))
     }
 
-    /** launcher 回调转发（MainActivity 预注册的 launcher 回调里调）。 */
     override fun onRuntimePermissionResult(granted: Boolean) {
         val w = synchronized(lock) { permissionWaiter.also { permissionWaiter = null } }
         val result = if (granted) RuntimeDialogResult.GRANTED else RuntimeDialogResult.DENIED
@@ -65,7 +61,7 @@ class ApplicationServiceImpl(
 
     override fun getApplication(): Application = application
 
-    // 待处理目标：元素被收集消费一次即消失，Activity 重建后重新 collect 不会重放旧目标。
+    // WHY: CONFLATED Channel delivers each target once; Activity recreation will not replay consumed targets.
     private val _conversationSwitchRequests = Channel<String>(Channel.CONFLATED)
     override val conversationSwitchRequests: Flow<String> =
         _conversationSwitchRequests.receiveAsFlow()
@@ -125,7 +121,7 @@ class ApplicationServiceImpl(
             cont.invokeOnCancellation {
                 synchronized(lock) { if (permissionWaiter === cont) permissionWaiter = null }
             }
-            // 非 resumed 状态 launch 会抛：本次框没弹成，交回 NOT_SHOWN，让链继续降级。
+            // WHY: launcher.launch throws when Activity is not resumed; return NOT_SHOWN so the fallback chain continues.
             runCatching { launcher.launch(permission) }
                 .onFailure {
                     synchronized(lock) { if (permissionWaiter === cont) permissionWaiter = null }

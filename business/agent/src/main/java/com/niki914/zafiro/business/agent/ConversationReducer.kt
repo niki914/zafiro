@@ -13,55 +13,23 @@ import com.niki914.zafiro.chat.LlmErrorCode
 import com.niki914.zafiro.chat.LlmStreamEvent
 import com.niki914.zafiro.chat.ToolCallStatus
 
-/** 被掐断工具块的失败原因（沿用今天 UI 的字符串）。 */
 internal const val FAILED_REASON_INTERRUPTED = "Interrupted by user"
 
-/**
- * 回合 id 规则：值等于该回合在装配列表里的位置。
- *
- * 两条装配路径（流式归约 [ConversationReducer] 与历史装配
- * `ConversationFormatter.toConversation`）用同一规则，因此同一个回合在流式
- * 与恢复两种来源下得到同一个 id。id 不落盘（`Conversation.kt` 的边界说明），
- * 改规则只需改代码，不涉及存量数据。
- */
+// WHY: positional turn IDs are shared with ConversationFormatter.toConversation so streaming and restored histories match.
 fun turnIdAt(turnIndex: Int): TurnId = TurnId("t$turnIndex")
 
-/** 块 id 规则：值等于该块在回合里的位置。 */
 fun blockIdAt(turnIndex: Int, blockIndex: Int): String = "t$turnIndex:$blockIndex"
 
-/** 归约结果：会话本体 + 归约器的辅助态。 */
 internal data class Reduced(
     val conversation: Conversation,
-    /**
-     * mapper 的回合内思考 id → 该思考块在回合里的位置。
-     *
-     * 思考事件带的是 mapper 分配的回合内块标识（okia 的 contentIndex 跨工具轮
-     * 复用，不能当身份），而块 id 是位置；续接的 `ThinkingStarted` 回声与
-     * `ThinkingEnded` 靠本表定位到同一行，而不是新起一行。每回合重置
-     * （mapper 的重试路径会把其 id 归零，跨回合沿用会串行）。
-     */
+    // WHY: okia reuses contentIndex across tool rounds, so thinkingSlots maps per-round mapperId to block position (reset per turn).
     val thinkingSlots: Map<Int, Int> = emptyMap(),
-    /** Insertion-ordered block ids for id-less ToolPending rows; ToolRunning binds FIFO by name. */
+    // WHY: insertion-ordered block IDs for id-less ToolPending rows; ToolRunning binds FIFO by name.
     val pendingToolIds: List<String> = emptyList(),
 )
 
-/**
- * 流事件 → [Conversation] 的折叠：进程内唯一的折叠点。
- *
- * 纯函数：没有 I/O、不访问引擎、不持有状态，调用方把上一次的结果与事件交回来。
- * 契约的「输出通道唯一」在业务层切到 `Agent.conversation` 之后成立；
- * 在此之前事件仍由 `HomeChatState` 折叠一份。
- *
- * 只折内容，不折 UI 本地态（展开集合、操作行、输入框）与派生标志
- * （生成中、屏幕常亮）：那些由消费方从 `AgentState` 与块的
- * `isComplete` 派生。
- */
 internal object ConversationReducer {
 
-    /**
-     * 发起回合：追加一个新回合，并清掉旧回合上的瞬时卡片
-     * （失败卡 / 重试提示——今天 UI 的行为：新回合发起即消失）。
-     */
     fun startTurn(
         conversation: Conversation,
         userText: String,
@@ -85,9 +53,6 @@ internal object ConversationReducer {
         )
     }
 
-    /**
-     * 追加处于压缩中状态的上下文分割线回合。
-     */
     fun addCompactingDivider(conversation: Conversation): Reduced {
         val cleared = conversation.copy(
             turns = conversation.turns.map { turn ->
@@ -106,9 +71,6 @@ internal object ConversationReducer {
         )
     }
 
-    /**
-     * 将最后一条压缩分割线标记为完成（已压缩）。
-     */
     fun markCompacted(conversation: Conversation): Reduced {
         val turns = conversation.turns.toMutableList()
         val index = turns.indexOfLast { it.isCompactedDivider }
@@ -118,15 +80,11 @@ internal object ConversationReducer {
         return Reduced(conversation.copy(turns = turns))
     }
 
-    /**
-     * 追加上下文压缩完成分割线回合。
-     */
     fun addCompactedDivider(conversation: Conversation): Reduced {
         val compacting = addCompactingDivider(conversation)
         return markCompacted(compacting.conversation)
     }
 
-    /** 折叠一条事件。没有活跃回合（回合列表为空）时原样返回。 */
     fun reduce(state: Reduced, event: LlmStreamEvent): Reduced {
         val turnIndex = state.conversation.turns.lastIndex
         if (turnIndex < 0) return state
@@ -187,10 +145,6 @@ internal object ConversationReducer {
         }
     }
 
-    /**
-     * 用户停止：仍处于未结算的工具块记为失败（原因 = 用户打断）。
-     * 今天 UI 的 `finalizeRunningTools`。
-     */
     fun interrupt(conversation: Conversation): Conversation {
         val turnIndex = conversation.turns.lastIndex
         if (turnIndex < 0) return conversation
@@ -210,8 +164,6 @@ internal object ConversationReducer {
         )
     }
 
-    // ── 内部 ────────────────────────────────────────────────────────────────
-
     private fun thinking(
         state: Reduced,
         turnIndex: Int,
@@ -219,13 +171,11 @@ internal object ConversationReducer {
         text: String,
         isComplete: Boolean,
     ): Reduced {
-        // 空文本不建块（mapper 对空思考不发事件，这里是回声为空时的兜底）
         if (text.isBlank()) return state
         val turn = state.conversation.turns[turnIndex].clearRetrying()
         val slot = state.thinkingSlots[mapperId]
         val block = slot?.let { index -> turn.blocks.getOrNull(index) as? TurnBlock.Thinking }
         if (slot != null && block != null) {
-            // 续接：原位更新，块位置不变
             return state.withTurn(
                 turnIndex,
                 turn.copy(
@@ -265,8 +215,7 @@ internal object ConversationReducer {
         outcome: ToolOutcome?,
         pending: Boolean = false,
     ): Reduced {
-        // A pending call without an id has no identity yet: preserve every event as a row.
-        // Once ToolRunning supplies ids, bind them to the oldest matching placeholder.
+        // WHY: id-less pending calls have no identity yet; keep each row and bind ToolRunning FIFO by name.
         val exact = call.callId?.let { callId ->
             turn.blocks.indexOfFirst { it is TurnBlock.Tool && it.invocation.id == callId }
         } ?: -1
@@ -315,10 +264,8 @@ internal object ConversationReducer {
         if (delta.isEmpty()) return this
         val last = blocks.lastOrNull()
         return if (last is TurnBlock.Text) {
-            // 同一文本段续接：原位追加，块位置不变
             copy(blocks = blocks.dropLast(1) + last.copy(text = last.text + delta))
         } else {
-            // 段边界（工具块之后的新文本段）：新起一块
             copy(
                 blocks = blocks + TurnBlock.Text(
                     id = blockIdAt(turnIndex, blocks.size),
@@ -344,7 +291,6 @@ internal object ConversationReducer {
         turnIndex: Int,
         event: LlmStreamEvent.Retrying,
     ): ConversationTurn {
-        // 同回合只有一张重试卡：替换旧的，不叠加
         val base = blocks.filterNot { it is TurnBlock.Retrying }
         return copy(
             blocks = base + TurnBlock.Retrying(
@@ -363,7 +309,6 @@ internal object ConversationReducer {
     ): ConversationTurn = copy(
         blocks = blocks + TurnBlock.Failure(
             id = blockIdAt(turnIndex, blocks.size),
-            // message 为空也保留卡片：code 已承载错误类型，消费方按类型给兜底文案
             message = event.message,
             code = event.code.toFailureCode(),
             attempts = event.attempts,
@@ -393,7 +338,7 @@ internal object ConversationReducer {
         LlmErrorCode.IdleTimeout -> TurnFailureCode.IdleTimeout
         LlmErrorCode.OutputTruncated -> TurnFailureCode.OutputTruncated
         LlmErrorCode.Repetition -> TurnFailureCode.Repetition
-        // 契约里没有 TurnConflict：已有活跃回合由 stream() 的返回值同步告知
+        // WHY: active-turn conflicts are reported synchronously by stream(), so TurnConflict has no Failure block code.
         LlmErrorCode.TurnConflict -> null
     }
 }

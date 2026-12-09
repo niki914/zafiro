@@ -50,13 +50,6 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import com.niki914.okia.conversation.Conversation as OkiaConversation
 
-/**
- * `Agent` 的实现类。
- *
- * 每个实例持有一个独立的底层会话引擎 [engine]，具备完全独立的草稿、会话树、执行状态。
- * - [isPersistent] 为 true 时（主前台对话）：首轮自动建档并写入 Room，支持加载历史会话；
- * - [isPersistent] 为 false 时（瞬态任务对话）：纯内存运行，不写 Room 历史，不污染本地数据。
- */
 class AgentImpl(
     val engine: AgentSessionEngine = AgentSessionEngine(),
     val isPersistent: Boolean = true,
@@ -71,7 +64,6 @@ class AgentImpl(
     }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + coroutineExceptionHandler)
 
-    /** 持久化端口：仅当 isPersistent == true 时由 app 侧提供并在组合根 install。 */
     private fun store(): ConversationStore_Tmp = requireService()
 
     private companion object {
@@ -98,11 +90,6 @@ class AgentImpl(
     override val conversation: StateFlow<Conversation> = conversationFlow.asStateFlow()
     override val draft: StateFlow<Draft> = draftFlow.asStateFlow()
 
-    /**
-     * 分子取 [conversation]（回合结束/载入/重置都会改它），分母取引擎当前生效配置的窗口。
-     * 两者任一变化即重算，不需要在 [stream]/[load]/[bindConfig]/[discard] 里各自记账，
-     * 也不会漏掉 [clearForTest]。
-     */
     override val contextUsage: StateFlow<ContextUsage?> =
         combine(conversationFlow, engine.contextWindowTokens) { conversation, windowTokens ->
             conversation.contextTokens?.let { usedTokens ->
@@ -262,9 +249,7 @@ class AgentImpl(
 
         activeApproval?.result?.complete(ApprovalDecision.Deny)
 
-        // 写回唯一真源 reduced（不是只改派生流）：只写 conversationFlow 的话，之后
-        // 任何一条 fold（如流终态守卫那条 Error）都会按旧快照重算整棵树，把刚标记为
-        // 打断的工具块复活成转圈。
+        // WHY: must update reduced (not only conversationFlow) so subsequent fold() calls do not overwrite interrupted tool blocks with stale snapshots.
         foldWith(reduced.copy(conversation = ConversationReducer.interrupt(reduced.conversation)))
         reducedStatus = AgentStateReducer.stopping(reducedStatus)
         emitStatus(reducedStatus.status)
@@ -405,10 +390,7 @@ class AgentImpl(
         activeApproval?.detach(approver)
     }
 
-    /**
-     * 只认命令确认框上的点拒绝。弃权凑成的拒绝、屏幕授权拒绝都不停回合。
-     * 没装配置时按关闭，模型看到拒绝后继续。
-     */
+    // WHY: only stop the round on explicit ToolExecution denial when stopRoundOnCommandDeny is enabled; abstention-derived denials or missing config continue.
     private fun stopRoundAfterDeniedCommand(
         decision: ApprovalDecision,
         request: ApprovalRequest,
@@ -419,10 +401,6 @@ class AgentImpl(
         stop()
     }
 
-    /**
-     * 并发询问所有已注册的 Approver，首个非 Abstain 决策胜出。
-     * 若当前在后台运行（无 Approver 接入），则挂起等待，直到前台换绑或外部接入裁决。
-     */
     override suspend fun decideApproval(request: ApprovalRequest): ApprovalDecision =
         approvalMutex.withLock {
             coroutineScope {
@@ -445,7 +423,6 @@ class AgentImpl(
             }
         }
 
-    /** 单测复位：进程内单例状态跨用例保留（同 `LLMController.resetForTest`）。 */
     internal fun clearForTest() {
         releaseRound()
         approvers.clear()
@@ -460,9 +437,7 @@ class AgentImpl(
         engine.bindConfig("")
     }
 
-    // ── 内部 ────────────────────────────────────────────────────────────────
-
-    /** 退役当前回合的门禁：旧回合的 finally 不再改它（token 已推进）。 */
+    // WHY: advancing roundToken invalidates the previous round's finally block so it cannot clobber the new round.
     private fun releaseRound() {
         if (roundActive.value) {
             notifyTurnEnd(roundToken, "stopped")
@@ -474,7 +449,6 @@ class AgentImpl(
         streamJob = null
     }
 
-    /** 会话树 id 即 Room 会话 id（okia 惰性建实例，首轮发起时建档）。 */
     private suspend fun ensureConversation(firstUserInput: String): ConversationId {
         conversationFlow.value.id?.let { return it }
         val sessionId = ConversationId(engine.ensureSession())
@@ -499,8 +473,7 @@ class AgentImpl(
     private fun fold(event: LlmStreamEvent) {
         var next = ConversationReducer.reduce(reduced, event)
         if (event is LlmStreamEvent.Completed || event is LlmStreamEvent.Error) {
-            // 回合结束：换成引擎里的最新占用。引擎快照在发事件前已更新，
-            // 此刻取到的一定包含本回合刚提交的 usage。
+            // WHY: engine snapshot updates before emitting terminal events, so live/history usage already includes this round.
             next = next.copy(
                 conversation = next.conversation.copy(
                     contextTokens = contextTokensOf(engine.currentConversation.value)
@@ -538,10 +511,6 @@ class AgentImpl(
         Metrics.chatTurnEnd(status)
     }
 
-    /**
-     * 当前上下文占用：live 优先（本轮流式中的 usage 一旦上报即最新），
-     * 未上报时回落到历史最后一条带记账的助手响应。
-     */
     private fun contextTokensOf(conversation: OkiaConversation?): Long? {
         conversation?.live?.usage?.contextTokens?.let { return it }
         return conversation?.history?.asReversed()?.firstNotNullOfOrNull { entry ->
@@ -549,12 +518,7 @@ class AgentImpl(
         }
     }
 
-    /**
-     * 状态发射门：换态/终态/新段直通，同态纯文本增长按 [STATUS_TEXT_THROTTLE_MS] 节流。
-     *
-     * 节流只是少发射中间值：每次换态/终态都用 reducer 手里的全量值直通，
-     * 所以订阅方最终收敛无损（StateFlow 的 conflated 语义）。
-     */
+    // WHY: throttling only drops intermediate text updates; state transitions and terminal events emit immediately so StateFlow converges losslessly.
     private fun publishStatus(state: AgentState, event: LlmStreamEvent) {
         val direct = when {
             state::class != statusFlow.value::class -> true
@@ -578,10 +542,8 @@ class AgentImpl(
         lastStatusEmitMs = nowMs()
     }
 
-    /** 节流时钟（JVM 可测；250ms 粒度下 NTP 跳变可忽略），仅供 [publishStatus]/[emitStatus] 用。 */
     private fun nowMs(): Long = System.currentTimeMillis()
 
-    /** 状态机外事件（发起/停止/打断/重置）：换态直通，不走文本节流。 */
     private fun emitStatus(state: AgentState) {
         statusFlow.value = state
         lastStatusEmitMs = nowMs()
@@ -596,7 +558,6 @@ class AgentImpl(
         conversationFlow.value = reduced.conversation
     }
 
-    /** Pending 草稿项 → 落盘 → 归约成 Ready；失败即移除该项（消费方从状态看到它消失）。 */
     private suspend fun ingest(pending: DraftImage.Pending) {
         val ingested = runCatching { engine.ingestUserImage(pending.uri) }.getOrNull()
         updateDraft { current ->
