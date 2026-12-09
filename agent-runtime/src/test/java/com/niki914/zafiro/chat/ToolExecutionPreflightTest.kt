@@ -275,8 +275,6 @@ class ToolExecutionPreflightTest {
         assertTrue(targetedRequested)
     }
 
-    // ── ensurePathAccess：提取 + 申请，拒绝照常放行 ────────────────────────
-
     @Test
     fun extractExternalPathIntents_findsWatchedPaths() = runTest {
         val sandbox =
@@ -295,7 +293,7 @@ class ToolExecutionPreflightTest {
                 "open('/storage/emulated/0/Download/a.pdf')", sandbox
             )
         )
-        // 沙箱两种别名都排除；沙箱外的 /data 路径仍命中（勿缺勿滥）
+        // WHY: both /data/data and /data/user/0 sandbox aliases are excluded while non-sandbox /data paths still match.
         assertEquals(
             setOf("/data/local/tmp/x"),
             preflight.extractExternalPathIntents(
@@ -303,14 +301,13 @@ class ToolExecutionPreflightTest {
                 sandbox
             )
         )
-        // 相对路径、URL、分段名（src/main）不算绝对路径
         assertEquals(
             emptySet<String>(),
             preflight.extractExternalPathIntents(
                 "https://example.com/a/b and src/main/kotlin and sdcard/DCIM/x", sandbox
             )
         )
-        // 前缀落在段边界上：/storageX 不命中 /storage
+        // WHY: path prefix matching must respect segment boundaries so /storageX does not match /storage.
         assertEquals(
             emptySet<String>(),
             preflight.extractExternalPathIntents("cat /storageX/y", sandbox)
@@ -354,7 +351,6 @@ class ToolExecutionPreflightTest {
             sandboxRootsProvider = { emptySet() },
         )
 
-        // 被拒绝也不抛、不返回失败：照常放行
         preflight.ensurePathAccess("cat /sdcard/x")
 
         assertEquals(1, permissions.requestCalls)
@@ -382,8 +378,7 @@ class ToolExecutionPreflightTest {
         preflight.ensurePathAccess("cat /sdcard/x")
     }
 
-    // 保护：root 身份的会话等于「用了 su」，不靠命令文本里的 su 字面量兜底；
-    // 漏了它，identity=root 的 shell 能静默绕开 \bsu\b 拿到 root 权限。
+    // WHY: identity="root" must trigger the su rule directly so root sessions cannot bypass \bsu\b checks.
     @Test
     fun evaluate_rootIdentityIsBlockedBySuRuleWithoutSuInCommand() = runTest {
         installRuntimeSettingsGatewayForTest(
@@ -431,7 +426,7 @@ class ToolExecutionPreflightTest {
         )
     }
 
-    // 保护：弹窗/通知要能回答「到底碰了哪一条」，matchedText 必须是实际命中片段而非正则原文。
+    // WHY: approval prompts display matchedText to the user, so it must hold the matched substring rather than the raw regex.
     @Test
     fun evaluate_reportsMatchedTextRatherThanPattern() = runTest {
         installRuntimeSettingsGatewayForTest(

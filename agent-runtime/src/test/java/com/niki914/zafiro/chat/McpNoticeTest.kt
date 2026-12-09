@@ -1,4 +1,3 @@
-// 保护：MCP 状态快照注入文案契约；Loading 与 Failed 条件分支、错误行截断与兜底
 package com.niki914.zafiro.chat
 
 import com.niki914.okia.mcp.McpDiscoveryState

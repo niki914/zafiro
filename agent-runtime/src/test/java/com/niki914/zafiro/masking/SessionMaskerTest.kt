@@ -1,4 +1,3 @@
-// 保护：敏感数据单向替换为稳定自增占位符，多轮会话保序且确定
 package com.niki914.zafiro.masking
 
 import com.niki914.okia.message.ContentBlock

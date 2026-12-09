@@ -1,4 +1,3 @@
-// 保护：beforeSerialization 钩子对上下文裁剪的按需改写契约；无压缩时不触发写操作，含压缩时准确更新 history 且 snapshot 保持原样
 package com.niki914.zafiro.chat
 
 import com.niki914.okia.hooks.SerializationHolder
@@ -76,8 +75,8 @@ class CompactPruningHookTest {
         assertEquals("compact_prune", holder.lastWriter)
         val expectedMessages = listOf(
             summaryMsg,
-            history[2], history[3], // u2, a2
-            history[5],             // u3
+            history[2], history[3],
+            history[5],
         )
         assertEquals(expectedMessages, holder.history)
     }
@@ -109,9 +108,7 @@ class CompactPruningHookTest {
 
         OkiaSessionAssembler.compactPruningHook.beforeSerialization(holder)
 
-        // holder.history was rewritten
         assertEquals("compact_prune", holder.lastWriter)
-        // original list passed in was not modified in-place
         assertEquals(historyCopy, originalHistory)
     }
 }

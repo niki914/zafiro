@@ -1,4 +1,3 @@
-// 保护：AgentSessionEngine 与 OKIA 会话生命周期、协议路由、热更新与流式事件契约
 package com.niki914.zafiro.chat
 
 import com.niki914.okia.Okia
@@ -66,8 +65,6 @@ class AgentSessionEngineOkiaTest {
         engine.resetForTest()
     }
 
-    // ── 装配：protocol → 协议 ───────────────────────────────────────────────
-
     @Test
     fun refresh_passesDeepSeekProtocolToFactory() = runTest {
         installRuntimeSettingsGatewayForTest(
@@ -91,8 +88,6 @@ class AgentSessionEngineOkiaTest {
 
     @Test
     fun refresh_appliesTimeoutAndRetryToExistingSessionHot() = runTest {
-        // 实例复用路径（协议不变）：改设置后 refresh() 应热更新 idle timeout / retry policy，
-        // 否则改设置要冷启才生效（回归：曾只在新实例时写入）
         installRuntimeSettingsGatewayForTest(
             FakeRuntimeSettingsGateway(
                 llmConfig = validLlmConfig(idleTimeoutSeconds = 30L, retryMaxAttempts = 1),
@@ -106,7 +101,6 @@ class AgentSessionEngineOkiaTest {
         assertEquals(30L, engine.okia?.config()?.idleTimeoutSeconds)
         assertEquals(1, engine.okia?.config()?.retryPolicy?.maxAttempts)
 
-        // 同一实例复用，仅改设置 → 热更新生效
         val gateway = installRuntimeSettingsGatewayForTest(
             FakeRuntimeSettingsGateway(
                 llmConfig = validLlmConfig(idleTimeoutSeconds = 90L, retryMaxAttempts = 5),
@@ -150,7 +144,6 @@ class AgentSessionEngineOkiaTest {
 
         engine.refresh()
 
-        // D25 注册装配：refresh 后 registry 只含启用的本地工具
         val names = engine.toolRegistry.snapshot()
             .map { it.descriptor.name }
             .toSet()
@@ -176,12 +169,9 @@ class AgentSessionEngineOkiaTest {
         val shell = engine.toolRegistry.snapshot()
             .firstOrNull { it.descriptor.name == "shell" }
         assertNotNull(shell)
-        // 内置工具携带 inputSchemaJson（D25 描述合法性）；kind = Local
         assertNotNull(shell!!.descriptor.inputSchemaJson)
         assertEquals(ToolKind.Local, shell.descriptor.kind)
     }
-
-    // ── stream：文本流与终态 ─────────────────────────────────────────────────
 
     @Test
     fun stream_mapsTextStreamAndCompletion() = runTest {
@@ -263,8 +253,6 @@ class AgentSessionEngineOkiaTest {
         assertTrue(snapshot.systemPrompt.orEmpty().contains("Base"))
     }
 
-    // ── 单次输出上限（maxTokens）：装配 + 热更新 ──────────────────────────
-
     @Test
     fun stream_appliesConfiguredMaxTokensToRequestSnapshot() = runTest {
         installRuntimeSettingsGatewayForTest(
@@ -285,7 +273,7 @@ class AgentSessionEngineOkiaTest {
 
         engine.stream("hello").toList()
 
-        // 设置页填的输出上限必须原样进请求快照（不是 okia 骨架的 4096）
+        // WHY: configured maxTokens must propagate to RequestSnapshot instead of falling back to OKIA's 4096 default.
         assertEquals(64_000, capturedSnapshots.single().maxTokens)
     }
 
@@ -308,14 +296,11 @@ class AgentSessionEngineOkiaTest {
             AgentSessionEngine.OkiaFactory { _, _, _ -> openOkiaWithStubLoop(loop) }
 
         engine.stream("hello").toList()
-        // 改设置：同一会话实例复用（不冷启），下一轮请求必须看到新值
         gateway.llmConfig = gateway.llmConfig.copy(maxTokens = 32_000)
         engine.stream("again").toList()
 
         assertEquals(listOf(64_000, 32_000), capturedSnapshots.map { it.maxTokens })
     }
-
-    // ── 终态：用户停止不发错误事件 ────────────────────────────────────────
 
     @Test
     fun stream_userStopDoesNotEmitErrorEvent() = runTest {
@@ -328,11 +313,9 @@ class AgentSessionEngineOkiaTest {
 
         val events = engine.stream("hello").toList()
 
-        // 停止不是错误：终态由 Agent 按打断结算，这里不能补错误卡（旧守卫会补一张「内部错误」）
+        // WHY: user stop is settled as an interruption by the agent, so no Error event may be emitted.
         assertTrue(events.none { it is LlmStreamEvent.Error })
     }
-
-    // ── 并发：活跃回合中二次 send → TurnConflict ────────────────────────────
 
     @Test
     fun stream_concurrentSendEmitsTurnConflict() = runTest {
@@ -356,7 +339,7 @@ class AgentSessionEngineOkiaTest {
 
         val firstJob = launch { engine.stream("q1").toList() }
         entered.await()
-        // 第二个并发 send：OKIA 活跃回合契约抛 IllegalStateException → TurnConflict
+        // WHY: OKIA throws IllegalStateException on concurrent send, which the engine maps to LlmErrorCode.TurnConflict.
         val secondEvents = engine.stream("q2").toList()
         val error = secondEvents.first { it is LlmStreamEvent.Error } as LlmStreamEvent.Error
         assertEquals(LlmErrorCode.TurnConflict, error.code)
@@ -364,8 +347,6 @@ class AgentSessionEngineOkiaTest {
         gate.complete(Unit)
         firstJob.join()
     }
-
-    // ── T3 会话生命周期 ───────────────────────────────────────────────────
 
     @Test
     fun ensureSession_createsInstanceAndReturnsTreeId() = runTest {
@@ -466,10 +447,8 @@ class AgentSessionEngineOkiaTest {
                 ),
             ),
         )
-        // 以 deepseek 载入会话（树有内容）
         engine.openSession(snapshot)
 
-        // 切到 anthropic 再 refresh：应带 restore 延续同一棵树（id + entries 不变）
         installRuntimeSettingsGatewayForTest(
             FakeRuntimeSettingsGateway(llmConfig = validLlmConfig(provider = "anthropic"))
         )
@@ -517,7 +496,6 @@ class AgentSessionEngineOkiaTest {
         engine.refresh()
         assertEquals("model-v1", lastCreatedConfig?.model)
 
-        // 外部新配置为 model-v2
         gateway.llmConfig = validLlmConfig().copy(model = "model-v2")
 
         val snapshot = SessionSnapshot(
@@ -599,7 +577,6 @@ class AgentSessionEngineOkiaTest {
         assertEquals(1, factoryCalls)
         assertNotNull(testEngine.okia)
 
-        // 重复调用不重新建会话
         testEngine.warmup()
         assertEquals(1, factoryCalls)
     }
@@ -612,12 +589,9 @@ class AgentSessionEngineOkiaTest {
             ),
         )
         val testEngine = AgentSessionEngine()
-        // 不应抛出 LlmConfigRequiredException 崩溃
         testEngine.warmup()
         assertNull(testEngine.okia)
     }
-
-    // ── helpers ─────────────────────────────────────────────────────────────
 
     private fun validLlmConfig(
         provider: String = "deepseek",

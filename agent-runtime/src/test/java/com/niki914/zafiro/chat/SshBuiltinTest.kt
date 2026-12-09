@@ -1,5 +1,4 @@
 // githooks:ignore-file file-token-limit
-// 保护：SshBuiltin 的凭据建联、显式寻址防静默跑、同 alias 掉线重建、别名域隔离与认证失败错误映射
 package com.niki914.zafiro.chat
 
 import com.niki914.libterm.SshAuth
@@ -39,7 +38,7 @@ class SshBuiltinTest {
 
     @Before
     fun setUp() {
-        // base 现在统一跑执行规则前检，前检依赖 settings gateway
+        // WHY: BaseSessionBuiltin runs execution-rule preflight on every invocation, which requires the settings gateway.
         installRuntimeSettingsGatewayForTest()
     }
 
@@ -57,7 +56,6 @@ class SshBuiltinTest {
         val sessionBuffers = ConcurrentHashMap<String, StringBuilder>()
         val openedOptions = mutableListOf<SshOpenOptions>()
 
-        /** 默认全部存活；掉线用例拨到 false 模拟连接已断。 */
         var sessionsAlive = true
 
         override fun isSessionAlive(sessionId: String): Boolean = sessionsAlive
@@ -82,7 +80,7 @@ class SshBuiltinTest {
         }
 
         override suspend fun sendInput(sessionId: String, text: String): Boolean {
-            // token 位于 payload 的 "$__t" "<token>" 处
+            // WHY: BaseSessionBuiltin wraps commands with sentinel token at "$__t" "<token>".
             val token = text.substringAfter("\"\$__t\" \"", "").substringBefore("\"")
             if (token.isNotEmpty()) {
                 val output = "remote_output_of_$sessionId"
@@ -103,8 +101,6 @@ class SshBuiltinTest {
         }
     }
 
-    // ── 1. 凭据缺失拦截 ──────────────────────────────────────────────────────
-
     @Test
     fun missingCredentials_rejectedWhenConnectingNewSession() = runTest {
         val tool = TestSshBuiltin()
@@ -120,8 +116,6 @@ class SshBuiltinTest {
         assertNotNull(error)
         assertEquals("INVALID_REQUEST", error?.get("code")?.jsonPrimitive?.content)
     }
-
-    // ── 2. 凭据建联成功与回执自证明 ──────────────────────────────────────────
 
     @Test
     fun connectSuccess_registersAliasAndAttestsReceipt() = runTest {
@@ -144,7 +138,6 @@ class SshBuiltinTest {
         assertEquals("ssh", connectJson["identity"]?.jsonPrimitive?.content)
         val sessionId = connectJson["session_id"]!!.jsonPrimitive.content
 
-        // 建联后直接使用 alias 下发命令
         val cmdResp = tool.invokeRawJson(
             BuiltinToolRequest(
                 name = "ssh",
@@ -179,7 +172,6 @@ class SshBuiltinTest {
         assertEquals("ssh", connectJson["identity"]?.jsonPrimitive?.content)
         val sessionId = connectJson["session_id"]!!.jsonPrimitive.content
 
-        // 建联后可正常下发命令
         val cmdResp = tool.invokeRawJson(
             BuiltinToolRequest(
                 name = "ssh",
@@ -207,13 +199,10 @@ class SshBuiltinTest {
         assertTrue(error?.get("message")?.jsonPrimitive?.content?.contains("requires 'host'") == true)
     }
 
-    // ── 3. 已有会话禁止携带连接凭据 (防止 Issue #295 混淆静默跑) ────────────
-
     @Test
     fun existingSession_rejectsConflictingCredentials() = runTest {
         val tool = TestSshBuiltin()
 
-        // 先建联
         val connectResp = tool.invokeRawJson(
             BuiltinToolRequest(
                 name = "ssh",
@@ -223,7 +212,6 @@ class SshBuiltinTest {
         val sessId =
             Json.parseToJsonElement(connectResp).jsonObject["session_id"]!!.jsonPrimitive.content
 
-        // 试图携带 session 句柄的同时，又传 host 凭据 -> 必须被立即拦截
         val conflictResp = tool.invokeRawJson(
             BuiltinToolRequest(
                 name = "ssh",
@@ -241,13 +229,10 @@ class SshBuiltinTest {
         assertTrue(error?.get("message")?.jsonPrimitive?.content?.contains("Cannot specify connection credentials") == true)
     }
 
-    // ── 4. 多机器活跃列表查询 (action="list") ────────────────────────────────
-
     @Test
     fun actionList_returnsAllActiveSshSessions() = runTest {
         val tool = TestSshBuiltin()
 
-        // 建立两个不同机器的连接
         tool.invokeRawJson(
             BuiltinToolRequest(
                 name = "ssh",
@@ -274,21 +259,18 @@ class SshBuiltinTest {
     @Test
     fun handleConnect_hidesLocalAndDeadSessionsFromActiveSessions() = runTest {
         val tool = TestSshBuiltin()
-        // 注册一个本地域会话（模拟本地 shell）
         SessionRegistry.register(
             sessionId = "local_1",
             alias = "local_shell",
             scope = SessionRegistry.SCOPE_LOCAL,
             metadata = mapOf("identity" to "user"),
         )
-        // 连第一个 SSH
         tool.invokeRawJson(
             BuiltinToolRequest(
                 name = "ssh",
                 argumentsJson = """{"host":"10.0.0.1","username":"u1","password":"p1","alias":"n1"}""",
             )
         )
-        // 连第二个 SSH，检查返回的 active_sessions
         val resp = tool.invokeRawJson(
             BuiltinToolRequest(
                 name = "ssh",
@@ -298,15 +280,12 @@ class SshBuiltinTest {
         val json = Json.parseToJsonElement(resp).jsonObject
         val activeSessions = json["active_sessions"]?.jsonArray
         assertNotNull(activeSessions)
-        // 只能包含 SSH 域的 n1 和 n2，不能泄漏 local_shell
         assertEquals(2, activeSessions!!.size)
         val aliases = activeSessions.map { it.jsonObject["alias"]?.jsonPrimitive?.content }
         assertTrue("n1" in aliases)
         assertTrue("n2" in aliases)
         assertTrue("local_shell" !in aliases)
     }
-
-    // ── 5. 掉线会话：同 alias 带凭据可重建，不带凭据给可行动的错误 ─────────
 
     @Test
     fun droppedSession_reconnectsWithCredentialsOnSameAlias() = runTest {
@@ -328,7 +307,6 @@ class SshBuiltinTest {
         )
         val json = Json.parseToJsonElement(resp).jsonObject
 
-        // 真机复现过的死结：旧实现直接拒绝带凭据重连，alias 永久指向死会话
         assertEquals("connected", json["status"]?.jsonPrimitive?.content)
         val newSessionId = json["session_id"]!!.jsonPrimitive.content
         assertTrue(newSessionId != oldSessionId)
@@ -358,18 +336,14 @@ class SshBuiltinTest {
         )
         val error = Json.parseToJsonElement(resp).jsonObject["error"]?.jsonObject
 
-        // 不是 SESSION_BUSY / SEND_FAILED / 空超时，而是明确的 gone + 重建指引
         assertNotNull(error)
         assertEquals("INVALID_REQUEST", error?.get("code")?.jsonPrimitive?.content)
         assertTrue(error?.get("message")?.jsonPrimitive?.content?.contains("gone") == true)
         assertNull(tool.sessionRegistry.resolveSessionId("n2", SessionRegistry.SCOPE_SSH))
     }
 
-    // ── 6. 别名域隔离：本地 shell 的别名不得被 ssh 解析到 ────────────────
-
     @Test
     fun ssh_doesNotResolveAliasOwnedByLocalShell() = runTest {
-        // 全局登记表下，别名漏掉域限定会让 ssh 把命令跑在本地会话上（真机复现过）
         SessionRegistry.register(
             sessionId = "local_1",
             alias = "shared",
@@ -386,7 +360,6 @@ class SshBuiltinTest {
         )
         val error = Json.parseToJsonElement(resp).jsonObject["error"]?.jsonObject
 
-        // 不是去跑本地会话，而是停在“需要凭据才能新建 ssh 会话”
         assertNotNull(error)
         assertEquals("INVALID_REQUEST", error?.get("code")?.jsonPrimitive?.content)
         assertTrue(error?.get("message")?.jsonPrimitive?.content?.contains("requires 'host'") == true)
@@ -394,7 +367,7 @@ class SshBuiltinTest {
 
     @Test
     fun localSessionId_isNotExecutableThroughSshTool() = runTest {
-        // 句柄与别名一样按域隔离，池是进程共享的：不校验归属域，ssh 工具会把命令跑在本地会话上
+        // WHY: TerminalSessionPool is process-shared, so session handles must be scope-checked to prevent cross-tool execution.
         SessionRegistry.register(
             sessionId = "local_1",
             alias = "l",
@@ -417,7 +390,6 @@ class SshBuiltinTest {
 
     @Test
     fun actionList_reportsOnlySshScopedSessions() = runTest {
-        // list 把别的工具的会话一起报出来，等于给模型发一个注定用不了的句柄
         SessionRegistry.register(
             sessionId = "local_1",
             alias = "l",
@@ -445,7 +417,6 @@ class SshBuiltinTest {
 
     @Test
     fun actionList_hidesDroppedSessions() = runTest {
-        // 死会话留在列表里就是谎报健康：模型会拿它去发命令，只能拿到 gone
         val tool = TestSshBuiltin()
         tool.invokeRawJson(
             BuiltinToolRequest(
@@ -469,7 +440,6 @@ class SshBuiltinTest {
 
     @Test
     fun unknownSessionIdWithCredentials_reconnectsInsteadOfBlamingExistingSession() = runTest {
-        // 旧行为：句柄不在登记里也报 “targeting an existing session”，把本来能用的重建路径堆死
         val tool = TestSshBuiltin()
 
         val resp = tool.invokeRawJson(
@@ -483,8 +453,6 @@ class SshBuiltinTest {
         assertEquals("connected", json["status"]?.jsonPrimitive?.content)
         assertEquals("n9", json["alias"]?.jsonPrimitive?.content)
     }
-
-    // ── 7. 认证失败错误码映射 ────────────────────────────────────────────────
 
     @Test
     fun authenticationFailure_mapsToSshAuthenticationFailedErrorCode() = runTest {
@@ -501,8 +469,6 @@ class SshBuiltinTest {
         assertNotNull(error)
         assertEquals("SSH_AUTHENTICATION_FAILED", error?.get("code")?.jsonPrimitive?.content)
     }
-
-    // ── 6. 执行规则对 SSH 命令同样生效 (防止约束只留在本地 shell) ────────
 
     @Test
     fun executionRule_blocksRemoteCommand() = runTest {

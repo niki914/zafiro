@@ -1,4 +1,3 @@
-// 保护：AgentSessionEngine 与 Skill 注入 System Prompt、空列表容错与加载失败降级契约
 package com.niki914.zafiro.chat
 
 import com.niki914.zafiro.chat.util.SilentLoggerRule

@@ -1,4 +1,3 @@
-// 保护：beforeSerialization 命中脱敏规则时改写消息历史，ToolResult 与 User/Assistant 敏感内容均被脱敏
 package com.niki914.zafiro.masking
 
 import com.niki914.okia.hooks.SerializationHolder

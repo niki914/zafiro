@@ -26,7 +26,6 @@ class PyMetaToolsBuiltinTest {
         RuntimeEnvironment.clearForTest()
     }
 
-    /** 双身份 fake exec：introspection 请求返回签名 JSON，其余按 runner 语义回 stdout。 */
     private val exec: suspend (code: String, timeoutMs: Long) -> PyExecOutput = { code, _ ->
         if (code.contains("inspect.signature")) {
             PyExecOutput(INTROSPECTION_OK, null, timedOut = false)

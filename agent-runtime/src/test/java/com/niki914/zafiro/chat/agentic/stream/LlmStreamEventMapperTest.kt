@@ -23,8 +23,6 @@ class LlmStreamEventMapperTest {
     @get:Rule
     val silentLogger = SilentLoggerRule()
 
-    // ── 文本流映射 ────────────────────────────────────────────────────────────
-
     @Test
     fun `TurnStarted maps to RoundStarted`() {
         val result = LlmStreamEventMapper.map(
@@ -36,7 +34,6 @@ class LlmStreamEventMapperTest {
 
     @Test
     fun `TextDelta maps with delta and cumulative fullText from partial`() {
-        // 真实序列：先 TextStarted 建立基线，再 TextDelta（delta = partial - 累积）
         LlmStreamEventMapper.map(
             TurnEvent.TextStarted(0, AssistantMessage(content = listOf(ContentBlock.Text("he")))),
             startedAtMs = 0L,
@@ -50,13 +47,13 @@ class LlmStreamEventMapperTest {
         val delta = result as LlmStreamEvent.TextDelta
         assertEquals("lo", delta.delta)
         assertEquals("helo", delta.fullText)
-        // elapsed 500ms 基准 → charsPerSecond ≈ 8；壁钟计时有 ms 级漂移，断言容差按范围
+        // WHY: wall-clock timing has ms jitter around 500ms (~8 chars/s), so assert a tolerance range.
         assertTrue(delta.charsPerSecond!! in 7.9f..8.1f)
     }
 
     @Test
     fun `TextStarted maps to full delta and following deltas are incremental`() {
-        // OKIA 首 delta 在 TextStarted（不带增量文本）；Mapper 以 partial 全量作 delta
+        // WHY: OKIA delivers the first text chunk in TextStarted without a delta field, so Mapper emits full partial as delta.
         val started = LlmStreamEventMapper.map(
             TurnEvent.TextStarted(0, AssistantMessage(listOf(ContentBlock.Text("你好")))),
             0L,
@@ -64,7 +61,6 @@ class LlmStreamEventMapperTest {
         assertEquals("你好", started.delta)
         assertEquals("你好", started.fullText)
 
-        // 后续 TextDelta：delta = partial - 已累积（增量），fullText = 累积
         val next = LlmStreamEventMapper.map(
             TurnEvent.TextDelta(
                 0,
@@ -76,7 +72,6 @@ class LlmStreamEventMapperTest {
         assertEquals("！有什么", next.delta)
         assertEquals("你好！有什么", next.fullText)
 
-        // 事件序列 delta 累积 == fullText：UI appendText 逐 delta 追加即得完整结果
         val accumulated = started.delta + next.delta
         assertEquals(next.fullText, accumulated)
     }
@@ -89,7 +84,6 @@ class LlmStreamEventMapperTest {
         ) as LlmStreamEvent.TextDelta
         assertTrue(result.isSegmentStart)
 
-        // 后续 Delta 非段起点
         val next = LlmStreamEventMapper.map(
             TurnEvent.TextDelta(0, "!", AssistantMessage(listOf(ContentBlock.Text("hi!")))),
             0L,
@@ -113,7 +107,6 @@ class LlmStreamEventMapperTest {
             )
         )
 
-        // 下一块从新基线开始：TextStarted 全量，不带上一块残留
         val next = LlmStreamEventMapper.map(
             TurnEvent.TextStarted(0, AssistantMessage(listOf(ContentBlock.Text("second")))),
             0L,
@@ -139,8 +132,6 @@ class LlmStreamEventMapperTest {
         assertEquals("answer2", next.delta)
         assertEquals("answer2", next.fullText)
     }
-
-    // ── 工具执行映射（T2 铺路：事件当前不会出现，映射逻辑先行） ────────────────
 
     @Test
     fun `ToolRunning maps with tool call identity`() {
@@ -233,8 +224,6 @@ class LlmStreamEventMapperTest {
         assertEquals("failed", (result as LlmStreamEvent.ToolFailed).message)
     }
 
-    // ── 工具意图阶段：Started 透传占位，Delta/Ready/Retry 丢弃 ────────────────
-
     @Test
     fun `ToolCallStarted maps to ToolPending and other intent events are dropped`() {
         val partial = AssistantMessage(emptyList())
@@ -272,7 +261,7 @@ class LlmStreamEventMapperTest {
 
     @Test
     fun `TurnFailed with RetryExhausted carries scheduled attempts`() {
-        // attempts 来自 RetryScheduled 事件流（结构化），不反向解析错误串
+        // WHY: attempts is counted from structured RetryScheduled events rather than parsed from error text.
         LlmStreamEventMapper.map(TurnEvent.TurnStarted("q"), 0L)
         LlmStreamEventMapper.map(TurnEvent.RetryScheduled(1, 3, 100L, "transport"), 0L)
         LlmStreamEventMapper.map(TurnEvent.RetryScheduled(2, 3, 100L, "transport"), 0L)
@@ -304,15 +293,12 @@ class LlmStreamEventMapperTest {
 
         LlmStreamEventMapper.map(TurnEvent.RetryScheduled(1, 3, 100L, "x"), 0L)
 
-        // 重试后成功尝试的全量重放应完整成为 delta（累积已重置）
         val replay = LlmStreamEventMapper.map(
             TurnEvent.TextStarted(0, assistantPartial("fresh text")),
             0L,
         ) as LlmStreamEvent.TextDelta
         assertEquals("fresh text", replay.delta)
     }
-
-    // ── 思考块：全量两态，Mapper 分配回合内单调 id ───────────────────────────
 
     private fun assistantPartial(text: String) =
         AssistantMessage(content = listOf(ContentBlock.Text(text)))
@@ -361,7 +347,6 @@ class LlmStreamEventMapperTest {
     @Test
     fun `New round reusing same index gets a distinct id (no merge across tool rounds)`() {
         LlmStreamEventMapper.map(TurnEvent.TurnStarted("q"), 0L)
-        // 第一轮：index=0 的思考块
         val first = LlmStreamEventMapper.map(
             TurnEvent.ThinkingStarted(0, thinkingPartial("first block")),
             0L,
@@ -370,7 +355,7 @@ class LlmStreamEventMapperTest {
             TurnEvent.ThinkingEnded(0, "first block", thinkingPartial("first block")),
             0L,
         )
-        // 第二轮（工具轮后 StreamState 重建）：index 又回到 0，必须是新 id
+        // WHY: StreamState resets block index to 0 after a tool round, so Mapper assigns a fresh monotonic id.
         val second = LlmStreamEventMapper.map(
             TurnEvent.ThinkingStarted(0, thinkingPartial("second block")),
             0L,
@@ -424,8 +409,6 @@ class LlmStreamEventMapperTest {
         )
         assertNull(result)
     }
-
-    // ── 终态映射 ──────────────────────────────────────────────────────────────
 
     @Test
     fun `TurnCompleted maps to Completed terminal marker`() {
@@ -486,7 +469,7 @@ class LlmStreamEventMapperTest {
 
     @Test
     fun `TurnFailed with blank message yields null message`() {
-        // 兜底文案归 UI/Service 层，mapper 原文透传不造字符串
+        // WHY: fallback copy belongs to the UI/Service layer; Mapper emits null for blank error messages.
         val error = LLMError(OkiaLLMErrorCode.Auth, " ")
         val result = LlmStreamEventMapper.map(
             TurnEvent.TurnFailed(AssistantMessage(emptyList()), error),
@@ -507,7 +490,6 @@ class LlmStreamEventMapperTest {
 
     @Test
     fun `TurnIdleTimeout maps to Error with null message and IdleTimeout code`() {
-        // 文案归 UI 层：mapper 只带类型，message 为空
         val result = LlmStreamEventMapper.map(
             TurnEvent.TurnIdleTimeout(AssistantMessage(emptyList())),
             0L,
@@ -519,7 +501,7 @@ class LlmStreamEventMapperTest {
 
     @Test
     fun `TurnAborted does not produce an error event`() {
-        // Mapper 是单例有状态：先重置（真实使用中每个回合由 TurnStarted 触发重置）
+        // WHY: LlmStreamEventMapper is a stateful singleton, so TurnStarted resets state between tests.
         LlmStreamEventMapper.map(TurnEvent.TurnStarted("q"), 0L)
         assertNull(
             LlmStreamEventMapper.map(
