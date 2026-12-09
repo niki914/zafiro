@@ -32,16 +32,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * T7 idle 检测测试（G7 裁决）：idle = agent 活跃度（ProtocolEvent 到达），
- * keep-alive（SseLine 层，不产出 ProtocolEvent）不重置；计时只在流收集段
- * 活，工具执行段不计；超时 = 独立终态（IdleTimeout），partial 消息 commit
- * 进历史（超时也写入），不重试、不触发 beforeStop。
- */
 @OptIn(ExperimentalCoroutinesApi::class)
 class RealAgentLoopIdleTest {
-
-    // ── fixtures ───────────────────────────────────────────────────────────
 
     private fun user(text: String) = Message.User(listOf(ContentBlock.Text(text)))
 
@@ -84,16 +76,14 @@ class RealAgentLoopIdleTest {
         emitted: MutableList<TurnEvent> = mutableListOf()
     ): TurnResult = RealAgentLoop().run(request) { emitted += it }
 
-    // ── D. idle（agent 活跃度） ───────────────────────────────────────────
-
     @Test
     fun activeStreamWithRegularDeltasDoesNotTimeOut() = runTest {
         val events = MutableSharedFlow<ProtocolEvent>(extraBufferCapacity = 16)
         val request = loopRequest(events).copy(idleTimeoutSeconds = 1)
         val result = async { runLoop(request) }
-        runCurrent() // producer 订阅（SharedFlow replay=0，须先订阅再 emit）
+        // WHY: SharedFlow(replay=0) requires collector subscription before emitting.
+        runCurrent()
 
-        // 连续活跃：delta 间隔 500ms < 阈值 1s
         repeat(5) {
             events.emit(ProtocolEvent.TextDelta("x"))
             runCurrent()
@@ -111,9 +101,8 @@ class RealAgentLoopIdleTest {
         val events = MutableSharedFlow<ProtocolEvent>(extraBufferCapacity = 16)
         val request = loopRequest(events).copy(idleTimeoutSeconds = 1)
         val result = async { runLoop(request) }
-        runCurrent() // producer 订阅（SharedFlow replay=0，须先订阅再 emit）
+        runCurrent()
 
-        // 长思考：thinking delta 每 500ms 一个，持续 3s（间隔 < 阈值，不误杀）
         repeat(6) {
             events.emit(ProtocolEvent.ThinkingDelta("t"))
             runCurrent()
@@ -133,7 +122,7 @@ class RealAgentLoopIdleTest {
         val emitted = mutableListOf<TurnEvent>()
         val request = loopRequest(events, onCommit = { commits += it }).copy(idleTimeoutSeconds = 1)
         val result = async { runLoop(request, emitted) }
-        runCurrent() // producer 订阅（SharedFlow replay=0，须先订阅再 emit）
+        runCurrent()
 
         events.emit(ProtocolEvent.TextDelta("par"))
         runCurrent()
@@ -141,23 +130,20 @@ class RealAgentLoopIdleTest {
         runCurrent()
 
         assertEquals(TurnResult.IdleTimeout, result.await())
-        // G7：超时也写入——partial 消息已 commit 进历史
         assertEquals(1, commits.size)
         assertEquals("par", textOf((commits.single().single() as Message.Assistant).message))
-        // TurnIdleTimeout 事件携带 partial 内容
         val idleEvent = emitted.filterIsInstance<TurnEvent.TurnIdleTimeout>().single()
         assertEquals("par", textOf(idleEvent.message))
     }
 
     @Test
     fun keepAliveLinesDoNotResetIdleTimer() = runTest {
-        // 新定义核心差异（G7）：网络层活跃（keep-alive 注释行持续到达）不算
-        // agent 活跃度——真实协议解析下 keep-alive 不产出 ProtocolEvent，仍超时
+        // WHY: SSE keep-alive comments emit no ProtocolEvent, so they must not reset the agent idle timer.
         val protocol = OpenAIChatCompletionProtocol()
         val mapper = ProtocolCompatMapper.from(protocol)
         val lines = flow {
             repeat(20) {
-                emit(SseLine(null)) // keep-alive 注释行，每 100ms 到达
+                emit(SseLine(null))
                 delay(100)
             }
         }
@@ -172,18 +158,16 @@ class RealAgentLoopIdleTest {
         )
         val result = runLoop(request)
 
-        // keep-alive 持续 2s（> 阈值 1s）但无 agent 事件 → idle 超时
         assertEquals(TurnResult.IdleTimeout, result)
     }
 
     @Test
     fun emptyLinesAlsoNotAgentActivity() = runTest {
-        // 空行（SSE 事件边界）同样不算 agent 活跃度
         val protocol = OpenAIChatCompletionProtocol()
         val mapper = ProtocolCompatMapper.from(protocol)
         val lines = flow {
             repeat(20) {
-                emit(SseLine("")) // 空行
+                emit(SseLine(""))
                 delay(100)
             }
         }
@@ -201,7 +185,6 @@ class RealAgentLoopIdleTest {
 
     @Test
     fun slowToolExecutionDoesNotTriggerIdle() = runTest {
-        // 工具运行期间不计 idle（G7）：工具执行 3s > 阈值 1s，不误报
         val registry = DefaultToolRegistry()
         val executor = RecordingToolExecutor().apply { executeDelayMs = 3_000 }
         registry.register(localTool("t1"), executor)
@@ -227,13 +210,13 @@ class RealAgentLoopIdleTest {
     @Test
     fun nullIdleTimeoutDoesNotInterruptSilentStream() = runTest {
         val events = MutableSharedFlow<ProtocolEvent>(extraBufferCapacity = 16)
-        val request = loopRequest(events) // idleTimeoutSeconds = null：不检测
+        val request = loopRequest(events)
         val result = async { runLoop(request) }
-        runCurrent() // producer 订阅（SharedFlow replay=0，须先订阅再 emit）
-
-        advanceTimeBy(5_000) // 静默 5s
         runCurrent()
-        assertTrue(result.isActive) // 不超时
+
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertTrue(result.isActive)
 
         events.emit(completed())
         runCurrent()
@@ -243,9 +226,9 @@ class RealAgentLoopIdleTest {
     @Test
     fun zeroIdleTimeoutDisablesDetection() = runTest {
         val events = MutableSharedFlow<ProtocolEvent>(extraBufferCapacity = 16)
-        val request = loopRequest(events).copy(idleTimeoutSeconds = 0) // ≤0 = 不检测
+        val request = loopRequest(events).copy(idleTimeoutSeconds = 0)
         val result = async { runLoop(request) }
-        runCurrent() // producer 订阅（SharedFlow replay=0，须先订阅再 emit）
+        runCurrent()
 
         advanceTimeBy(5_000)
         runCurrent()
@@ -258,7 +241,6 @@ class RealAgentLoopIdleTest {
 
     @Test
     fun idleTimeoutIsTerminalNotRetried() = runTest {
-        // idle 超时是独立终态：不重试（即使回合层配置了）、无 RetryScheduled
         val events = MutableSharedFlow<ProtocolEvent>(extraBufferCapacity = 16)
         val emitted = mutableListOf<TurnEvent>()
         val request = loopRequest(events).copy(
@@ -266,7 +248,7 @@ class RealAgentLoopIdleTest {
             options = LoopOptions(turnRetryPolicy = RetryPolicy(maxAttempts = 3))
         )
         val result = async { runLoop(request, emitted) }
-        runCurrent() // producer 订阅（SharedFlow replay=0，须先订阅再 emit）
+        runCurrent()
 
         advanceTimeBy(1_000)
         runCurrent()
@@ -279,13 +261,11 @@ class RealAgentLoopIdleTest {
 
     @Test
     fun idleTimerResetsOnEveryAgentEvent() = runTest {
-        // 每个 ProtocolEvent 到达都重置计时：事件密度不均匀也不误杀
         val events = MutableSharedFlow<ProtocolEvent>(extraBufferCapacity = 16)
         val request = loopRequest(events).copy(idleTimeoutSeconds = 1)
         val result = async { runLoop(request) }
-        runCurrent() // producer 订阅（SharedFlow replay=0，须先订阅再 emit）
+        runCurrent()
 
-        // t=0 活跃；t=900ms 再活跃（接近但未超阈值）；t=1800ms 活跃（重置后 900ms）
         events.emit(ProtocolEvent.TextDelta("a"))
         runCurrent()
         advanceTimeBy(900)

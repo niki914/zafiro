@@ -22,15 +22,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Hooks 时机接入测试（T5）：Input / Serialization / Request 三对时机在
- * RealAgentLoop 主流程中的调用点、改写落点、链式分发与异常策略。
- * 断言公开面可观察行为（hook 收到的参数、协议/传输收到的改写值、终态），
- * 不依赖实现内部结构。
- */
 class RealAgentLoopHooksTest {
-
-    // ── fixtures ───────────────────────────────────────────────────────────
 
     private fun user(text: String) = Message.User(listOf(ContentBlock.Text(text)))
 
@@ -76,7 +68,6 @@ class RealAgentLoopHooksTest {
         emitted: MutableList<TurnEvent> = mutableListOf()
     ): TurnResult = RealAgentLoop().run(request) { emitted += it }
 
-    /** 只记录各时机调用序列的 hook（tag 区分链中身份）。 */
     private class RecordingHooks(
         private val calls: MutableList<String>,
         private val tag: String = "h"
@@ -109,8 +100,6 @@ class RealAgentLoopHooksTest {
         }
     }
 
-    // ── 时机触发与顺序 ─────────────────────────────────────────────────────
-
     @Test
     fun chainRunsInRegistrationOrder() = runTest {
         val calls = mutableListOf<String>()
@@ -133,8 +122,6 @@ class RealAgentLoopHooksTest {
             calls
         )
     }
-
-    // ── Input 时机：改写落点 = 请求历史投影（树不变，事件保持原文） ─────
 
     @Test
     fun beforeInputReceivesOriginalInput() = runTest {
@@ -162,9 +149,7 @@ class RealAgentLoopHooksTest {
             runLoop(loopRequest(listOf(completed()), hooks).copy(protocolMapper = mapper), emitted)
 
         assertEquals(TurnResult.Completed(CompletionReason.Stop), result)
-        // 落点：buildRequest 收到改写版历史（模型看到改写文本）
         assertEquals("rewritten", textOfUser(mapper.builtHistories.single().last()))
-        // 事件仍发原始 input（事件反映事实，与树一致）
         assertEquals(TurnEvent.TurnStarted("hi"), emitted.first())
     }
 
@@ -183,8 +168,6 @@ class RealAgentLoopHooksTest {
         runLoop(loopRequest(listOf(completed()), hooks))
         assertEquals(listOf("rewritten" to "h1"), seen)
     }
-
-    // ── Serialization 时机：改写 → buildRequest 输入 ─────────────────────
 
     @Test
     fun beforeSerializationHistoryRewriteReachesBuildRequest() = runTest {
@@ -248,8 +231,6 @@ class RealAgentLoopHooksTest {
         assertEquals(listOf("from-a"), seenByB)
     }
 
-    // ── Request 时机：改写 → HttpEngine.stream 输入；after 只读实际请求 ──
-
     @Test
     fun beforeRequestRewriteReachesEngine() = runTest {
         val engine = FakeHttpEngine()
@@ -281,8 +262,6 @@ class RealAgentLoopHooksTest {
         runLoop(loopRequest(listOf(completed()), hooks, engine = engine))
         assertEquals(listOf("https://redacted.test/v1"), seen)
     }
-
-    // ── 异常策略：模型段 hook 异常 → 回合 Failed（HookFailed）；取消传播 ──
 
     @Test
     fun beforeInputFailureFailsTurn() = runTest {
@@ -356,8 +335,6 @@ class RealAgentLoopHooksTest {
 
     @Test
     fun hookFailureAfterStreamFailureDoesNotMaskTransportError() = runTest {
-        // stream 失败（Transport）在 beforeRequest 之后：beforeRequest 成功、
-        // stream 抛网络错误 → Transport；afterRequest 不触发（请求未完成）
         val engine = FakeHttpEngine().apply { streamError = RuntimeException("network down") }
         val afterRequestCalls = mutableListOf<String>()
         val hooks = listOf(object : Hooks {
@@ -386,8 +363,6 @@ class RealAgentLoopHooksTest {
         assertTrue(caught != null)
     }
 
-    // ── 时机与主流程交错（完整序列） ─────────────────────────────────────
-
     @Test
     fun hooksInterleaveWithEventsInOrder() = runTest {
         val calls = mutableListOf<String>()
@@ -395,8 +370,6 @@ class RealAgentLoopHooksTest {
         val hooks = listOf(RecordingHooks(calls))
         runLoop(loopRequest(listOf(completed()), hooks), emitted)
 
-        // TurnStarted（事件）→ beforeInput → afterInput → beforeSerialization
-        // → afterSerialization → beforeRequest → afterRequest → 流事件
         assertEquals(TurnEvent.TurnStarted("hi"), emitted[0])
         assertEquals("h:beforeInput", calls[0])
         assertEquals("h:beforeSerialization", calls[2])

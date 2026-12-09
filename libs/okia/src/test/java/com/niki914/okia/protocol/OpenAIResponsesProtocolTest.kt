@@ -29,19 +29,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * OpenAI Responses API 协议层测试（fixture 单测，不碰网络）。
- * 流 fixture 对齐实测 DeepSeek /responses 字节流形态（2026-08-18）：
- * 命名事件 + data 携带 type 字段。
- */
 class OpenAIResponsesProtocolTest {
 
     private val protocol = OpenAIResponsesProtocol()
     private val codec = Json
 
-    // ── helpers ────────────────────────────────────────────────────────────
-
-    /** 构造 named-event SSE 流：固定 event 行 + data 行 + 空行边界。 */
     private fun sse(vararg payloads: Pair<String, String>): Flow<SseLine> =
         buildList {
             payloads.forEach { (event, data) ->
@@ -87,8 +79,6 @@ class OpenAIResponsesProtocolTest {
     private fun body(request: HttpRequest): JsonObject =
         Json.parseToJsonElement(request.body!!).jsonObject
 
-    // 完整文本回合的流序列（实测形态）：created → item added → part added →
-    // text delta* → item done → completed
     private fun textTurnStream(text: String): List<Pair<String, String>> = listOf(
         ev(
             "response.created",
@@ -115,8 +105,6 @@ class OpenAIResponsesProtocolTest {
             """{"type":"response.completed","response":{"id":"r1","status":"completed","model":"deepseek-v4-flash","output":[{"type":"message","content":[{"type":"output_text","text":"$text"}]}],"usage":{"input_tokens":10,"output_tokens":5,"total_tokens":15}}}"""
         )
     )
-
-    // ── buildRequest：请求外壳 ────────────────────────────────────────────
 
     @Test
     fun requestShellCarriesEndpointAndBearer() {
@@ -187,7 +175,7 @@ class OpenAIResponsesProtocolTest {
 
     @Test
     fun thinkingConvertsToTextOnReplay() {
-        // OpenAI Responses reasoning 加密不可回放：思考块按 requiresThinkingAsText 转文本
+        // WHY: plain thinking without an opaque payload cannot be replayed as encrypted reasoning, so it converts to text.
         val request = runBlocking {
             protocol.buildRequest(
                 snapshot(),
@@ -222,8 +210,6 @@ class OpenAIResponsesProtocolTest {
         assertNull(body(request)["tools"])
     }
 
-    // ── parseStream：文本 ─────────────────────────────────────────────────
-
     @Test
     fun textTurnEmitsDeltasAndCompletedStop() = runTest {
         val events = parse(*textTurnStream("你好").toTypedArray())
@@ -238,7 +224,7 @@ class OpenAIResponsesProtocolTest {
 
     @Test
     fun reasoningDeltaEmitsThinkingDelta() = runTest {
-        // DeepSeek responses 走 reasoning_text.delta；OpenAI 官方走 reasoning_summary_text.delta
+        // WHY: DeepSeek emits response.reasoning_text.delta while official OpenAI emits response.reasoning_summary_text.delta.
         val events = parse(
             ev(
                 "response.reasoning_text.delta",
@@ -248,7 +234,7 @@ class OpenAIResponsesProtocolTest {
                 "response.reasoning_text.delta",
                 """{"type":"response.reasoning_text.delta","delta":"考"}"""
             ),
-            *textTurnStream("答").toTypedArray()
+            *textTurnStream("答").toTypedArray() // githooks:ignore no-comment Kotlin spread operator
         )
         assertEquals(
             listOf(
@@ -268,7 +254,7 @@ class OpenAIResponsesProtocolTest {
                 "response.reasoning_summary_text.delta",
                 """{"type":"response.reasoning_summary_text.delta","delta":"摘要"}"""
             ),
-            *textTurnStream("答").toTypedArray()
+            *textTurnStream("答").toTypedArray() // githooks:ignore no-comment Kotlin spread operator
         )
         assertEquals(
             listOf(
@@ -279,8 +265,6 @@ class OpenAIResponsesProtocolTest {
             events
         )
     }
-
-    // ── parseStream：工具调用 ─────────────────────────────────────────────
 
     @Test
     fun toolCallRoundtripAssemblesArguments() = runTest {
@@ -320,7 +304,7 @@ class OpenAIResponsesProtocolTest {
 
     @Test
     fun toolCallWithoutDeltasFillsArgumentsFromDone() = runTest {
-        // 某些 Provider 不发 arguments delta：done 携带全量参数，须补发一次 Delta
+        // WHY: providers that omit arguments deltas send full arguments in output_item.done, so parseStream must synthesize a Delta.
         val events = parse(
             ev(
                 "response.output_item.added",
@@ -346,8 +330,6 @@ class OpenAIResponsesProtocolTest {
         )
     }
 
-    // ── parseStream：终态与失败 ───────────────────────────────────────────
-
     @Test
     fun incompleteMaxOutputMapsToLength() = runTest {
         val events = parse(
@@ -364,9 +346,7 @@ class OpenAIResponsesProtocolTest {
 
     @Test
     fun responseIncompleteEventMapsToLength() = runTest {
-        // 官方流事件：response.incomplete 是独立终态事件（reason=max_tokens），
-        // 不是 response.completed 的 status 变体（OpenAI Streaming Events 文档）。
-        // 当前事件分发未处理该事件名 → 忽略 → 流结束无 completed → Error。
+        // WHY: response.incomplete is a distinct terminal event rather than a status variant on response.completed.
         val events = parse(
             ev(
                 "response.incomplete",
@@ -381,10 +361,7 @@ class OpenAIResponsesProtocolTest {
 
     @Test
     fun reasoningItemReplayedLosslesslyFromOpaquePayload() = runTest {
-        // 手动历史重放（无 previous_response_id）：OpenAI 官方 reasoning 加密不可
-        // 重建，必须把先前 output 的 reasoning item（encrypted_content）原样回带
-        // （OpenAI 迁移指南）。带合法 envelope 的 Thinking 块原样还原 reasoning
-        // item；其文本不拼进 message item（避免重复）；无 payload 走明文路径。
+        // WHY: encrypted reasoning items must be replayed verbatim as separate input items without duplicating their text into message content.
         val reasoningItem =
             """{"type":"reasoning","id":"rs_1","summary":[{"type":"summary_text","text":"摘要"}],"content":[{"type":"reasoning_text","text":"推导"}],"encrypted_content":"U2FsdGVkX1=="}"""
         val payload = "openai-responses:reasoning:v1:" + """{"items":[$reasoningItem]}"""
@@ -402,7 +379,6 @@ class OpenAIResponsesProtocolTest {
             )
         }
         val input = body(request)["input"]!!.jsonArray
-        // 期望：reasoning item 单独成条（encrypted_content 原样），文本 message 条并存
         assertEquals(2, input.size)
         assertEquals("reasoning", input[0].jsonObject["type"]!!.jsonPrimitive.content)
         assertEquals("rs_1", input[0].jsonObject["id"]!!.jsonPrimitive.content)
@@ -410,13 +386,11 @@ class OpenAIResponsesProtocolTest {
             "U2FsdGVkX1==",
             input[0].jsonObject["encrypted_content"]!!.jsonPrimitive.content
         )
-        // 带 payload 的思考文本不拼进 message（D5）；普通 Text 块照常
         assertEquals("答案", input[1].jsonObject["content"]!!.jsonPrimitive.content)
     }
 
     @Test
     fun unknownOpaquePayloadPrefixFallsBackToPlainText() = runTest {
-        // 前缀不认识（未来其他 provider 的 payload）：忽略 payload，思考文本按明文合并
         val request = runBlocking {
             protocol.buildRequest(
                 snapshot(),
@@ -440,9 +414,7 @@ class OpenAIResponsesProtocolTest {
 
     @Test
     fun reasoningItemCapturedAsOpaquePayloadEnvelope() = runTest {
-        // 解析层：output_item.done(type=reasoning) 的完整 item（含 encrypted_content）
-        // 原样累积；阶段边界（下一个非 reasoning item 开始）统一封装为 envelope
-        // 发出，先于后续文本 delta。
+        // WHY: reasoning items are buffered until the next non-reasoning item so they emit as one opaque envelope before text deltas.
         val reasoningItem =
             """{"type":"reasoning","id":"rs_1","summary":[{"type":"summary_text","text":"摘要"}],"content":[{"type":"reasoning_text","text":"推导"}],"encrypted_content":"U2FsdGVkX1=="}"""
         val events = parse(
@@ -490,8 +462,7 @@ class OpenAIResponsesProtocolTest {
 
     @Test
     fun reasoningItemWithoutTextStillCaptured() = runTest {
-        // payload-only：没有 reasoning 文本 delta 也保存完整 item（官方 reasoning
-        // summary 需显式启用，不能要求先出现 ThinkingDelta）。
+        // WHY: payload-only reasoning responses emit no text deltas yet must still emit the opaque envelope.
         val reasoningItem =
             """{"type":"reasoning","id":"rs_1","summary":[],"content":[],"encrypted_content":"U2FsdGVkX1=="}"""
         val events = parse(
@@ -521,9 +492,7 @@ class OpenAIResponsesProtocolTest {
 
     @Test
     fun incompleteEventFlushesReasoningEnvelopeBeforeLength() = runTest {
-        // CR3 #4：response.incomplete 是独立终态（无后续 response.completed），
-        // 最后一批 reasoning item 在终态前补发 envelope——否则 reasoningItems
-        // 留在 buffer 永久丢失（opaque 推理历史不回放）。
+        // WHY: response.incomplete is terminal with no trailing response.completed, so buffered reasoning items must flush before Length.
         val reasoningItem =
             """{"type":"reasoning","id":"rs_1","summary":[],"content":[],"encrypted_content":"U2FsdGVkX1=="}"""
         val events = parse(
@@ -554,7 +523,7 @@ class OpenAIResponsesProtocolTest {
 
     @Test
     fun multipleReasoningItemsKeptInOneEnvelope() = runTest {
-        // D6：多个 reasoning item 全部保留（数组 envelope，不接受 last-wins）
+        // WHY: multiple reasoning items must all be preserved in one array envelope rather than overwriting.
         val item1 =
             """{"type":"reasoning","id":"rs_1","summary":[{"type":"summary_text","text":"一"}],"content":[],"encrypted_content":"U2FsdGVkXzE="}"""
         val item2 =
@@ -648,7 +617,6 @@ class OpenAIResponsesProtocolTest {
 
     @Test
     fun unknownEventsIgnored() = runTest {
-        // created / in_progress / content_part.* / output_text.done 等不影响结果
         val events = parse(
             ev(
                 "response.in_progress",
@@ -656,7 +624,7 @@ class OpenAIResponsesProtocolTest {
             ),
             ev("response.content_part.done", """{"type":"response.content_part.done"}"""),
             ev("response.output_text.done", """{"type":"response.output_text.done"}"""),
-            *textTurnStream("好").toTypedArray()
+            *textTurnStream("好").toTypedArray() // githooks:ignore no-comment Kotlin spread operator
         )
         assertEquals(
             listOf(
@@ -666,10 +634,6 @@ class OpenAIResponsesProtocolTest {
             events
         )
     }
-
-    // ── 身份与编解码器 ────────────────────────────────────────────────────
-
-    // ── 工具结果多图 ────────────────────────────────────────────────────
 
     private fun loaderOf(vararg missing: String) = ImageLoader { path ->
         if (path in missing) null else path.toByteArray()
@@ -730,14 +694,11 @@ class OpenAIResponsesProtocolTest {
         )
         val item = body(request)["input"]!!.jsonArray.single().jsonObject
         val output = item["output"]!!.jsonArray.map { it.jsonObject }
-        // 逐张降级：成功的照发，失败的进文本注记
-        assertEquals(2, output.size)  // text + 1 张图
+        assertEquals(2, output.size)
         val text = output[0]["text"]!!.jsonPrimitive.content
         assertTrue(text.contains("[image omitted"))
         assertEquals("input_image", output[1]["type"]!!.jsonPrimitive.content)
     }
-
-    // ── 用户消息多图 ────────────────────────────────────────────────────────
 
     @Test
     fun userMessageEncodesAllImagesAsInputImageParts() = runBlocking {
@@ -794,7 +755,6 @@ class OpenAIResponsesProtocolTest {
         )
         val item = body(request)["input"]!!.jsonArray.single().jsonObject
         val content = item["content"]!!.jsonArray.map { it.jsonObject }
-        // 逐张降级：文本（含注记）+ 1 张成功图，原文不丢
         assertEquals(2, content.size)
         assertEquals("input_text", content[0]["type"]!!.jsonPrimitive.content)
         val text = content[0]["text"]!!.jsonPrimitive.content
@@ -822,8 +782,6 @@ class OpenAIResponsesProtocolTest {
         assertTrue(content.contains("look"))
         assertTrue(content.contains("[image omitted"))
     }
-
-    // ── thinking level：请求体 reasoning.effort ─────────────────────────
 
     @Test
     fun thinkingLevelOmittedByDefault() = runBlocking {
