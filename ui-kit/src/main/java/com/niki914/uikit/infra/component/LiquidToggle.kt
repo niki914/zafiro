@@ -67,10 +67,6 @@ import com.kyant.backdrop.shadow.Shadow
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
-/**
- * 正式的 infra toggle 入口。
- * 具体视觉和交互继续复用 StyledSwitch 的稳定实现，避免 settings 与主线分叉。
- */
 @Composable
 fun LiquidToggle(
     checked: Boolean,

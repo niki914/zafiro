@@ -36,13 +36,6 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.niki914.uikit.base.LocalAppDarkTheme
 import kotlinx.coroutines.delay
 
-/**
- * iOS 规范自适应微型滚动条视图（PRD 第 2、3、6 节规范）。
- *
- * @param state 滚动与超滚状态源
- * @param topClearance 顶部避让距离（避让状态栏及顶栏）
- * @param bottomClearance 底部避让距离（避让软键盘、底栏或吸底按钮）
- */
 @Composable
 fun LiquidAdaptiveScrollbar(
     state: LiquidScrollbarState,
@@ -58,7 +51,6 @@ fun LiquidAdaptiveScrollbar(
     val bottomClearancePx = with(density) { bottomClearance.toPx() }
     val trackHeightPx = (state.viewportHeightPx - topClearancePx - bottomClearancePx).coerceAtLeast(0f)
 
-    // 滑块几何计算
     val geometry = calculateThumbGeometry(
         viewportHeightPx = state.viewportHeightPx,
         contentHeightPx = state.contentHeightPx,
@@ -69,10 +61,9 @@ fun LiquidAdaptiveScrollbar(
         density = density,
     )
 
-    // 滑块是否正在被用户按住/拖拽（Scrubbing）
     var isThumbGrabbed by remember { mutableStateOf(false) }
 
-    // 滑块物理长度平滑过渡（弹簧阻尼，杜绝异构 Item 出屏导致的高度瞬变跳动）
+    // WHY: spring-animate thumb length to damp sudden jumps when heterogeneous items leave the viewport.
     val animatedLengthPx by animateFloatAsState(
         targetValue = geometry.lengthPx,
         animationSpec = spring(
@@ -82,7 +73,6 @@ fun LiquidAdaptiveScrollbar(
         label = "thumbLength",
     )
 
-    // 生命周期淡入淡出（PRD 第 6 节）
     val alphaAnim = remember { Animatable(0f) }
     LaunchedEffect(state.isScrollInProgress, state.overscrollOffsetPx != 0f, isThumbGrabbed, geometry.isVisible) {
         if (!geometry.isVisible) {
@@ -90,15 +80,12 @@ fun LiquidAdaptiveScrollbar(
             return@LaunchedEffect
         }
         if (state.isScrollInProgress || state.overscrollOffsetPx != 0f || isThumbGrabbed) {
-            // 唤醒延迟 0ms，淡入 180ms
             alphaAnim.animateTo(
                 targetValue = 1f,
                 animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
             )
         } else {
-            // 防抖静止维持 850ms
             delay(850L)
-            // 平滑休眠淡出 280ms
             alphaAnim.animateTo(
                 targetValue = 0f,
                 animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
@@ -106,14 +93,12 @@ fun LiquidAdaptiveScrollbar(
         }
     }
 
-    // 拖拽宽度微变（PRD 第 2 节：按住滑块拖拽时才膨胀至 5.0dp，平时及 Overscroll 保持 3.5dp）
     val thumbWidth by animateDpAsState(
         targetValue = if (isThumbGrabbed) LiquidScrollbarDefaults.ActiveWidth else LiquidScrollbarDefaults.NormalWidth,
         animationSpec = tween(150),
         label = "thumbWidth",
     )
 
-    // 主题自适应颜色（PRD 第 3 节）
     val thumbColor = if (isDark) {
         Color.White.copy(alpha = 0.42f)
     } else {
@@ -121,7 +106,6 @@ fun LiquidAdaptiveScrollbar(
     }
 
     if (alphaAnim.value > 0f && geometry.lengthPx > 0f) {
-        // 触控热区外扩手势处理：仅在滚动条可见时启用手势拦截
         val hitSlopPx = with(density) { 24.dp.toPx() }
         val touchModifier = if (alphaAnim.value > 0.05f && geometry.isVisible && trackHeightPx > 0f) {
             Modifier.pointerInput(trackHeightPx, state.maxScrollPx) {
@@ -132,7 +116,6 @@ fun LiquidAdaptiveScrollbar(
                         if (offset.y in (currentTop - hitSlopPx)..(currentTop + currentLen + hitSlopPx)) {
                             isThumbGrabbed = true
                         } else {
-                            // 点在轨道空白处：直接瞬移居中并进入抓取拖拽
                             val travelRange = (trackHeightPx - currentLen).coerceAtLeast(1f)
                             val targetTop = (offset.y - currentLen / 2f).coerceIn(0f, travelRange)
                             val progress = targetTop / travelRange
@@ -158,7 +141,6 @@ fun LiquidAdaptiveScrollbar(
             Modifier
         }
 
-        // 轨道容器：顶部与底部精确避让
         Box(
             modifier = modifier
                 .fillMaxSize()
@@ -169,7 +151,6 @@ fun LiquidAdaptiveScrollbar(
                 ),
             contentAlignment = Alignment.TopEnd,
         ) {
-            // 右边缘透明手势拦截条（宽 32dp，外扩触控区域）
             Box(
                 modifier = Modifier
                     .width(32.dp)

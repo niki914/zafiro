@@ -8,9 +8,6 @@ import com.kyant.backdrop.Backdrop
 import com.niki914.uikit.screen.TitleDirection
 import com.niki914.uikit.screen.internal.ZafiroTopBarLayout
 
-/**
- * 顶栏前景组件（向下兼容入口，已委托至 [ZafiroTopBarLayout]）。
- */
 @Composable
 fun LiquidTopBar(
     title: LiquidScreenTitle,

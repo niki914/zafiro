@@ -14,13 +14,6 @@ import com.niki914.uikit.infra.component.settings.item.SettingTrailingSlot
 import com.niki914.uikit.infra.component.settings.item.SettingsTokens
 import com.niki914.uikit.infra.shape.G2CardShape
 
-/**
- * 通用可折叠设置滑块项（门面组件，基于统一 [SettingCardItem] 底座）：
- * - 贯彻严格 Slot 优先级：Trailing Action 箭头最高刚性优先级，绝不受预览文本长度影响或挤压；
- * - 预览文本严格 clamp 在 20% 范围内，End-to-End 右对齐向左生长；
- * - 展开区滑块轨道与两端极值文本（Default / Max）绝对垂直居中对齐；
- * - [steps] == 0 时为无极滑动；[steps] > 0 时为有极滑动，带刻度吸附与触觉反馈。
- */
 @Composable
 fun SettingExpandableSliderItem(
     title: String,

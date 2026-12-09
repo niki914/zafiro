@@ -27,14 +27,8 @@ import com.niki914.uikit.infra.LiquidScreenTitle
 import com.niki914.uikit.infra.nav.TitleBarScrollState
 import com.niki914.uikit.infra.rememberLiquidScreenState
 
-/**
- * 顶栏标题的两种形态：`Text`（页面标识，壳层默认）与 `Content`（自定义 composable，
- * 样例用配置切换器）。切页动画与内容形态无关：同一条目内的标题变化一律瞬切，
- * 只有换条目才按方向左右滑 —— 那部分看不了静态 preview，只能手验。
- */
 @Composable
 private fun LiquidScreenTitlePreviewContent(custom: Boolean) {
-    // 实例必须 remember 住：壳层以实例相等判断标题是否变化。
     val chip: @Composable () -> Unit = remember { { ActiveConfigChipSample() } }
     val screenState = rememberLiquidScreenState(
         title = if (custom) {
@@ -57,7 +51,6 @@ private fun LiquidScreenTitlePreviewContent(custom: Boolean) {
     }
 }
 
-/** 样例：配置切换器长什么样。真正的实现放业务侧，不在这。 */
 @Composable
 private fun ActiveConfigChipSample() {
     Row(

@@ -58,7 +58,6 @@ private fun SettingCardItemPreviewGallery() {
             color = MaterialTheme.colorScheme.onSurface,
         )
 
-        // ── 场景 1: 标准导航与状态值项 (Non-expandable) ──
         SettingsGroupCard(title = "1. 标准导航与状态项 (Non-expandable)") {
             SettingCardItem(
                 title = "模型提供商",
@@ -86,7 +85,6 @@ private fun SettingCardItemPreviewGallery() {
             )
         }
 
-        // ── 场景 2: 行级开关项 (Non-expandable) ──
         SettingsGroupCard(title = "2. 组内行级开关项 (Non-expandable)") {
             var checked by remember { mutableStateOf(true) }
             SettingCardItem(
@@ -104,7 +102,6 @@ private fun SettingCardItemPreviewGallery() {
             )
         }
 
-        // ── 场景 3: 可折叠滑块项 (Expandable · 上次提交重点) ──
         SettingsGroupCard(title = "3. 可折叠滑块项 (Expandable · Auto Compaction)") {
             var sliderExpanded by remember { mutableStateOf(true) }
             var sliderValue by remember { mutableFloatStateOf(95f) }
@@ -129,7 +126,6 @@ private fun SettingCardItemPreviewGallery() {
             )
         }
 
-        // ── 场景 4: About 页面风格 (56dp 圆形图标插槽) ──
         SettingsGroupCard(title = "4. About 页面风格 (56dp 圆形大图标插槽)") {
             SettingCardItem(
                 title = "关于 Zafiro",
@@ -145,7 +141,6 @@ private fun SettingCardItemPreviewGallery() {
             )
         }
 
-        // ── 场景 5: Saved Configuration 风格 (单选选择器插槽) ──
         SettingsGroupCard(title = "5. Saved Configuration 风格 (单选选择器插槽)") {
             var activeConfig by remember { mutableStateOf(0) }
 
@@ -176,7 +171,6 @@ private fun SettingCardItemPreviewGallery() {
             )
         }
 
-        // ── 场景 6: 极限超长文本压力测试 (20% Preview Clamp & 4行垂直居中) ──
         SettingsGroupCard(title = "6. 极限超长文本压力测试 (Break-Length Stress)") {
             SettingCardItem(
                 title = "这是一个非常非常长的设置项标题用来全面测试突破两行显示上限时的排版表现效果",
@@ -192,7 +186,6 @@ private fun SettingCardItemPreviewGallery() {
             )
         }
 
-        // ── 场景 7: 散开独立卡片形态 (CardList 模式) ──
         Text(
             text = "7. 散开独立卡片形态 (CardList 模式，各项自成卡片)",
             style = MaterialTheme.typography.titleMedium,
@@ -215,7 +208,6 @@ private fun SettingCardItemPreviewGallery() {
             )
         }
 
-        // ── 场景 8: 表单输入项与导航项混合对齐测试 (Name · Prompt · Proxy) ──
         SettingsGroupCard(title = "8. 表单输入与导航项混合对齐 (Name · Prompt · Proxy)") {
             var name by remember { mutableStateOf("Zafiro Default") }
             var proxy by remember { mutableStateOf("http://127.0.0.1:7890") }
@@ -243,7 +235,6 @@ private fun SettingCardItemPreviewGallery() {
             )
         }
 
-        // ── 场景 9: 接缝卡片与多彩图标三模分流演示 (Connected Cards & Expressive Palette) ──
         Text(
             text = "9. 接缝卡片与多彩图标三模分流演示",
             style = MaterialTheme.typography.titleMedium,
@@ -258,7 +249,6 @@ private fun SettingCardItemPreviewGallery() {
             )
         }
         if (isLiquid) {
-            // LiquidGlass 模式：单体卡片 + Hairline 分割线
             SettingsGroupCard(title = "LiquidGlass 模式：单体卡片 + Hairline 分割线") {
                 demoItems.forEachIndexed { index, (title, summary, icon) ->
                     val (containerColor, tint) = resolveSettingIconColors(
@@ -282,7 +272,6 @@ private fun SettingCardItemPreviewGallery() {
                 }
             }
         } else {
-            // M3 / Expressive 模式：接缝卡片 (Connected Cards) · 3dp 间距与接缝圆角
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(3.dp),

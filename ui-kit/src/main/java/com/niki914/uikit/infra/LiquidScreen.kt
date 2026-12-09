@@ -58,24 +58,10 @@ import com.niki914.uikit.infra.nav.TitleBarScrollState
 val LocalScreenBackdrop: ProvidableCompositionLocal<Backdrop?> =
     staticCompositionLocalOf { null }
 
-/** 底部安全距离中，系统导航栏 inset 之外额外留出的设计间距。 */
 private val BottomInsetSpacing = 50.dp
 
-/** 吸底动作按钮距屏幕底边的设计间距。 */
 private val ActionButtonBottomSpacing = 24.dp
 
-/**
- * LiquidScreen 页面容器壳层：负责分层架构、滚动感知、毛玻璃背景与顶栏组装。
- *
- * 分层治理：
- * Layer 1 (zIndex 0) - Page content + nestedScroll
- * Layer 2 (zIndex 2) - Action bar background (毛玻璃 + surface 渐变底色)
- * Layer 3 (zIndex 3) - Action bar foreground (LiquidTopBar)
- * Layer 4 (zIndex 4) - LiquidDialogHost 浮层与弹窗
- *
- * 另有一层不参与分层的 sheet 蒙版（zIndex 3.5）：盖住内容与顶栏、位于浮层之下，透明度跟 sheet 的
- * 占屏进度走（见 [SheetProgressState]）。
- */
 @Composable
 fun LiquidScreen(
     state: LiquidScreenState,
@@ -176,13 +162,12 @@ fun LiquidScreen(
         Box(
             modifier = modifier.fillMaxSize(),
         ) {
-            // Layer 1~3 一体：页面内容与顶栏一起虚化，浮层（Layer 4）留在外层保持清晰。
+            // WHY: group Layers 1-3 so sheet blur affects content and top bar together while Layer 4 overlays stay sharp.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .then(sheetBlurModifier),
             ) {
-                // Layer 1: page content
                 CompositionLocalProvider(
                     LocalLiquidScreenContentContext provides LiquidScreenContentContext(
                         topPadding = actionBarHeight,
@@ -202,7 +187,6 @@ fun LiquidScreen(
                     }
                 }
 
-                // Layer 2: action bar background
                 AnimatedVisibility(
                     visible = state.showBlurLayer,
                     modifier = Modifier
@@ -228,7 +212,6 @@ fun LiquidScreen(
                     }
                 }
 
-                // Layer 3: action bar foreground
                 Box(
                     modifier = Modifier
                         .zIndex(3f)
@@ -262,7 +245,6 @@ fun LiquidScreen(
                         rightButton = rightButton,
                         overlayContent = overlayContent,
                     )
-                    // 顶栏底边的加载线。玻璃主题不画。
                     if (!plateIsLiquid && topBarLoad != TopBarLoad.None) {
                         val progressLineModifier = Modifier
                             .align(Alignment.BottomCenter)
@@ -281,8 +263,7 @@ fun LiquidScreen(
                 }
             }
 
-            // sheet 蒙版：M3 的 scrim 由锚点目标驱动，下拉过半就整块消失；这里换成 sheet 的
-            // 实际占屏进度，sheet 还在屏上蒙版就还在。没有 sheet 时 progress 为 0，等于不画。
+            // WHY: drive sheet scrim by live screen coverage rather than M3's target-anchor scrim so drag-dismiss stays smooth.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -290,7 +271,6 @@ fun LiquidScreen(
                     .background(Color.Black.copy(alpha = 0.32f * sheetProgress)),
             )
 
-            // Layer 4: dialog & popover host
             Box(
                 modifier = Modifier
                     .fillMaxSize()

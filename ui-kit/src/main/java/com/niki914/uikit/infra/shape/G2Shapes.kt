@@ -17,7 +17,6 @@ import com.kyant.capsule.continuities.G2Continuity
 fun G2FieldShape(cornerRadius: Dp = 28.dp): Shape =
     G2CornerBasedShape(cornerRadius)
 
-/** 四角独立半径的 G2 圆角（用于上下分段拼接：外侧大圆角、分割侧小圆角）。 */
 fun G2FieldShape(
     topStart: Dp,
     topEnd: Dp,
@@ -93,7 +92,7 @@ private data class G2CornerBasedShape(
             bottomRight = bottomEnd.fastCoerceAtMost(maxRadius),
             bottomLeft = bottomStart.fastCoerceAtMost(maxRadius),
         )
-        // RTL 下沿宽度做水平刚体镜像，保持非对称圆角曲率与 LTR 严格对称，同时规避底层库对非对称角的插值异常 (Capsule 的最新版有 Bug)
+        // WHY: mirror Generic outline horizontally in RTL to preserve asymmetric corner curvature and avoid upstream Capsule interpolation bugs.
         if (layoutDirection == LayoutDirection.Rtl && outline is Outline.Generic) {
             val matrix = Matrix().apply {
                 translate(x = size.width, y = 0f)

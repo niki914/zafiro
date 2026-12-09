@@ -83,13 +83,8 @@ import com.niki914.uikit.infra.interaction.applyLiquidInteractiveTransform
 import com.niki914.uikit.infra.shape.G2FieldShape
 
 enum class PopoverAlignment {
-    /** 锚定在目标右侧，与按钮同体向左下方放大扩展（适合右上角按钮） */
     BottomEnd,
-
-    /** 锚定在目标中轴，与标题同体向下对称扩展（适合顶栏标题） */
     BottomCenter,
-
-    /** 锚定在目标左侧，与按钮同体向右下方放大扩展（适合左上角按钮） */
     BottomStart,
 }
 
@@ -183,7 +178,6 @@ internal fun LiquidPopoverSurface(
     val density = LocalDensity.current
     val statusBarTopPx = WindowInsets.statusBars.getTop(density).toFloat()
 
-    // 0f = 完全收起于锚点按钮形态，1f = 完全展开为菜单形态
     val animProgress = remember { Animatable(if (expanded) 1f else 0f) }
 
     LaunchedEffect(expanded) {
@@ -309,8 +303,7 @@ internal fun LiquidPopoverSurface(
                 }
             }
 
-            // 参考长标题避让边距（4dp 顶栏外边距 + ActionBarButton 占宽：12dp 内边距 × 2 + 48sp 按钮），
-            // 确保右侧或左侧 Popover 不会侵占相对侧按钮区域
+            // WHY: reserve opposite top-bar action button width so popover never overlaps it.
             val titleButtonClearancePx = with(density) { (4.dp + 12.dp * 2 + 48.sp.toDp()).toPx() }
             val minPopoverWidthPx = with(density) { 180.dp.toPx() }
 
@@ -346,7 +339,6 @@ internal fun LiquidPopoverSurface(
 
             val dynamicMaxWidthDp = with(density) { minOf(300.dp.toPx(), maxAllowedWidthPx).toDp() }
 
-            // 先测量菜单内容自然尺寸
             val contentMeasurables = subcompose("menu_content_measurement") {
                 Column(
                     modifier = Modifier
@@ -367,7 +359,7 @@ internal fun LiquidPopoverSurface(
             val screenAvailableHeightPx =
                 (constraints.maxHeight - anchor.top.toInt() - with(density) { 16.dp.roundToPx() })
                     .coerceAtLeast(with(density) { 100.dp.roundToPx() })
-            // 超过 5 项滚动时，将展开卡片高度约束在约 5.5 项高度（256.dp），使底部露半截提示可滚动，并激活内部纵向滚动
+            // WHY: cap scrollable popover at 256.dp (~5.5 items) so a half-clipped item hints scrollability.
             val maxAvailableHeightPx = if (scrollable) {
                 minOf(screenAvailableHeightPx, with(density) { 256.dp.roundToPx() })
             } else {
@@ -390,7 +382,6 @@ internal fun LiquidPopoverSurface(
             val anchorHeightPx =
                 if (anchor.height > 0f) anchor.height else with(density) { 48.dp.toPx() }
 
-            // 绝对锚点贴齐：BottomEnd 与 BottomStart 自动适配 LTR/RTL 贴边展开方向
             val rawLeft = when (alignment) {
                 PopoverAlignment.BottomEnd -> if (isLtr) anchor.right - targetWidthPx else anchor.left
                 PopoverAlignment.BottomCenter -> anchor.center.x - targetWidthPx / 2f
@@ -399,7 +390,6 @@ internal fun LiquidPopoverSurface(
             val targetLeft = rawLeft.coerceIn(0f, (constraints.maxWidth - targetWidthPx).coerceAtLeast(0f))
             val targetTop = anchor.top
 
-            // 展开锚点原点：从对应锚点角向外展开，固定 FBO 尺寸由 GPU 硬件矩阵负责缩放
             val originX = when (alignment) {
                 PopoverAlignment.BottomEnd -> if (isLtr) 1f else 0f
                 PopoverAlignment.BottomCenter -> 0.5f
@@ -414,7 +404,6 @@ internal fun LiquidPopoverSurface(
             val targetWidthDp = with(density) { targetWidthPx.toDp() }
             val targetHeightDp = with(density) { targetHeightPx.toDp() }
 
-            // 动态微量漂移（针对不同对齐方式及 RTL 自适应朝运动方向微微浮出）
             val driftDistancePx = with(density) { 6.dp.toPx() }
             val rawDriftX = when (alignment) {
                 PopoverAlignment.BottomCenter -> 0f
@@ -431,11 +420,10 @@ internal fun LiquidPopoverSurface(
                 (constraints.maxHeight - targetHeightPx - targetTop).coerceAtLeast(0f),
             )
 
-            // 构造展开态形态卡片（固定尺寸，避免展开动画过程中为中间动态尺寸分配几十个离屏 FBO 撑爆 GPU Cache）
+            // WHY: keep card size constant and scale via GPU matrix to avoid allocating intermediate offscreen FBOs.
             val cardMeasurables = subcompose("menu_surface_card") {
                 val panelShape = G2FieldShape(20.dp)
 
-                // 默认颜色与 ActionBarButton 保持 100% 一致（透明白/灰色），支持自定义传入
                 val resolvedSurfaceColor = containerColor
                     ?: LiquidGlassPresets.Popover.surfaceColor(isDarkTheme, MaterialTheme.colorScheme)
 
@@ -452,7 +440,7 @@ internal fun LiquidPopoverSurface(
                             alpha = if (p > 0.05f) p.coerceIn(0f, 1f) else 0f
                             this.transformOrigin = transformOrigin
 
-                            // 展开前半程锁死在锚点（时序错峰覆盖圆球淡出）；后半程向运动方向平滑漂移
+                            // WHY: hold drift until p > 0.3 so the expanding card covers the anchor fade-out before drifting.
                             val driftProgress = if (p > 0.3f) ((p - 0.3f) / 0.7f).coerceIn(0f, 1f) else 0f
                             val driftFactor = driftProgress * driftProgress
                             translationX = lerp(0f, targetDriftX, driftFactor)
@@ -566,7 +554,7 @@ fun LiquidMenuItem(
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
-                indication = null, // 绝无 Material 点击波纹
+                indication = null,
                 onClick = {
                     haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
                     onClick()
