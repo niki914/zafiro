@@ -57,11 +57,6 @@ private val DockActionIconSize = 20.dp
 
 private val AmbientPaletteCache = ConcurrentHashMap<String, List<Color>>()
 
-/**
- * 按当前虚拟屏阶段解析 Composer 顶部光斑色板：
- * - Running：异步从应用图标提取 4 个 HCT 调和主色并按包名 + 深浅色缓存；
- * - AppPicker / Launching：使用 secondaryContainer 派生调和色，保持切态丝滑过渡。
- */
 @Composable
 internal fun rememberVirtualDisplayAmbientColors(
     state: HomeVirtualDisplayUiState?,
@@ -108,12 +103,7 @@ internal fun rememberVirtualDisplayAmbientColors(
     return resolved
 }
 
-/**
- * 挂在 Composer 顶槽的单行紧凑虚拟屏 Dock：
- * - 与下方 ZafiroActionButton 网格严格对齐：外边距 24dp（含顶部与底栏 24dp 对等），
- *   左右 48dp 槽位中轴距边缘 48dp（对齐加号与发送按钮圆心），应用名起点 84dp（对齐输入文本起点）；
- * - 点击左侧图标或应用名直接打开悬浮窗，右侧主色电源键无背景无波纹触发终止确认。
- */
+// WHY: 24dp outer padding and 48dp side slots align the dock icon and title with ZafiroChatComposer's action buttons.
 @Composable
 internal fun HomeVirtualDisplayDock(
     state: HomeVirtualDisplayUiState,

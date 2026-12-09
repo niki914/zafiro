@@ -55,8 +55,7 @@ fun AssistantOutputText(
         }
     }
 
-    // 围栏块、缩进块读 codeBackground；行内代码读 inlineCodeBackground。
-    // 两者都用低一级表面，和输入栏的 surfaceContainerHigh 分开。
+    // WHY: use surfaceContainerLow for code plates so they stay visually distinct from the composer's surfaceContainerHigh.
     val codePlate = MaterialTheme.colorScheme.surfaceContainerLow
 
     CompositionLocalProvider(LocalUriHandler provides previewUriHandler) {

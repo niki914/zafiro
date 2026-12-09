@@ -78,10 +78,9 @@ import com.niki914.zafiro.app.ui.model.home.HomeVirtualDisplayUiState
 import com.niki914.zafiro.app.ui.model.home.MessageActionsDisplay
 import kotlinx.coroutines.launch
 
-/** 附件入口的日志 TAG（只在相机失败这类异常路径上用）。 */
 private const val ATTACH_LOG_TAG = "niki914_zafiro_Attach"
 
-/** 图片多选的张数上限。远低于系统的 getPickImagesMaxLimit()，取一个够用且不炸上下文的数。 */
+// WHY: capped well below system getPickImagesMaxLimit() to bound context size.
 private const val PHOTO_PICK_MAX_ITEMS = 10
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -124,14 +123,10 @@ internal fun HomePageContentBody(
     onOpenVirtualDisplay: () -> Unit = {},
     onTerminateVirtualDisplay: () -> Unit = {},
 ) {
-    // 底部避让总高：composer 底距 + 实测高度 + 统一视觉间距。列表贴底留白与箭头
-    // 位置同源；键盘关闭时（composerBottomPadding == composerGap）即为
-    // composerBottomPadding*2 + composerHeight，composer 顶上方留一个视觉间距
     val restingBottomClearance = composerGap * 2 + composerHeight.value
     val bottomClearance = composerBottomPadding + composerHeight.value + composerGap
     val density = LocalDensity.current
 
-    // 附件入口：加号 → 选项单（Photos / Camera / File / Folder）。
     val context = LocalContext.current
     var attachSheetVisible by remember { mutableStateOf(false) }
     var pendingCapture by remember { mutableStateOf<CameraTarget?>(null) }
@@ -163,20 +158,17 @@ internal fun HomePageContentBody(
 
     val isSuggestionPanelVisible = activeSlashTrigger != null && matchingSuggestions.isNotEmpty()
 
-    // 系统图片选择器（photo picker，无权限）：可多选，选完逐张 ingest 落盘 → pendingImages
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(PHOTO_PICK_MAX_ITEMS),
     ) { uris ->
         uris.forEach { onImageAttached(it.toString()) }
     }
 
-    // SAF 文档 / 目录选择器：可多选；把 content uri 原样交给 VM，
-    // 由 business:files 逐个解析路径 + 要全局文件访问权，这里不做判断
     val filePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris ->
         uris.forEach { uri ->
-            // 图片走图片管线（不需要路径、不需要存储权限），其余仍走文件引用
+            // WHY: route image MIME types through the image pipeline to avoid requiring storage permissions or file paths.
             val type = context.contentResolver.getType(uri)
             val asImage = isImportableImage(context, uri, type)
             Logger.i(ATTACH_LOG_TAG, "file picked uri=$uri type=$type asImage=$asImage")
@@ -189,8 +181,7 @@ internal fun HomePageContentBody(
         uri?.let { onFileAttached(it.toString()) }
     }
 
-    // 系统相机：输出目标是我们自己 cache 里的临时文件（FileProvider uri）。
-    // 删那个临时文件由 VM 在 ingest 完成之后做，这里不能当场删（原文件还没被拷走）。
+    // WHY: keep the temporary camera FileProvider file on success because the VM deletes it after ingesting.
     val takePicture = rememberLauncherForActivityResult(
         contract = GrantingTakePicture(),
     ) { result ->
@@ -199,7 +190,6 @@ internal fun HomePageContentBody(
         if (result.resultCode == Activity.RESULT_OK && target != null) {
             onCameraCaptured(target.uri.toString(), target.file.path)
         } else {
-            // 相机没写成（用户取消 / 相机拒绝）：清掉临时文件
             Logger.w(ATTACH_LOG_TAG, "camera result not ok resultCode=${result.resultCode}")
             target?.file?.let { tryIgnore { it.delete() } }
         }

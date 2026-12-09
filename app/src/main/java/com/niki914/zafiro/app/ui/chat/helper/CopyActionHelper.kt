@@ -33,12 +33,6 @@ internal val CopyBtnGap = 4.dp
 internal val OutputBtnInset = 32.dp
 
 
-/**
- * 诚实复制文本到剪贴板并给出触觉与 Toast 反馈：
- * - [text] 为 null 或 [String.isBlank] 时严格拦截，不产生任何副作用；
- * - 只有写入剪贴板无异常时才算成功，触发触感震动与即时 Toast 反馈；
- * - 异常时返回 false，绝不虚假上报“已复制”。
- */
 internal suspend fun honestCopyToClipboard(
     text: String?,
     clipboard: Clipboard,
@@ -54,10 +48,6 @@ internal suspend fun honestCopyToClipboard(
     }.getOrDefault(false)
 }
 
-/**
- * 小号复制按钮（比标准 IconButton 小、无背景直接融入），点击写入剪贴板。
- * 无水波纹（依赖震动与 Toast 即时反馈）。
- */
 @Composable
 internal fun MiniCopyButton(
     text: String?,

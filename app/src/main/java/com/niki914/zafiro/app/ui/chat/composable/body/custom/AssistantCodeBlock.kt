@@ -33,13 +33,6 @@ import com.niki914.zafiro.app.ui.chat.helper.CopyBtnSize
 import com.niki914.zafiro.app.ui.chat.helper.MiniCopyButton
 import com.niki914.zafiro.app.ui.chat.helper.OutputBtnInset
 
-/**
- * 助手 Markdown CodeBlock 增强组件：
- * - 采用 Markdown 官方 [MarkdownCodeBackground] 统一底板、无障碍语义与圆角裁剪；
- * - 显式绑定 [LocalMarkdownColors.current.text] 解决深色模式下正文未着色回退为纯黑的对比度缺陷；
- * - 提供右上角小号复制按钮；
- * - 防横滑穿模渐变严格与 CodeBlock 背景板颜色对齐，彻底消除黑斑。
- */
 @Composable
 internal fun AssistantCodeBlock(
     code: String,
@@ -48,7 +41,7 @@ internal fun AssistantCodeBlock(
 ) {
     val backgroundCodeColor = LocalMarkdownColors.current.codeBackground
     val surfaceColor = MaterialTheme.colorScheme.surface
-    // 真实合成底色：若 codeBackground 带 alpha，与当前窗口 surface 真实混合
+    // WHY: composite codeBackground over surface because the fade gradient needs an opaque stop matching the rendered card.
     val actualBackgroundColor = remember(backgroundCodeColor, surfaceColor) {
         backgroundCodeColor.compositeOver(surfaceColor)
     }
@@ -59,7 +52,7 @@ internal fun AssistantCodeBlock(
     val shape = RoundedCornerShape(codeBackgroundCornerSize)
     val textColor = style.color.takeOrElse { LocalMarkdownColors.current.text }
 
-    // 外层从右往左时，代码仍从物理左边读，复制按钮留在右上。
+    // WHY: force LTR so code stays left-aligned and the copy button stays top-right under RTL layouts.
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         MarkdownCodeBackground(
             color = backgroundCodeColor,
@@ -82,7 +75,6 @@ internal fun AssistantCodeBlock(
                 )
 
                 if (isNotBlank) {
-                    // 右上角防穿模渐变：横向从 Transparent 过渡到真实合成底色，绝不使用带有黑色的高透明度脏斑
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)

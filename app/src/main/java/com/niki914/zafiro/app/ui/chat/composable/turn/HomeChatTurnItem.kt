@@ -26,11 +26,8 @@ internal fun HomeChatTurnItem(
     userBubblePosition: UserBubblePosition,
     isLastTurn: Boolean,
     actionsDisplay: MessageActionsDisplay,
-    /** 点组内任意一条时操作行归一到组尾 turn；非组尾成员仅作点击归一目标。 */
     userGroupTailTurnId: Long,
-    /** 组尾 turn 的操作行资格（blocks 非空或为最后一条）。 */
     userGroupTappable: Boolean,
-    /** 组内全部用户文本（双换行分隔），供组尾操作行复制。 */
     userGroupText: String,
     onContentTap: () -> Unit,
     onReGenerate: (Long) -> Unit,
@@ -59,11 +56,8 @@ internal fun HomeChatTurnItem(
         return
     }
 
-    // Agent 操作行：仅正生成中的末轮隐藏；已结束的旧 turn 常显（复制无害，
-    // 重新生成/分叉/回退在生成中点按弹 toast，见 guarded 回调）
     val canToggleAction = turn.blocks.isNotEmpty() && (!isGenerating || !isLastTurn)
-    // User 操作行资格：生成中同样放开（历史遗留修复：复制无害，重新生成/回退由 Controller 护栏拦截）；
-    // 最后一条 turn 即使无内容也放开，使本条 query 仍可复制
+    // WHY: user action row stays enabled during generation so copy works while mutating actions are guarded below.
     val userRowEligible = turn.blocks.isNotEmpty() || isLastTurn
     val isUserGroupTail = turn.id == userGroupTailTurnId
 
@@ -80,7 +74,7 @@ internal fun HomeChatTurnItem(
     fun toastGenerating() {
         ZafiroToast.show(R.string.ui_toast_generating)
     }
-    // 生成中：危险动作（重新生成/分叉/回退）弹 toast 提示，不透传给 Controller（其护栏会静默吞掉）
+    // WHY: intercept mutating actions during generation with a toast because the controller silently drops them.
     val guardedReGenerate: (Long) -> Unit = { id ->
         if (isGenerating) toastGenerating() else onReGenerate(id)
     }

@@ -16,11 +16,6 @@ import com.niki914.zafiro.app.ui.viewer.ViewerContent
 
 private val ToolImagePreviewSize = 96.dp
 
-/**
- * 工具返回的图片预览排版：
- * 展示落盘图缩略卡，不提供文本复制按钮。
- * 支持点击在全屏查看器中查看（支持多图画廊翻页）。
- */
 @Composable
 internal fun ImagePreviewBody(
     ui: ActionBodyUi.Custom.ImagePreview,

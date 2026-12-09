@@ -17,14 +17,6 @@ import com.niki914.zafiro.app.ui.chat.model.TurnSection
 import com.niki914.zafiro.app.ui.chat.composable.spacing.BlockHeaderInsetExpanded
 import com.niki914.zafiro.app.ui.model.ToolPresentation
 
-/**
- * 复合步骤收纳容器：展示连续 N >= 2 个执行步骤（Thinking / Tool）。
- *
- * 1. 折叠态：展示「已折叠 N 个步骤 >」单行胶囊；
- * 2. 展开态：Header 切换为「收起 N 个步骤 ⬇️」，下方展开子步骤列表；
- * 3. 内部子步骤：默认呈收起单行态，用户可独立点击具体子步骤展开详情；
- * 4. 再次点击 Header：整体自下而上折入 Header 底边。
- */
 @Composable
 internal fun WrappedStepsContainer(
     section: TurnSection.WrappedSteps,

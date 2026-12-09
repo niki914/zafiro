@@ -37,19 +37,10 @@ import com.niki914.zafiro.app.ui.chat.composable.spacing.BlockContentTopGap
 import com.niki914.zafiro.app.ui.chat.composable.spacing.BlockHeaderInsetCollapsed
 import com.niki914.zafiro.app.ui.chat.composable.spacing.BlockHeaderInsetExpanded
 
-/** 折叠常态圆角（偏胶囊的对话气泡感） */
 private val BlockRadiusCollapsed = 24.dp
-
-/** 按压圆角：向胶囊进一步形变，反馈「可按」 */
 private val BlockRadiusPressed = 30.dp
-
-/** 展开圆角：容器变大后取更平的圆角，呈现「内容住进容器」 */
 private val BlockRadiusExpanded = 18.dp
 
-/**
- * 外部独立展示卡片：100% 对齐 [CollapsibleBlock] 物理形变与规范。
- * 拥有独立 G2FieldShape 圆角卡片背景与按压缩放反馈；头部与展开内容严格解耦。
- */
 @Composable
 internal fun StandaloneActionCard(
     action: ActionUiModel,

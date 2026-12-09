@@ -22,12 +22,6 @@ import com.niki914.zafiro.app.ui.chat.model.ActionBodyUi
 import com.niki914.zafiro.app.ui.viewer.LocalViewerOpener
 import com.niki914.zafiro.app.ui.viewer.ViewerContent
 
-/**
- * 通用极简状态排版：
- * 在未开启“总是展示工具详细输出”且无简略输出时生效。
- * 遵循准则零：极简卡片处于运行中/成功/纯失败时，无须显示复制按钮，亦不开放查看器；
- * 仅当执行失败且有具体 reason 详情时，才在右上角提供复制按钮，并支持轻触进入查看器通读完整长报错。
- */
 @Composable
 internal fun SimpleStatusBody(
     ui: ActionBodyUi.Standard.Simple,
@@ -46,7 +40,6 @@ internal fun SimpleStatusBody(
     val openViewer = LocalViewerOpener.current
     val rawReason = remember(ui.reason) { ui.reason?.trim() }
     val isMultiline = rawReason?.contains('\n') == true
-    // 准则零：仅失败且有具体报错详情时才展示复制按钮并允许打开全屏查看器
     val hasCopyableReason = ui.isFailed && !rawReason.isNullOrBlank()
 
     val text = if (hasCopyableReason) {

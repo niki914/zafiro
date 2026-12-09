@@ -66,7 +66,6 @@ fun TurnActionRow(
                     contentDescription = "Fork Icon",
                     onClick = onFork,
                 )
-                // 分支翻页器：挂在 Agent 行、排在 Regenerate/Fork 之后
                 if (branchCount > 1) {
                     BranchPager(
                         index = branchIndex,
@@ -90,10 +89,6 @@ fun TurnActionRow(
     }
 }
 
-/**
- * 重新生成分支翻页器：‹ n/N ›。
- * 紧凑无背景、无波纹；只有一版时不渲染。
- */
 @Composable
 private fun BranchPager(
     index: Int,

@@ -34,13 +34,6 @@ import com.niki914.zafiro.app.ui.chat.composable.spacing.UserToAssistantSpacing
 import com.niki914.zafiro.app.ui.model.home.ActionSource
 import com.niki914.zafiro.app.ui.model.home.MessageActionsDisplay
 
-/**
- * Level 1: 回合分流器（TurnItem）。
- *
- * 严格分为两大分支：
- * 1. 用户输入流（UserTurnContent）
- * 2. 助手生成流（SectionList）
- */
 @Composable
 internal fun TurnItem(
     turn: TurnUiModel,
@@ -75,7 +68,6 @@ internal fun TurnItem(
     }
 
     Column(modifier = rootModifier) {
-        // ── 1. 用户内容流 ──
         val hasAttachments = turn.userImages.isNotEmpty() || turn.userFiles.isNotEmpty()
         if (hasAttachments) {
             BoxWithConstraints(
@@ -120,7 +112,6 @@ internal fun TurnItem(
             }
         }
 
-        // 用户操作栏
         AnimatedVisibility(
             visible = isUserGroupTail && userRowEligible && (alwaysVisible || showUserActionRow),
             enter = expandVertically() + fadeIn(),
@@ -138,7 +129,6 @@ internal fun TurnItem(
             }
         }
 
-        // ── 2. 助手生成流 ──
         if (turn.sections.isNotEmpty()) {
             UserToAssistantSpacing()
             Column(
@@ -154,7 +144,6 @@ internal fun TurnItem(
                     },
                 )
 
-                // 助手操作栏：严格遵守完成态护栏（生成中绝不露出）
                 AnimatedVisibility(
                     visible = canToggleAgentAction && (alwaysVisible || showAgentActionRow),
                     enter = fadeIn(),

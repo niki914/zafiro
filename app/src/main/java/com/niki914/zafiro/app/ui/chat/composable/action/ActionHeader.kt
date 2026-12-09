@@ -37,14 +37,7 @@ import com.niki914.zafiro.app.ui.chat.composable.spacing.BlockRowGap
 import com.niki914.zafiro.app.ui.chat.composable.spacing.BlockRowIcon
 import com.niki914.zafiro.app.ui.model.ToolPresentation
 
-/**
- * 同构 Action Header 基建：100% 对齐 [CollapsibleBlock] Header 布局与色彩。
- *
- * 核心护栏：
- * 1. 工具失败时 Header 绝对不染红，左图标圆底与文字永远保持统一色调；
- * 2. 左右槽位对称，底色统一为 primary.copy(alpha = 0.12f)；
- * 3. nonCollapsible = true 时右侧槽位不渲染 Chevron。
- */
+// WHY: failure states never tint the header icon or title red to keep step rows visually uniform.
 @Composable
 internal fun ActionHeader(
     action: ActionUiModel,
@@ -77,7 +70,6 @@ internal fun ActionHeader(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 左侧：24dp tonal 圆底与图标（失败时坚决不染红）
         Box(
             modifier = Modifier
                 .size(BlockIconDot)
@@ -109,7 +101,6 @@ internal fun ActionHeader(
 
         Spacer(modifier = Modifier.width(BlockRowGap))
 
-        // 中间：标题与单行预览（失败时坚决不染红）
         Text(
             text = titleText,
             style = MaterialTheme.typography.labelLarge,
@@ -121,8 +112,6 @@ internal fun ActionHeader(
 
         Spacer(modifier = Modifier.width(BlockRowGap))
 
-        // 右侧槽位：tonal 圆底与左图标对称，内容在 chevron（完成）↔ loader（运行中）间切换；
-        // 不可折叠形态（如错误卡片）若有可复制内容则在右上角直接展示复制按钮，否则留白对齐
         val copyableErrorText = (action.body as? ActionBodyUi.Custom.ErrorDetail)
             ?.takeIf { it.showCopyButton && !it.body.isNullOrBlank() }
             ?.body

@@ -1,15 +1,5 @@
 package com.niki914.zafiro.app.ui.home.composer.suggestion
 
-/**
- * Intelligent fuzzy matching for slash suggestions.
- *
- * Supports:
- * - Empty query: returns all items.
- * - Prefix matching: e.g. query "p" on "phone-use" -> prefix hit.
- * - Word boundary / Acronym matching: e.g. query "pu" on "phone-use" -> 'p' in 'phone', 'u' in 'use'.
- * - Subsequence matching: e.g. query "po" on "phone-use" -> 'p' and 'o' in 'phone'.
- * - Category prefix matching: e.g. query "skill:p" or "sk" -> recognizes category filter.
- */
 object SlashFuzzyMatcher {
 
     fun match(query: String, candidates: List<SlashSuggestion>): List<SlashSuggestion> {
@@ -48,8 +38,7 @@ object SlashFuzzyMatcher {
             return targets.maxOfOrNull { scoreTarget(effectiveQuery, it) } ?: 0
         }
 
-        // Direct category prefix matching (e.g. user typed "/sk" or "/skill")
-        // Require at least 2 characters (e.g. "sk") to avoid single-letter "s" hijacking all skills
+        // WHY: require >= 2 chars for category prefix matching so single-letter "s" does not match all skills.
         val categoryScore = if (rawQuery.length >= 2 && candidate.category.prefix.startsWith(rawQuery)) {
             800 - candidate.id.length
         } else {
