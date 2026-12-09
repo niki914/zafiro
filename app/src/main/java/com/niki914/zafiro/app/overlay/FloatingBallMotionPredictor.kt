@@ -18,15 +18,6 @@ data class PredictionResult(
     val durationMillis: Long,
 )
 
-/**
- * 悬浮球手势抛掷与运动轨迹预测器（高阻尼物理模型与初速度单调递减）。
- *
- * 核心设计：
- * 1. **200ms 后半程滑动采样**：提取松手前 200ms 内的运动序列，采样真实的离开瞬时速度；
- * 2. **加大阻尼约束**：提高起步阈值与衰减指数，单次滑行路程严谨受控，防止打滑漂移；
- * 3. **初速度物理递减**：动画初始速度严格对齐松手瞬时速度（绝不产生快于手速的窜动），并单调减速制动；
- * 4. **诚实落点判定**：仅当预测落点突破边缘安全区时吸附淹没，未突破则平滑停在屏幕内部。
- */
 class FloatingBallMotionPredictor(
     private val sampleWindowMs: Long = 200L,
     private val maxGlideDistancePx: Float,
@@ -36,8 +27,8 @@ class FloatingBallMotionPredictor(
     var submergedPx: Int,
     private val minBallY: Int,
     private val maxBallY: Int,
-    private val minVelocityThreshold: Float = 0.45f, // 0.45 px/ms = 450 px/s (提高起步阈值加大阻尼)
-    private val maxVelocityThreshold: Float = 2.2f,  // 2.2 px/ms = 2200 px/s
+    private val minVelocityThreshold: Float = 0.45f,
+    private val maxVelocityThreshold: Float = 2.2f,
 ) {
     private val samplePoints = ArrayDeque<TimedPoint>()
 
@@ -72,7 +63,7 @@ class FloatingBallMotionPredictor(
         val end = samplePoints.last()
         val dt = (end.timeMillis - start.timeMillis).coerceAtLeast(1)
 
-        // 若最近采样距今停顿超过 100ms，视作停顿静止，无惯性
+        // WHY: treat a >100ms pause before release as stationary with no inertia.
         if (nowMillis - end.timeMillis > 100L) {
             return resolveStaticSnap(currentBallX, currentBallY)
         }
@@ -85,14 +76,13 @@ class FloatingBallMotionPredictor(
             return resolveStaticSnap(currentBallX, currentBallY)
         }
 
-        // 离开瞬时速率 (px/ms)
         val velocity = distance / dt
 
         if (velocity < minVelocityThreshold) {
             return resolveStaticSnap(currentBallX, currentBallY)
         }
 
-        // 强阻尼非线性映射（指数 1.25，低速阻尼更大，滑行极克制）
+        // WHY: 1.25 exponent increases low-speed damping to keep glide restrained.
         val speedRatio =
             ((velocity - minVelocityThreshold) / (maxVelocityThreshold - minVelocityThreshold)).coerceIn(
                 0f,
@@ -110,13 +100,12 @@ class FloatingBallMotionPredictor(
 
         val landing = evaluateLanding(projectedX, projectedY)
 
-        // 基于真实运动位移反算动画时长，确保初速度严丝合缝匹配松手离开速度 v0，且单调递减
+        // WHY: parabolic deceleration has v(0) = 1.6 * D / T, so T = 1.6 * D / v0 matches release velocity monotonically.
         val actualDistance = hypot(
             (landing.targetX - currentBallX).toDouble(),
             (landing.targetY - currentBallY).toDouble(),
         ).toFloat()
 
-        // 抛物线减速模型中，v(0) = 1.6 * D / T => T = 1.6 * D / v0
         val computedDuration = if (velocity > 0.05f) {
             (1.6f * actualDistance / velocity).toLong()
         } else {

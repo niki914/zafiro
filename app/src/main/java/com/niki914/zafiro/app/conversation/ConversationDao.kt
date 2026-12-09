@@ -17,12 +17,7 @@ interface ConversationDao {
     @Query("SELECT * FROM conversation ORDER BY updated_at DESC")
     fun observeConversations(): Flow<List<ConversationEntity>>
 
-    /**
-     * 对话列表：每个分支组只出一行——组内 `updated_at` 最新的那一版。
-     *
-     * 取「最近更新」而非「版本序号最大」：preview、点击落点、列表排序键
-     * 三者必须指向同一行，否则在老版本里继续对话时列表纹丝不动。
-     */
+    // WHY: group by root_id using max updated_at so continuing an older branch updates preview, click target, and sort key together.
     @Query(
         """
         SELECT * FROM conversation
@@ -50,11 +45,9 @@ interface ConversationDao {
     @Query("SELECT * FROM conversation WHERE id = :id LIMIT 1")
     suspend fun getConversationQuery(id: String): ConversationEntity?
 
-    /** 分支组的全部成员，按创建时间升序。 */
     @Query("SELECT * FROM conversation WHERE root_id = :rootId ORDER BY created_at ASC")
     suspend fun listBranchGroup(rootId: String): List<ConversationEntity>
 
-    /** 组内最近更新的一版（冷启动 / 列表点击的落点，与 [observeLatestBranches] 同键）。 */
     @Query("SELECT * FROM conversation WHERE root_id = :rootId ORDER BY updated_at DESC LIMIT 1")
     suspend fun latestBranch(rootId: String): ConversationEntity?
 
@@ -114,10 +107,7 @@ interface ConversationDao {
     @Query("SELECT COUNT(*) FROM conversation_entry WHERE conversation_id = :conversationId")
     suspend fun countEntries(conversationId: String): Int
 
-    /**
-     * 消息级增量落盘（D3-2/D3-8）：按 (conversation_id, id) 幂等，观察协程
-     * 重启/切会话重复观察不重复写。
-     */
+    // WHY: IGNORE makes incremental entry inserts idempotent on (conversation_id, id) across coroutine restarts.
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertEntries(entries: List<ConversationEntryEntity>)
 
@@ -150,9 +140,6 @@ interface ConversationDao {
     @Query("UPDATE conversation SET has_unread = :hasUnread WHERE id = :conversationId")
     suspend fun updateHasUnread(conversationId: String, hasUnread: Boolean): Int
 
-    /**
-     * 死字段操作（T3 遗留）：保留仅防编译破坏，业务层严禁再调用。草稿已改用 XRepo 全局管理。
-     */
     @Deprecated("Dead method: draft has migrated to XRepo global storage.")
     @Query("UPDATE conversation SET draft_text = :draftText WHERE id = :conversationId")
     suspend fun updateDraft(conversationId: String, draftText: String): Int
@@ -160,15 +147,12 @@ interface ConversationDao {
     @Query("DELETE FROM conversation WHERE id = :id")
     suspend fun deleteConversation(id: String): Int
 
-    /** 删除整个分支组（含根）；用于「删掉一个会话就是删掉它的全部重新生成版本」。 */
     @Query("DELETE FROM conversation WHERE root_id = :rootId")
     suspend fun deleteBranchGroup(rootId: String): Int
 
-    /** 组内所有分支，按创建时间升序（删除时需先逐个销毁 Agent）。 */
     @Query("SELECT id FROM conversation WHERE root_id = :rootId ORDER BY created_at ASC")
     suspend fun listBranchGroupIds(rootId: String): List<String>
 
-    /** 查询指定分支组内所有包含图片缓存引用的消息 JSON。用于删除前收集待清理图片候选。 */
     @Query(
         """
         SELECT message_json FROM conversation_entry
@@ -178,7 +162,6 @@ interface ConversationDao {
     )
     suspend fun listBranchGroupImageEntries(rootId: String): List<String>
 
-    /** 查询全库所有包含图片缓存引用的消息 JSON。用于判定图片是否已被完全孤立。 */
     @Query(
         """
         SELECT message_json FROM conversation_entry
@@ -190,14 +173,7 @@ interface ConversationDao {
     @Query("UPDATE conversation SET title = :title, title_edited = 1 WHERE root_id = :rootId")
     suspend fun renameBranchGroup(rootId: String, title: String): Int
 
-    /**
-     * 消息增量落盘原子化（问题 5 修复）：entry insert + leaf + 进度
-     * 一个事务完成——进程死亡不会留下「entries 已插入但 leaf_id 陈旧」
-     * 的不可达节点中间态。
-     *
-     * 只写进度不写 `updated_at`（防多会话并发时列表上下跳动）；时间戳由
-     * [updateConversationUpdatedAt] 在会话的生命周期边界单独刷新。
-     */
+    // WHY: commit entries, leaf_id, and progress atomically; omit updated_at so background turns do not reorder the list.
     @Transaction
     suspend fun appendEntriesTransaction(
         conversationId: String,
@@ -211,7 +187,6 @@ interface ConversationDao {
         updateConversationProgress(conversationId, lastMessagePreview, turnCount)
     }
 
-    /** fork/regenerate 的 conversation row + entries 一个事务完成（问题 5 修复）。 */
     @Transaction
     suspend fun forkConversationTransaction(
         conversation: ConversationEntity,
@@ -227,9 +202,6 @@ interface ConversationDao {
     @Query("SELECT * FROM conversation_entry")
     suspend fun listAllEntries(): List<ConversationEntryEntity>
 
-    /**
-     * 备份读取：会话行和消息行同一事务，避免导出时写到一半。
-     */
     @Transaction
     suspend fun readConsistentForBackup(): ConversationTableSnapshot {
         return ConversationTableSnapshot(
@@ -244,10 +216,7 @@ interface ConversationDao {
     @Query("DELETE FROM conversation_entry WHERE conversation_id = :conversationId")
     suspend fun deleteEntriesOf(conversationId: String)
 
-    /**
-     * 备份写回：删除、替换会话行、换掉这些会话的消息，一次事务提交。
-     * 先删消息再替换会话行，避免 REPLACE 触发外键级联把刚写入的消息清掉。
-     */
+    // WHY: delete entries before upserting conversations so REPLACE does not cascade-delete newly inserted entries.
     @Transaction
     suspend fun applyBackupTransaction(
         deleteIds: List<String>,
@@ -261,7 +230,6 @@ interface ConversationDao {
     }
 }
 
-/** 一次事务里读出的会话表和消息表。 */
 data class ConversationTableSnapshot(
     val conversations: List<ConversationEntity>,
     val entries: List<ConversationEntryEntity>,

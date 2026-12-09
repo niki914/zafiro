@@ -13,9 +13,6 @@ import com.niki914.zafiro.remoteview.floatingball.FloatingBallGeometry
 import com.niki914.zafiro.remoteview.floatingball.FloatingBallTokens
 import kotlin.math.hypot
 
-/**
- * 卡片窗口触摸承载（专职展开展示、拖动、收缩交接与首帧绘制监听）。
- */
 @SuppressLint("ViewConstructor")
 internal class FloatingCardTouchLayout(
     context: Context,
@@ -71,10 +68,7 @@ internal class FloatingCardTouchLayout(
         visibility = View.VISIBLE
     }
 
-    /**
-     * 将卡片恢复可见，并挂载绘制监听器，直到本窗口真正完成一帧绘制后才触发 [onDrawn]，
-     * 确保上层覆盖窗口在此之前继续遮盖，杜绝交接期间 1 帧空白造成的闪烁。
-     */
+    // WHY: wait for one draw frame (with 50ms fallback) before hiding the upper window so handoff has no 1-frame flicker.
     fun makeVisibleAndNotifyDrawn(onDrawn: () -> Unit) {
         alpha = 1f
         visibility = View.VISIBLE
@@ -94,7 +88,6 @@ internal class FloatingCardTouchLayout(
             }
         }
         viewTreeObserver.addOnDrawListener(listener)
-        // 50ms 超时兜底，防止极端情况下未触发 draw 导致调用方挂起
         postDelayed({
             if (!handled) {
                 handled = true
@@ -189,19 +182,16 @@ internal class FloatingCardTouchLayout(
 
         when {
             distanceToLeft < snapThresholdPx -> {
-                // 拉到左边缘收起：先在原地收缩为小球，完成后平滑吸附到左侧并淹没
                 onCardDragged(currentAnchorBallX, currentAnchorBallY, DockSide.Left)
                 onRequestCollapse(DockSide.Left)
             }
 
             distanceToRight < snapThresholdPx -> {
-                // 拉到右边缘收起：先在原地收缩为小球，完成后平滑吸附到右侧并淹没
                 onCardDragged(currentAnchorBallX, currentAnchorBallY, DockSide.Right)
                 onRequestCollapse(DockSide.Right)
             }
 
             else -> {
-                // 自由悬停：保持展开
                 val finalDock =
                     FloatingBallGeometry.resolveDockSide(lp.x.toFloat(), cardWidthPx, screenWidth)
                 onCardDragged(currentAnchorBallX, currentAnchorBallY, finalDock)

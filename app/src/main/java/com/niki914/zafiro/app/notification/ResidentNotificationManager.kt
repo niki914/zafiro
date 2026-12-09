@@ -14,14 +14,6 @@ import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
-/**
- * 常驻通知生命周期与授权决议管理器。
- *
- * 核心设计：
- * - 对应悬浮球 [FloatingBallOverlayManager]，作为常驻通知状态载体的控制中枢；
- * - 实现 [Approver] 并向 [AgentControl] 注册，与悬浮球、Compose 授权对话框并发协作；
- * - 驱动 [AgentRuntimeService] 的前台服务启停与实时状态/操作同步。
- */
 object ResidentNotificationManager {
 
     private const val TAG = "niki914_zafiro_ResidentNotificationManager"

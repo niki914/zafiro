@@ -108,11 +108,7 @@ object CrashRecorder {
         return report
     }
 
-    /**
-     * 秒崩报告不依赖 UI 取走：在 Compose 之前直接把 markdown 送进剪贴板并 Toast，
-     * 文件随即消费掉，弹窗路径因此不会重复提示。
-     * Toast 与剪贴板都由系统持有，进程随后再崩也不影响送达。
-     */
+    // WHY: startup crashes happen before Compose mounts, so copy markdown to clipboard and Toast directly via system services.
     fun consumeStartupCrash(context: Context) {
         val report = readPendingCrash(context) ?: return
         if (!report.isStartupCrash) return
@@ -123,7 +119,7 @@ object CrashRecorder {
                 ?.setPrimaryClip(ClipData.newPlainText(null, report.formatAsMarkdown()))
             Toast.makeText(
                 context.applicationContext,
-                // 由调用方的 context 解析文案，系统按 resId 取资源会退回系统语言
+                // WHY: resolve string from caller context so app locale applies instead of applicationContext's system locale.
                 context.getString(R.string.crash_startup_copied_toast),
                 Toast.LENGTH_LONG,
             ).show()
@@ -162,7 +158,7 @@ object CrashRecorder {
         File(context.filesDir, CRASH_FILE_NAME).delete()
     }
 
-    /** 距进程启动的毫秒数；测量失败返回 -1：宁可退化成老的弹窗路径，也不能因为测量丢掉整份报告。 */
+    // WHY: return -1 on uptime failure so crash reporting falls back to the dialog path instead of dropping the report.
     private fun uptimeSinceStart(): Long = runCatching {
         SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime()
     }.getOrDefault(-1L)

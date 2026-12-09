@@ -9,10 +9,6 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 
-/**
- * 专供悬浮窗使用的独立 [LifecycleOwner]，集成 [SavedStateRegistryOwner] 与 [ViewModelStoreOwner]，
- * 使 Overlay 内部的 Compose 树和 ViewModel 能正常响应生命周期事件与状态恢复。
- */
 internal class OverlayLifecycleOwner :
     LifecycleOwner,
     SavedStateRegistryOwner,

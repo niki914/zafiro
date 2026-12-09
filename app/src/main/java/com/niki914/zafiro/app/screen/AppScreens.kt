@@ -30,18 +30,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap
 
-/**
- * 前台会话绑定的虚拟屏只读状态（纯内存派生，不落盘）。
- */
 internal data class ForegroundVirtualDisplayState(
     val screenId: ScreenId,
     val stage: StateFlow<VirtualDisplayStage>,
     val isOverlayShowing: Boolean,
 )
 
-/**
- * 屏幕目录。主屏一直在。虚拟屏按会话 1:1 并发隔离，创建默认静默驻留，首次创建时一次性申请所需权限。
- */
 object AppScreens : Screens {
     private const val TAG = "niki914_zafiro_AppScreens"
 
@@ -120,7 +114,7 @@ object AppScreens : Screens {
                 return OpenResult.Opened(existing.info())
             }
         }
-        // 权限审批与无障碍连接等待可能挂起较久，移出互斥锁避免阻塞其他会话切换或关闭
+        // WHY: permission approval and accessibility binding can suspend; keep outside gate mutex so conversation switches are not blocked.
         access.prepare(PhoneScreenAccess.Need.VirtualDisplay)?.let { denied ->
             return OpenResult.Rejected(denied.code)
         }
@@ -209,7 +203,7 @@ object AppScreens : Screens {
                 val currentScreen = virtualScreens[screenId] ?: return@withLock
                 overlayVisibleConversations.add(key)
                 bindOverlay(currentScreen)
-                // 选择应用没有预览画面，点开直接进大窗里的列表。
+                // WHY: AppPicker has no preview frames, so expand the overlay immediately on reopen.
                 if (currentScreen.stage.value is VirtualDisplayStage.AppPicker) {
                     VirtualDisplayCard.expandIfShowing()
                 }
@@ -233,7 +227,6 @@ object AppScreens : Screens {
         return true
     }
 
-    /** 响应前台会话切换，将悬浮窗视口热重绑到当前会话的虚拟屏。 */
     override fun bindForegroundConversation(conversationId: String?) {
         cardScope.launch {
             gate.withLock {
@@ -258,7 +251,6 @@ object AppScreens : Screens {
         }
     }
 
-    /** 当会话被销毁时彻底释放该会话持有的虚拟屏 */
     override fun onConversationDestroyed(conversationId: String) {
         val targetScreenId = conversationScreens[conversationId] ?: return
         val screen = virtualScreens[targetScreenId] ?: return
@@ -269,7 +261,6 @@ object AppScreens : Screens {
         }
     }
 
-    /** 无障碍服务重新连上后，把已经开着的预览挂回去。 */
     fun restoreCard() {
         val key = bindingKey(foregroundConversationId) ?: return
         val targetScreenId = conversationScreens[key] ?: return
@@ -371,7 +362,7 @@ object AppScreens : Screens {
             )
             virtualScreens[screen.id] = screen
             conversationScreens[key] = screen.id
-            // 新建虚拟屏默认不弹悬浮窗，保持 0 FPS 休眠，等待用户从 Composer 顶槽或 /vd 主动打开
+            // WHY: new virtual displays start paused (0 FPS) until explicitly opened by the user.
             screen.setPaused(true)
             refreshForegroundState()
 

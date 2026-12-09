@@ -5,9 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 
-/**
- * 引导还没走完时，导入必须等这三件启动写入结束，否则它们会盖掉刚写回去的数据。
- */
+// WHY: onboarding import must await these startup writes so default seeding does not overwrite imported data.
 internal object StartupWrites {
     private val done = CompletableDeferred<Unit>()
 

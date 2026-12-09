@@ -1,22 +1,10 @@
 package com.niki914.zafiro.app.conversation
 
-/**
- * 历史会话搜索文本处理工具：关键词检索匹配与单行上下文 Snippet 截断窗口算法。
- */
 object SearchSnippetHelper {
     private const val ELLIPSIS = "..."
     private val WHITESPACE_REGEX = Regex("""\s+""")
 
-    /**
-     * 以首个命中的 [query] 为中心截取前后上下文片段（Snippet）。
-     *
-     * 核心机制：
-     * 1. 压平连续空白。格式符原样保留，用户会拿星号当搜索词；
-     * 2. [leadingRadius] 前置字符窗口默认保持紧凑（5 字符），确保在手机单行宽度（约 20-25 汉字）内，
-     *    关键词始终位于屏幕前半部，绝不因前缀过长被单行末尾的 TextOverflow.Ellipsis 挤出屏幕；
-     * 3. [trailingRadius] 适度保留后续语境（默认 18 字符）；
-     * 4. 前部溢出拼接前缀省略号，后部溢出拼接后缀省略号。
-     */
+    // WHY: preserve formatting characters (users search for asterisks) and keep leadingRadius small (5) so matches stay visible before single-line ellipsis.
     fun extractSnippet(
         fullText: String,
         query: String,
@@ -50,9 +38,6 @@ object SearchSnippetHelper {
         return "$prefix$snippet$suffix"
     }
 
-    /**
-     * 兼容单半径入参的便捷重载（前后对称截取）。
-     */
     fun extractSnippet(
         fullText: String,
         query: String,
@@ -64,9 +49,6 @@ object SearchSnippetHelper {
         trailingRadius = radius,
     )
 
-    /**
-     * 查找 [text] 中所有匹配 [query] 的字符区间列表（大小写不敏感）。
-     */
     fun findMatchRanges(text: String, query: String): List<IntRange> {
         val trimmedQuery = query.trim()
         if (trimmedQuery.isEmpty() || text.isEmpty()) return emptyList()

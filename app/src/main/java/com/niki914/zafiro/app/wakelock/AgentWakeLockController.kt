@@ -26,19 +26,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.lang.ref.WeakReference
 
-/**
- * 后台 Agent 运行时的唤醒与常亮统一控制器。
- *
- * 统领两层保活机制：
- * 1. 系统级 CPU 唤醒锁：持有系统 [PowerManager.PARTIAL_WAKE_LOCK]，确保灭屏或切后台时
- *    CPU 不休眠，LLM 流式网络连接与工具执行持续进行（带 15 分钟超时上限兜底）；
- * 2. 窗口级屏幕常亮锁：接管 [WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON]，经 [Application.ActivityLifecycleCallbacks]
- *    自动跟踪前台 Activity，在前台且回答/执行中时保持屏幕常亮，页面退后台/暂停时自动解除。
- *
- * 需求方经 [WakeDemand] 收敛：Agent 会话（前台 [AgentControl] 与后台 [AgentManager.activeStates]）
- * 与 MCP 服务（[McpService.status]，缺失时降级为无需求）各自声明诉求，本控制器按诉求并集持有锁。
- * CPU 锁只要存在任一需求即持有；屏幕常亮仅在 [WakeDemand.needsScreenOn] 的需求存在时生效。
- */
 object AgentWakeLockController {
 
     private const val LOG_TAG = "niki914_zafiro_AgentWakeLockController"
@@ -58,7 +45,6 @@ object AgentWakeLockController {
     private val _shouldKeepScreenOn = MutableStateFlow(false)
     val shouldKeepScreenOn: StateFlow<Boolean> = _shouldKeepScreenOn.asStateFlow()
 
-    /** 从各来源的当前状态算出需求集合。抽成纯函数以便单测直接覆盖分支。 */
     internal fun demandsOf(
         agentKeepScreenOn: Boolean,
         anyAgentRunning: Boolean,
@@ -114,7 +100,6 @@ object AgentWakeLockController {
             runCatching { XRepo.keepScreenOn() }
             val agentControl = findService<AgentControl>() ?: return@launch
             val agentManager = findService<AgentManager>() ?: return@launch
-            // MCP 为可选需求方：缺失时只降级 MCP 防休眠，不影响 Agent 自身的保活。
             val mcpService = findService<McpService>()
 
             combine(

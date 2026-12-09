@@ -13,10 +13,6 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
 
-/**
- * 虚拟屏最近启动应用列表的本地持久化存储（独立沙箱文件，不参与应用备份）。
- * 按最近使用倒序去重，最多保留 [MAX_RECENT_APPS] 条包名记录。
- */
 internal object RecentVirtualDisplayAppsStore {
     private const val TAG = "niki914_zafiro_RecentVdApps"
     private const val FILE_NAME = "virtual_display_recent_apps.json"

@@ -26,18 +26,13 @@ class PointerOverlay {
         private const val AUTO_HIDE_TIMEOUT_MS = 60_000L
     }
 
-    // Android overlay infrastructure.
-    // The view is attached once in init() and stays in the window for its
-    // entire lifetime — we toggle visibility via alpha only. This avoids
-    // addView/removeView races where a re-attached view briefly renders at
-    // default alpha=1 before we can set it to 0.
+    // WHY: view stays attached and toggles visibility via alpha to avoid addView/removeView flash races.
     private var wm: WindowManager? = null
     private var view: ImageView? = null
     private var lp: WindowManager.LayoutParams? = null
     private var attached = false
     private var density = 2f
 
-    // Mutable state
     @Volatile
     var isShowing = false
         private set
@@ -64,13 +59,9 @@ class PointerOverlay {
         handler.removeCallbacks(autoHideRunnable)
     }
 
-    // Tracks the unwrapped heading across frames to prevent ±180° jumps
+    // WHY: track unwrapped heading across frames and animations to prevent +/-180 deg jumps.
     private var prevAngleDeg =
         Math.toDegrees(PointerCurveMath.IDLE_HEADING_RAD.toDouble()).toFloat()
-
-    // ============================================================
-    // Initialization
-    // ============================================================
 
     fun init(ctx: Context) {
         val dm = ctx.resources.displayMetrics
@@ -101,10 +92,6 @@ class PointerOverlay {
 
         tryAttach()
     }
-
-    // ============================================================
-    // Pointer Animation and Actions
-    // ============================================================
 
     fun show(x: Float, y: Float) {
         isShowing = true
@@ -184,28 +171,20 @@ class PointerOverlay {
         }
         cancelAnim()
 
-        // Phase 1: fly to swipe start (organic curve, tangent-following)
         val fly = PointerCurveMath.buildTrajectory(
             curX, curY, curHeading, sx, sy, MovementMode.FLY, screenW, screenH,
         )
         animateAlong(fly)
 
-        // Brief pause so the pointer "lands" before the stroke
         delayOnMain(PointerCurveMath.SWIPE_GAP_MS)
 
-        // Phase 2: translate along swipe path (straight line, NW heading)
         val swipe = PointerCurveMath.buildTrajectory(
             sx, sy, curHeading, ex, ey, MovementMode.TRANSLATE, screenW, screenH,
         )
-        // Override duration to match the requested swipe duration
         animateAlongRaw(swipe, duration)
         handler.post { if (isShowing) scheduleAutoHide() }
     }
 
-    /**
-     * 沿直线从起点走到终点，时长由调用方给定。
-     * 调用方已经把指针送到起点，并在同时开始一段相同时长的真实滑动。
-     */
     suspend fun stroke(
         x1: Float, y1: Float, x2: Float, y2: Float, durationMs: Long,
     ) {
@@ -224,25 +203,12 @@ class PointerOverlay {
         handler.post { if (isShowing) scheduleAutoHide() }
     }
 
-    // ============================================================
-    // Animation
-    // ============================================================
-
-    /** Animate along [trajectory] using easeInOutSine (FLY) or linear (TRANSLATE). */
     private suspend fun animateAlong(
         trajectory: PointerCurveMath.Trajectory,
     ) {
         animateAlongRaw(trajectory, trajectory.totalDurationMs)
     }
 
-    /**
-     * Drive a [ValueAnimator] along [trajectory] with an explicit [durationMs].
-     * Per-frame: ease → sample → unwrap heading → apply transform.
-     *
-     * The heading unwinding is continuous across consecutive animations
-     * (both within a showSwipe call and across separate animateTo calls)
-     * because [prevAngleDeg] persists across animation boundaries.
-     */
     private suspend fun animateAlongRaw(
         trajectory: PointerCurveMath.Trajectory,
         durationMs: Long,
@@ -260,7 +226,7 @@ class PointerOverlay {
                     val distFrac = if (isFly) {
                         PointerCurveMath.easeInOutSine(timeFrac)
                     } else {
-                        timeFrac // linear for TRANSLATE
+                        timeFrac
                     }
                     val frame = trajectory.sampleAtDistance(distFrac)
                     val rawDeg = Math.toDegrees(frame.headingRad.toDouble()).toFloat()
@@ -278,8 +244,6 @@ class PointerOverlay {
                 addListener(object : AnimatorListenerAdapter() {
                     override fun onAnimationEnd(a: Animator) {
                         runningAnim = null
-                        // Trajectory already ended at correct
-                        // position/heading on the last update frame
                         curX = trajectory.endX
                         curY = trajectory.endY
                         handler.post {
@@ -319,18 +283,7 @@ class PointerOverlay {
         }
     }
 
-    // ============================================================
-    // Window management
-    // ============================================================
-
-    /**
-     * Idempotent attach — no-op if already in the window.
-     * Called from both [init] and [show] so that a late overlay-permission
-     * grant is picked up on the next show attempt.
-     *
-     * Alpha is reset before every attach attempt so a view modified while
-     * detached can never flash at alpha=1 when permission becomes available.
-     */
+    // WHY: idempotent attach resets alpha=0 before addView so late overlay-permission grants never flash at alpha=1.
     private fun tryAttach() {
         if (attached || wm == null || view == null || lp == null) return
         tryIgnore {
@@ -345,8 +298,7 @@ class PointerOverlay {
         val half = (POINTER_SIZE_DP * density / 2f).toInt()
         p.x = x.toInt() - half
         p.y = y.toInt() - half
-        // Drawable tip naturally points top-left; subtract IDLE_HEADING_RAD to
-        // convert absolute screen heading to a rotation relative to default.
+        // WHY: cursor drawable tip points top-left (IDLE_HEADING_RAD), so subtract it for View.rotation.
         view?.rotation =
             Math.toDegrees((headingRad - PointerCurveMath.IDLE_HEADING_RAD).toDouble()).toFloat()
         tryIgnore {

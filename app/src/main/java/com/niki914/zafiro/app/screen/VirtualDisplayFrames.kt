@@ -19,9 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.nio.Buffer
 import java.nio.ByteBuffer
 
-/**
- * 应用进程里的画面缓冲。模型截图不读这里，悬浮卡片读这里。
- */
+// WHY: preview buffer for overlay card only; model screenshots read from accessibility directly.
 internal class VirtualDisplayFrames private constructor(
     val width: Int,
     val height: Int,

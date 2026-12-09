@@ -16,16 +16,6 @@ import com.niki914.zafiro.remoteview.floatingball.DockSide
 import com.niki914.zafiro.remoteview.floatingball.FloatingBallGeometry
 import kotlin.math.hypot
 
-/**
- * 虚拟屏小窗（Mini Window）悬浮层触摸与吸附承载布局。
- *
- * 核心特征（零系统级 Resize 架构）：
- * - 终生尺寸固定为 100dp x 220dp，永远不在运行期间动态改变 Window 尺寸；
- * - 捕获全局外部点击（[MotionEvent.ACTION_OUTSIDE]）通知焦点收起；
- * - 以 touchSlop 解耦点击与拖动；
- * - 拖拽松手时集成 [FloatingBallMotionPredictor] 进行物理减速与平滑贴边吸附；
- * - 提供 [makeVisibleAndNotifyDrawn] 机制，在与展开大窗交接时杜绝 1 帧空白闪烁。
- */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
 internal class VirtualDisplayTouchLayout(
     context: Context,
@@ -66,10 +56,7 @@ internal class VirtualDisplayTouchLayout(
         }
     }
 
-    /**
-     * 将小窗恢复可见，并挂载绘制监听器，直到本窗口真正完成一帧绘制后才触发 [onDrawn]，
-     * 确保上层全屏大窗在此之前继续遮盖，杜绝交接期间 1 帧空白造成的闪烁。
-     */
+    // WHY: wait for one draw frame (with 50ms fallback) before hiding the expanded window so handoff has no 1-frame flicker.
     fun makeVisibleAndNotifyDrawn(onDrawn: () -> Unit) {
         alpha = 1f
         visibility = View.VISIBLE
@@ -89,7 +76,6 @@ internal class VirtualDisplayTouchLayout(
             }
         }
         viewTreeObserver.addOnDrawListener(listener)
-        // 50ms 超时兜底，防止极端情况下未触发 draw 导致调用方挂起
         postDelayed({
             if (!handled) {
                 handled = true
