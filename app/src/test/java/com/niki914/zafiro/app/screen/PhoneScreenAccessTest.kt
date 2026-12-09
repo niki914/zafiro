@@ -1,4 +1,3 @@
-// 保护：主屏读/点/截图在服务未连接时会先拦住申请权限；删掉门之后工具会直接报空树，不再问用户。
 package com.niki914.zafiro.app.screen
 
 import com.niki914.xsettings.XSettings

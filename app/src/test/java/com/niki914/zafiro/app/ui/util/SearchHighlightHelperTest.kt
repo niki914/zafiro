@@ -1,4 +1,3 @@
-// 保护：Compose 文本搜索关键词高亮样式区间计算，防止空串或多处命中样式偏移
 package com.niki914.zafiro.app.ui.util
 
 import androidx.compose.ui.text.SpanStyle

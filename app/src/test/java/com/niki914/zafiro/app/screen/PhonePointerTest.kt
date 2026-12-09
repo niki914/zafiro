@@ -1,5 +1,3 @@
-// 保护：主屏点击要等指针飞到才动手；滚动和滑动要在到达起点后与真实操作同时进行。
-// 藏着的指针在目标点出现。节点找不到时不起飞。
 package com.niki914.zafiro.app.screen
 
 import com.niki914.zafiro.api.screen.ScreenAction

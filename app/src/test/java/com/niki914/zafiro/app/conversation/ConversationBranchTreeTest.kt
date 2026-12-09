@@ -1,4 +1,3 @@
-// 保护：多轮分支树在不同轮次分叉时正确隔离 candidate 集、计算独立的 (current/total) 并正确推导切换目标。
 package com.niki914.zafiro.app.conversation
 
 import com.niki914.zafiro.api.model.ConversationTurn

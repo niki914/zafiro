@@ -84,7 +84,6 @@ class XRepoDomainSettingsTest {
             XRepo.pinnedConversations(),
         )
 
-        // 重复置顶同一会话：更新时刻，不产生重复项
         XRepo.setConversationPinned("c1", pinned = true, now = 300L)
         assertEquals(
             listOf(PinnedConversation("c2", 200L), PinnedConversation("c1", 300L)),
@@ -104,7 +103,6 @@ class XRepoDomainSettingsTest {
         XRepo.installStoreForTest(store)
         XRepo.init(context)
 
-        // flow 初值是猜的默认值，与盘上真值相反，hydrate 后必须对齐真值。
         assertTrue(XRepo.keepScreenOnSetting.value)
         assertTrue(XRepo.alwaysShowMessageActionsSetting.value)
         assertFalse(XRepo.floatingBallEnabledSetting.value)
@@ -145,7 +143,6 @@ class XRepoDomainSettingsTest {
 
         XRepo.setKeepScreenOn(false)
 
-        // flow 同步回显，盘上同样落盘。
         assertFalse(XRepo.keepScreenOnSetting.value)
         assertFalse(XRepo.keepScreenOn())
     }
@@ -289,7 +286,6 @@ class XRepoDomainSettingsTest {
         assertFalse(settings.getValue("open").enabled)
         assertTrue(settings.getValue("shell").enabled)
 
-        // 未知的组返回校验错误且不写盘
         val unknown = XRepo.builtinTools.setGroupEnabled("no_such_group", true)
         assertEquals(1, store.writeIds.count { it == StoreDescriptorRegistry.TOOLS_BUILTIN_ID })
         assertEquals("groupId", unknown!!.field)
@@ -368,8 +364,7 @@ class XRepoDomainSettingsTest {
         assertEquals(emptyList<Any>(), XRepo.executionRules.list())
     }
 
-    // 保护：旧配置文件没有 keepScreenOn 字段时，解析必须兜底为 true。
-    // 写成 false 会让已升级用户的 MCP 常亮静默失效，且不看代码发现不了。
+    // WHY: missing keepScreenOn in legacy configs must default to true so MCP keep-screen-on stays active.
     @Test
     fun mcpServiceKeepScreenOnDefaultsTrueAndPersistsExplicitValue() = runTest {
         val legacyStore = FakeDomainSettingsStore(
@@ -384,12 +379,10 @@ class XRepoDomainSettingsTest {
         assertFalse(XRepo.mcpService.get().keepScreenOn)
     }
 
-    // 保护：configFlow 必须立刻发出一次，而不是等 get() 读完盘。
-    // 它是 AgentWakeLockController 的 combine 上游，任一来源不发射会让整条 combine 永不发射，
-    // 导致唤醒锁静默失效（后台 Agent 被系统休眠掐断）——无异常无日志，只能靠这条契约拦住。
+    // WHY: configFlow must emit immediately without waiting for get() because AgentWakeLockController.combine requires every upstream flow to emit.
     @Test
     fun mcpServiceConfigFlowEmitsBeforeAnyGet() = runTest {
-        // 用全新实例，避开 resetForTest 对单例的赋值，验证的是类自身的种子。
+        // WHY: fresh instance avoids resetForTest() singleton state and tests the class's own seed emission.
         val fresh = McpServiceApi(XRepo)
 
         assertTrue(fresh.configFlow.first().keepScreenOn)

@@ -1,4 +1,3 @@
-// 保护：部件主题风格覆盖表导出导入往返保持一致；导入覆盖时替换本地配置。
 package com.niki914.zafiro.backup
 
 import org.junit.Assert.assertEquals

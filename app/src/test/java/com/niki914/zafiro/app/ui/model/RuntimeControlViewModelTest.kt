@@ -21,7 +21,6 @@ import org.junit.Test
 import java.io.File
 import java.nio.file.Files
 
-// 保护：运行控制页的状态计算与落盘——空闲超时/重试次数/屏幕常亮/拒绝后停回合/复读灵敏度的读写与弹窗状态。
 @OptIn(ExperimentalCoroutinesApi::class)
 class RuntimeControlViewModelTest {
 

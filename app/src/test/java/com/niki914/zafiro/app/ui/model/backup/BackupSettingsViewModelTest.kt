@@ -17,9 +17,6 @@ import java.io.File
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.resume
 
-// 保护：导入进行时不能把单关掉或改选项；取消回到选择且不弹失败；
-// 导入成功停在重启且关不掉；失败回到导入，还原没成功时不说数据未动；
-// 不合法的文件不出单；导出做好后才去保存，取消保存则单还在。
 @OptIn(ExperimentalCoroutinesApi::class)
 class BackupSettingsViewModelTest {
 

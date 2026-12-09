@@ -96,7 +96,6 @@ class SettingsDomainCodecsTest {
 
     @Test
     fun llmConfigsDocumentLegacyConfigWithoutMaxTokensParsesAsUnset() {
-        // 老数据（无 max_tokens 键）：空串 = 未设置，由 gateway 落云端/默认值
         val json = """
             {"active_id":"cfg-a","configs":[{"id":"cfg-a","name":"Primary","provider":"openai","endpoint":"https://api.example","api_key":"k","model":"m","protocol":"openai-responses","supports_images":true,"proxy":"","thinking_level":"high","created_at":1,"updated_at":2}]}
         """.trimIndent()
@@ -111,8 +110,7 @@ class SettingsDomainCodecsTest {
 
     @Test
     fun llmConfigsDocumentLegacyNumericValuesReadAsText() {
-        // 存量兼容：旧格式存数字，新格式存文本。string() 把数字读成字面文本，无损。
-        // 数字读成字面文本；0 归一为未设置（空串）。
+        // WHY: numeric legacy fields parse as literal text, with 0 normalized to empty (unset).
         val json = """
             {"active_id":"cfg-a","configs":[{"id":"cfg-a","name":"Primary","provider":"openai","endpoint":"https://api.example","api_key":"k","model":"m","protocol":"openai-responses","proxy":"","max_tokens":128000,"context_window_tokens":0,"created_at":1,"updated_at":2}]}
         """.trimIndent()
@@ -125,7 +123,6 @@ class SettingsDomainCodecsTest {
 
     @Test
     fun llmConfigsDocumentCorruptValueFieldsFallBackToUnset() {
-        // 类型不合法（对象/数组）：as? JsonPrimitive 落空 → 空串，不崩
         val json = """
             {"active_id":"cfg-a","configs":[{"id":"cfg-a","name":"Primary","provider":"openai","endpoint":"https://api.example","api_key":"k","model":"m","protocol":"openai-responses","proxy":"","max_tokens":{"bad":1},"context_window_tokens":[1],"created_at":1,"updated_at":2}]}
         """.trimIndent()
@@ -224,9 +221,7 @@ class SettingsDomainCodecsTest {
         )
     }
 
-    // 保护：手改 tools/custom_py_tools.json 的 timeout_ms 绕过写入口校验。
-    // 负值会走到 PyRuntime 的 withTimeout(negative) 抛 IllegalArgumentException，
-    // 极大值则让工具永不超时，所以读盘侧必须把值夹回 1000..120000。
+    // WHY: manual JSON edits bypass UI validation; clamping on read prevents negative withTimeout() crashes or infinite timeouts.
     @Test
     fun customPyToolTimeoutMsIsClampedToWritableRange() {
         fun timeoutOf(raw: String) = ToolSettingsCodec.parseCustomPyTools(
@@ -507,8 +502,7 @@ class SettingsDomainCodecsTest {
         assertEquals(70, thresholdOf("\"invalid\""))
     }
 
-    // 保护：手改 app_state.json 的悬浮球透明度与贴边收起深度绕过设置页校验。
-    // 越界值会导致悬浮球不可见或脱离屏幕，读盘侧必须夹回可用区间。
+    // WHY: manual JSON edits bypass UI validation; clamping on read prevents invisible or off-screen floating ball.
     @Test
     fun appStateFloatingBallVisualParamsAreClamped() {
         fun opacityOf(raw: String) =
@@ -527,8 +521,7 @@ class SettingsDomainCodecsTest {
         assertEquals(15, offsetOf("15"))
     }
 
-    // 保护：手改 tools/mcp/service.json 的 port 绕过设置页校验（1024..65535）。
-    // 越界端口不会崩，但会让 MCP 服务静默起不来，所以读盘侧必须夹回可用区间。
+    // WHY: manual JSON edits bypass UI validation; clamping on read prevents silent MCP server startup failure.
     @Test
     fun mcpServicePortIsClampedToWritableRange() {
         fun portOf(raw: String) = McpServiceSettingsCodec.parse("""{"port":$raw}""").port
@@ -564,8 +557,7 @@ class SettingsDomainCodecsTest {
         assertEquals(rules, decoded)
     }
 
-    // 保护：手改 rules/masking.json 的 kind 绕过设置页校验。
-    // 空白、含注入闭合符（}}、{{）或换行的非法值，读盘侧必须降级为 UNDEFINED。
+    // WHY: manual JSON edits bypass UI validation; invalid or prompt-injection kind values fall back to UNDEFINED.
     @Test
     fun maskingRulesBypassedKindFallsBackToUndefined() {
         val json = """

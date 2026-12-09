@@ -1,4 +1,3 @@
-// 保护：网页预览 URL 分类与本地私有文件到虚拟同源 HTTPS 映射规则，避免协议误判或路径拼接畸形
 package com.niki914.zafiro.app.ui.viewer
 
 import com.niki914.zafiro.app.ui.chat.composable.text.isWebOrHtmlPreviewable

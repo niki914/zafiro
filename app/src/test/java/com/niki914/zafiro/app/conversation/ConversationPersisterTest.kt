@@ -1,6 +1,3 @@
-// 保护：消息级增量持久化器的落盘契约——只追新条、parentId 链、按会话隔离、
-// 重复观察幂等、错误回合半条也落、已删会话不杀 collector；
-// 以及 `updated_at` 只在生命周期边界（等待审批 / 回合结束）刷新，增量落盘不碰它。
 package com.niki914.zafiro.app.conversation
 
 import android.content.Context
@@ -36,10 +33,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.concurrent.atomic.AtomicInteger
 
-/**
- * 消息级增量持久化器测试（D3-2/D3-8）：注入可控快照流，验证增量写、
- * 幂等、会话切换、parentId 链、错误回合落盘。
- */
 @RunWith(RobolectricTestRunner::class)
 class ConversationPersisterTest {
     @get:Rule
@@ -71,7 +64,6 @@ class ConversationPersisterTest {
         ConversationPersister.persistNow(conversationOf(sessionId, "u1", "a1"))
         assertEquals(2, ConversationRepo.countEntries(sessionId))
 
-        // 再发射相同快照（重复观察/无新消息）→ 不重复写
         ConversationPersister.persistNow(conversationOf(sessionId, "u1", "a1"))
         assertEquals(2, ConversationRepo.countEntries(sessionId))
     }
@@ -113,7 +105,6 @@ class ConversationPersisterTest {
         )
         ConversationRepo.insertEntries(sessionId, entries)
         ConversationRepo.updateLeafId(sessionId, entries.last().id)
-        // 模拟冷启动：持久化器重启，countEntries 从 Room 现有值起步
 
         ConversationPersister.persistNow(conversationOf(sessionId, "u1", "a1"))
 
@@ -124,7 +115,6 @@ class ConversationPersisterTest {
     fun errorTurn_partialAssistantIsPersisted() = runTest {
         val sessionId = ConversationRepo.createConversation("session-1", "hi")
 
-        // 错误回合：User 已 commit + assistant 半条（commitPartial）都在树里
         ConversationPersister.persistNow(conversationOf(sessionId, "u1", "partial"))
 
         val snapshot = ConversationRepo.getConversation(sessionId)!!.snapshot
@@ -186,8 +176,7 @@ class ConversationPersisterTest {
 
     @Test
     fun trackActivity_ignoresIdleWithoutTurnOutcome() = runTest {
-        // 启动、载入会话、discard 都落回不带 outcome 的空闲态：不是边界。
-        // 否则打开一个旧会话就会把它顶到列表最前。
+        // WHY: Idle without TurnOutcome represents startup/load/discard and must not bump updatedAt.
         val sessionId = ConversationRepo.createConversation("session-1", "hi")
         val status = MutableStateFlow<AgentState>(AgentState.Idle())
         val touched = AtomicInteger()
@@ -209,21 +198,18 @@ class ConversationPersisterTest {
 
     @Test
     fun deletedSessionSnapshotDoesNotKillCollector() = runTest {
-        // 问题 5 修复：会话已删导致的外键违规被隔离——collector 不灭，
-        // 后续会话仍正常落盘。
         val deletedId = ConversationRepo.createConversation("deleted", "x")
         val liveId = ConversationRepo.createConversation("live", "x")
-        ConversationRepo.deleteConversation(deletedId) // row 已删 → 后续 insert 撞 FK
+        ConversationRepo.deleteConversation(deletedId)
 
         val source = Channel<Conversation?>(Channel.UNLIMITED)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         ConversationPersister.start(scope, source.receiveAsFlow())
 
-        source.send(conversationOf(deletedId, "d1")) // 撞 FK → 隔离，collector 不灭
-        source.send(conversationOf(liveId, "l1")) // 正常落盘（collector 若死则永不落盘）
+        source.send(conversationOf(deletedId, "d1"))
+        source.send(conversationOf(liveId, "l1"))
 
-        // 轮询等待 live 落盘（Room I/O 在真实线程；轮询须在真实调度器上，
-        // runTest 的虚拟时间不会推进 delay）
+        // WHY: Room I/O runs on real threads, so polling must use Dispatchers.Default rather than runTest virtual time.
         withContext(Dispatchers.Default) {
             withTimeout(5_000) {
                 while (ConversationRepo.countEntries(liveId) < 1) delay(10)
@@ -234,8 +220,6 @@ class ConversationPersisterTest {
         scope.cancel()
     }
 
-    // ── helpers ─────────────────────────────────────────────────────────────
-
     private fun approvalRequest(): ApprovalRequest = ApprovalRequest.ToolExecution(
         toolName = "run",
         command = "rm -rf /",
@@ -243,7 +227,7 @@ class ConversationPersisterTest {
         matchedPattern = "rm -rf",
     )
 
-    /** 轮询等待：Room 写入在真实线程上，runTest 的虚拟时间不推进 delay。 */
+    // WHY: Room I/O runs on real threads, so polling must use Dispatchers.Default rather than runTest virtual time.
     private suspend fun awaitUpdatedAtAbove(sessionId: String, timestamp: Long) {
         withContext(Dispatchers.Default) {
             withTimeout(5_000) {

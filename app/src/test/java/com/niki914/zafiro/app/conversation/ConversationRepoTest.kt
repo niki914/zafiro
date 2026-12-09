@@ -1,5 +1,3 @@
-// 保护：会话仓储的持久化读写契约——建档/读回、leaf 与进度落盘、fork 派生、
-// 重新生成分支分组与列表收敛、删除级联、configId 往返及 Flow 发射。
 package com.niki914.zafiro.app.conversation
 
 import android.content.Context
@@ -109,7 +107,7 @@ class ConversationRepoTest {
             Message.Assistant(AssistantMessage(listOf(ContentBlock.Text("a1")))),
         )
         ConversationRepo.insertEntries(id, entries)
-        // 不调用 updateLeafId：leaf_id 保持 null，repo 透传；由 OKIA 恢复为最后一条（§5.3）
+        // WHY: repo passes null leaf_id through so OKIA falls back to the last entry.
 
         val snapshot = ConversationRepo.getConversation(id)!!.snapshot
         assertNull(snapshot.leafId)
@@ -132,15 +130,12 @@ class ConversationRepoTest {
         val newRecord = ConversationRepo.getConversation(result.newConversationId)!!
         assertTrue(newRecord.summary.title.startsWith("Fork ·"))
         assertTrue(newRecord.summary.titleEdited)
-        // 整回合保留：截在下一个 User 条目之前
         assertEquals(2, newRecord.snapshot.entries.size)
         assertEquals(entries[0].id, newRecord.snapshot.entries[0].id)
         assertEquals(entries[1].id, newRecord.snapshot.entries[1].id)
         assertEquals(entries[1].id, newRecord.snapshot.leafId)
-        // Fork 不回填草稿
         assertEquals("", result.promptText)
         assertTrue(result.images.isEmpty())
-        // 源会话不受影响
         assertEquals(3, ConversationRepo.countEntries(sourceId))
     }
 
@@ -179,12 +174,10 @@ class ConversationRepoTest {
             ConversationRepo.forkAtTurn(sourceId, turnIndex = 0, kind = ForkKind.Regenerate)!!
 
         val newRecord = ConversationRepo.getConversation(result.newConversationId)!!
-        // 分支留在同一组：共享原始标题
         assertEquals("original", newRecord.summary.title)
         assertEquals(sourceId, newRecord.summary.rootId)
         assertEquals(sourceId, newRecord.summary.parentId)
         assertEquals(0, newRecord.summary.forkTurn)
-        // 截在该回合用户条目之前（不含）：turn 0 → 0 条
         assertTrue(newRecord.snapshot.entries.isEmpty())
         assertEquals("u1", result.promptText)
         assertEquals(listOf("/image.jpg"), result.images.map { it.path })
@@ -203,7 +196,6 @@ class ConversationRepoTest {
         val first = ConversationRepo.forkAtTurn(sourceId, turnIndex = 0, ForkKind.Regenerate)!!
         val second = ConversationRepo.forkAtTurn(sourceId, turnIndex = 0, ForkKind.Regenerate)!!
 
-        // 同一组：原始 1 + 两次重新生成
         val group = ConversationRepo.branchGroup(second.newConversationId)
         assertEquals(3, group.size)
         assertEquals(
@@ -212,19 +204,17 @@ class ConversationRepoTest {
         )
         assertEquals(listOf(null, sourceId, sourceId), group.map { it.parentId })
         assertEquals(listOf(null, 0, 0), group.map { it.forkTurn })
-        // 组内最新分支
         assertEquals(second.newConversationId, ConversationRepo.latestBranchId(sourceId))
     }
 
-    // 保护：单版本会话的分组必须为空，这是「首次不出 <1/1>」的边界。
+    // WHY: single-version conversations must return an empty branch group so the UI hides <1/1>.
     @Test
     fun branchGroup_singleVersionConversationReturnsEmpty() = runTest {
         val sourceId = ConversationRepo.createConversation("session-solo", "original")
         assertTrue(ConversationRepo.branchGroup(sourceId).isEmpty())
     }
 
-    // 保护：删除一个会话要连它整个分支组一起删——
-    // 只删当前版本会留下隐藏兄弟，列表又把它顶上来。
+    // WHY: deleting one branch must delete the whole branch group so hidden siblings do not resurface.
     @Test
     fun deleteConversation_removesWholeBranchGroup() = runTest {
         val sourceId = ConversationRepo.createConversation("session-src", "original")
@@ -242,11 +232,9 @@ class ConversationRepoTest {
         assertFalse(ConversationRepo.exists(regen.newConversationId))
     }
 
-    // 保护：fork 会脱钩。删除 B 所在的重新生成组不能伤到 A（B 的 fork 源）
-    // 与 E（从 C fork 出去的独立组）。
+    // WHY: Fork creates an independent branch group, so deleting a regen group must not affect its Fork ancestor or Fork children.
     @Test
     fun deleteConversation_forkedAncestorAndChildSurvive() = runTest {
-        // A -fork-> B, B -regen-> C、D, C -fork-> E
         val a = ConversationRepo.createConversation("a", "A")
         ConversationRepo.insertEntries(a, linearEntries(Message.User(listOf(ContentBlock.Text("u1")))))
         val b = ConversationRepo.forkAtTurn(a, turnIndex = 0, kind = ForkKind.Fork)!!.newConversationId
@@ -259,17 +247,14 @@ class ConversationRepoTest {
 
         ConversationRepo.deleteConversation(d)
 
-        // B、C、D 整组消失
         assertFalse(ConversationRepo.exists(b))
         assertFalse(ConversationRepo.exists(c))
         assertFalse(ConversationRepo.exists(d))
-        // A、E 已脱钩，不受影响
         assertTrue(ConversationRepo.exists(a))
         assertTrue(ConversationRepo.exists(e))
     }
 
-    // 保护：列表收敛取「组内 updated_at 最新」而非「版本序号最大」——
-    // 在老版本里继续对话，该组要浮顶且列表落到那一行。
+    // WHY: conversation list collapses each branch group to the branch with the latest updated_at rather than the highest version.
     @Test
     fun observeConversations_collapsesToMostRecentlyUpdatedBranch() = runTest {
         val sourceId = ConversationRepo.createConversation("session-src", "original")
@@ -281,11 +266,9 @@ class ConversationRepoTest {
         ConversationRepo.updateLeafId(sourceId, entries.last().id)
         val regen = ConversationRepo.forkAtTurn(sourceId, turnIndex = 0, ForkKind.Regenerate)!!
 
-        // 重新生成后 V2 更新，列表应当收敛到 V2
         assertEquals(regen.newConversationId, ConversationRepo.latestBranchId(sourceId))
         assertEquals(regen.newConversationId, ConversationRepo.observeConversations().first()[0].id)
 
-        // 回到 V1 继续聊：V1 成为最近更新，列表与落点都改回 V1
         ConversationRepo.touchConversation(sourceId, now = System.currentTimeMillis() + 10_000L)
         assertEquals(sourceId, ConversationRepo.latestBranchId(sourceId))
         assertEquals(sourceId, ConversationRepo.observeConversations().first()[0].id)
@@ -306,7 +289,6 @@ class ConversationRepoTest {
 
         val newRecord = ConversationRepo.getConversation(result.newConversationId)!!
         assertTrue(newRecord.summary.title.startsWith("Rewind ·"))
-        // turn 1 的用户条目在投影下标 2：保留前两条（turn 0 完整）
         assertEquals(2, newRecord.snapshot.entries.size)
         assertEquals("u2", result.promptText)
         assertTrue(result.images.isEmpty())

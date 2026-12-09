@@ -380,7 +380,7 @@ class SkillSettingsViewModelTest {
         assertEquals(1, state.items.size)
         assertEquals(1, provider.importCalls.size)
         assertEquals(File("/fake/source"), provider.importCalls.first().first)
-        assertFalse(provider.importCalls.first().second) // overwrite = false
+        assertFalse(provider.importCalls.first().second)
     }
 
     @Test
@@ -431,22 +431,18 @@ class SkillSettingsViewModelTest {
         val viewModel = SkillSettingsViewModel(provider)
         advanceUntilIdle()
 
-        // First call triggers conflict
         viewModel.sendIntent(SkillSettingsIntent.Import(File("/fake/source")))
         advanceUntilIdle()
         assertNotNull(viewModel.uiStateFlow.value.importConflict)
 
-        // Confirm overwrite → should get Success + load() refresh
         viewModel.sendIntent(SkillSettingsIntent.ConfirmImport)
         advanceUntilIdle()
 
         val state = viewModel.uiStateFlow.value
         assertFalse(state.isImporting)
         assertNull(state.importConflict)
-        // Second call was overwrite=true
         assertEquals(2, provider.importCalls.size)
         assertTrue(provider.importCalls.last().second)
-        // List was refreshed (load() called via importSkill → load)
         assertEquals(1, state.items.size)
         assertEquals("my-skill", state.items.first().id)
     }

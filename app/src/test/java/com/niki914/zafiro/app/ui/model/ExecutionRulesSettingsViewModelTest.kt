@@ -171,11 +171,7 @@ class ExecutionRulesSettingsViewModelTest {
     }
 
     private fun installStore(vararg initialJson: Pair<String, String>) {
-        XRepo.installStoreForTest(
-            FakeDomainSettingsStore(
-                *initialJson
-            )
-        )
+        XRepo.installStoreForTest(FakeDomainSettingsStore(*initialJson))
         XRepo.init(context)
     }
 

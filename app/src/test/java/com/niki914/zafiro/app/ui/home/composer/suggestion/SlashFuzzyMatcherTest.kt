@@ -91,7 +91,6 @@ class SlashFuzzyMatcherTest {
 
     @Test
     fun findSlashTrigger_ignoresMidSentenceCursor() {
-        // Cursor in middle of existing skill should not trigger
         assertNull(findSlashTrigger("/skill:phone-use", 4))
         assertNull(findSlashTrigger("帮我用 /p 打开应用", 7))
     }
@@ -109,7 +108,6 @@ class SlashFuzzyMatcherTest {
 
     @Test
     fun replacement_cleansTrailingQueryWithoutDuplicatingLastChar() {
-        // Given text is "/ph" and cursor at end (3)
         val text = "/ph"
         val trigger = findSlashTrigger(text, 3)
         assertNotNull(trigger)
@@ -119,7 +117,6 @@ class SlashFuzzyMatcherTest {
         val replacement = "/skill:phone-use "
         val result = before + replacement + after
 
-        // Must be "/skill:phone-use ", NOT "/skill:phone-use h"
         assertEquals("/skill:phone-use ", result)
     }
 
@@ -140,7 +137,6 @@ class SlashFuzzyMatcherTest {
 
     @Test
     fun match_wordBoundaryAcronymMatchesPuToPhoneUse() {
-        // '/pu' should match 'p'hone-'u'se via acronym/word boundary
         val result = SlashFuzzyMatcher.match("pu", sampleSkills)
         val ids = result.map { it.id }
         assertTrue(ids.contains("phone-use"))
@@ -149,7 +145,6 @@ class SlashFuzzyMatcherTest {
 
     @Test
     fun match_subsequenceMatchesPo() {
-        // '/po' should match 'p'h'o'ne-use and 'p'yth'o'n
         val result = SlashFuzzyMatcher.match("po", sampleSkills)
         val ids = result.map { it.id }
         assertTrue(ids.contains("phone-use"))

@@ -1,7 +1,5 @@
 package com.niki914.zafiro.repo
 
-// 保护：坏的 ui_styles 不能盖过全局风格；合法覆盖要单独生效，不认识的键不能被读丢。
-
 import com.niki914.uikit.base.ThemeStyle
 import com.niki914.uikit.base.UiStylePart
 import org.junit.Assert.assertEquals
