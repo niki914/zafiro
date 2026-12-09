@@ -21,25 +21,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.resume
 
-/**
- * 无状态、多屏友好的无障碍底层驱动接口。
- *
- * 核心原则：
- * 1. 无状态（Stateless）：不持有业务状态、会话状态或版本号；
- * 2. 显式 displayId：所有与屏幕相关的调用均显式接收 displayId，原生支持多屏并发；
- * 3. 平台原语封装：对接 Android AccessibilityService 的窗口、手势与截图 API。
- */
 interface AccessibilityDriver {
     val isConnected: Boolean
 
-    /**
-     * 获取指定 displayId 上当前激活/顶层的根节点。
-     */
     fun getActiveWindowRoot(displayId: Int): AccessibilityNodeInfo?
 
-    /**
-     * 在指定 displayId 上分发触摸手势。
-     */
     suspend fun dispatchGesture(
         displayId: Int,
         startX: Float,
@@ -49,44 +35,23 @@ interface AccessibilityDriver {
         duration: Long,
     ): Boolean
 
-    /**
-     * 抓取指定 displayId 的整屏硬件位图（API 30+ 官方截屏，无需 root）。
-     */
     suspend fun takeScreenshot(displayId: Int): Bitmap?
 
-    /**
-     * 在特定无障碍节点上执行语义动作（点击、长按、设置文本、滚动等）。
-     */
     fun performNodeAction(
         node: AccessibilityNodeInfo,
         action: Int,
         text: String? = null,
     ): Boolean
 
-    /**
-     * 获取指定 displayId 的真实屏幕物理分辨率（宽 x 高）。
-     */
     fun getDisplayMetrics(displayId: Int): Pair<Int, Int>
 
-    /**
-     * 执行全局动作（返回、Home、最近任务等，仅适用于设备物理主屏）。
-     */
     fun performGlobalAction(action: Int): Boolean
 
-    /**
-     * 记录指定 displayId 产生 UI 显著无障碍事件（内容变更、窗口切换、滚动等）的时间戳。
-     */
     fun recordUiEvent(displayId: Int) {}
 
-    /**
-     * 获取指定 displayId 上一次发生显著无障碍事件的时间（开机毫秒时间戳）。
-     */
     fun getLastUiEventTime(displayId: Int): Long = 0L
 }
 
-/**
- * [AccessibilityDriver] 的系统默认实现，由主应用无障碍服务连接时注入生命周期。
- */
 object SystemAccessibilityDriver : AccessibilityDriver {
     private const val TAG = "niki914_zafiro_SystemAccessibilityDriver"
     private const val GESTURE_TIMEOUT_MS = 5_000L

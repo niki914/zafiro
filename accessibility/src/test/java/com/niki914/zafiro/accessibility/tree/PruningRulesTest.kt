@@ -76,11 +76,8 @@ class PruningRulesTest {
         val screenW = 1080
         val screenH = 2400
 
-        // Top left
         assertEquals("top-left", PruningRules.posOf(Rect(50, 50, 150, 150), screenW, screenH))
-        // Center
         assertEquals("center", PruningRules.posOf(Rect(450, 1000, 600, 1200), screenW, screenH))
-        // Bottom right
         assertEquals("bottom-right", PruningRules.posOf(Rect(800, 2000, 1000, 2200), screenW, screenH))
     }
 

@@ -13,7 +13,6 @@ import com.niki914.zafiro.api.screen.SemanticToken
 import com.niki914.zafiro.api.screen.SemanticType
 import com.niki914.zafiro.api.screen.Target
 
-// 保护：快照版本与节点表一致；过期 token、注入失败不会被当成成功。
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -32,7 +31,6 @@ class A11yDisplayScreenTest {
         override suspend fun inject(action: PointerAction): ActionStatus = injectStatus
 
         override suspend fun settle(timeoutMs: Long) {
-            // Fake port 不需要真实硬件驱动等待稳定
         }
 
         override suspend fun readNodes(): List<NodeInfo> = readNodes("live")
@@ -70,12 +68,10 @@ class A11yDisplayScreenTest {
 
         val snapshot = screen.snapshot()
 
-        // 验证 Issue 1：Snapshot、NodeTable、Port 抓取的版本严格同源
         assertEquals(port.capturedVersion, snapshot.version)
         assertEquals(screen.nodes.version, snapshot.version)
         assertTrue(snapshot.yaml.contains("version: \"${snapshot.version}\""))
 
-        // 验证生成的 Token 可正常在 NodeTable 中反解
         val token = SemanticToken(snapshot.version, 0)
         assertEquals("Submit", screen.nodes.resolve(token)?.text)
     }
@@ -88,21 +84,18 @@ class A11yDisplayScreenTest {
 
         val staleToken = SemanticToken("stale_hex_123", 0)
 
-        // 验证 Issue 2：Scroll 遇到过期 Token 必须被 Screen 层拦截，不惊动底层驱动
         port.performCalled = false
         val scrollResult = screen.act(ScreenAction.Scroll(Target.Node(staleToken), forward = true))
         assertTrue(scrollResult is ActResult.Failed)
         assertEquals("NODE_STALE", (scrollResult as ActResult.Failed).code)
         assertFalse(port.performCalled)
 
-        // 验证 Issue 2：SetText 遇到过期 Token 同样被 Screen 层拦截
         port.performCalled = false
         val setTextResult = screen.act(ScreenAction.SetText(Target.Node(staleToken), "input text"))
         assertTrue(setTextResult is ActResult.Failed)
         assertEquals("NODE_STALE", (setTextResult as ActResult.Failed).code)
         assertFalse(port.performCalled)
 
-        // 对比：有效 Token 能够顺利抵达底层 perform
         val validToken = SemanticToken(snapshot.version, 0)
         port.performCalled = false
         val validScroll = screen.act(ScreenAction.Scroll(Target.Node(validToken), forward = true))

@@ -29,12 +29,6 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.ConcurrentHashMap
 
-/**
- * 基于 Android 无障碍服务的通用 [DisplayPort] 实现。
- *
- * 每一个 [A11yDisplayPort] 实例绑定唯一的 [displayId]，所有树遍历、手势注入与
- * 截图均通过该 ID 隔离路由，天然支持多屏并发。
- */
 open class A11yDisplayPort(
     override val displayId: Int,
     protected val driver: AccessibilityDriver = SystemAccessibilityDriver,
@@ -64,7 +58,7 @@ open class A11yDisplayPort(
     open suspend fun readNodes(version: String): List<NodeInfo> {
         var root = driver.getActiveWindowRoot(displayId)
         if (root == null) {
-            // 给窗口切换/弹窗销毁留出最多 150ms 重新附着的时间
+            // WHY: window transitions transiently return null root while reattaching.
             for (i in 1..3) {
                 delay(50L)
                 root = driver.getActiveWindowRoot(displayId)
@@ -96,15 +90,6 @@ open class A11yDisplayPort(
         return extracted.flatNodes
     }
 
-    /**
-     * 等待 UI 界面进入稳定静止状态。
-     *
-     * 结合了「初始缓冲（Dwell）+ 采样哈希对比 + 事件静默期」的三重检测：
-     * 1. 至少等待 [INITIAL_DWELL_MS]（200ms），让手势动作触发的转场动画启动、事件入队；
-     * 2. 每隔 50ms 采样一次当前屏幕的结构哈希；
-     * 3. 连续两次采样哈希一致，且该 display 过去 300ms 内未产生新无障碍事件，判定界面稳定并提前退出；
-     * 4. 若超过 [timeoutMs] 则超时退出保底，防止无限动画导致流程卡死。
-     */
     open suspend fun settle(timeoutMs: Long = DEFAULT_SETTLE_TIMEOUT_MS) {
         val startTime = uptime()
         val initialDwell = minOf(INITIAL_DWELL_MS, timeoutMs)
@@ -193,7 +178,6 @@ open class A11yDisplayPort(
                 if (node.isClickable && driver.performNodeAction(node, AccessibilityNodeInfo.ACTION_CLICK)) {
                     true
                 } else {
-                    // 无障碍节点不可点或点击失败，降级为中心坐标手势或 Shell 点击
                     val rect = AndroidRect()
                     node.getBoundsInScreen(rect)
                     val cx = rect.centerX().toFloat()
@@ -299,12 +283,13 @@ open class A11yDisplayPort(
                     return ActionStatus.Failed("UNSUPPORTED_GLOBAL_KEY_ON_VIRTUAL_SCREEN")
                 }
                 if (displayId == Display.DEFAULT_DISPLAY) {
+                    // WHY: maps KeyEvent keycodes (BACK=4, HOME=3, APP_SWITCH=187, NOTIFICATION=83, QUICK_SETTINGS=84) to AccessibilityService.GLOBAL_ACTION_* ints.
                     val globalAction = when (action.code) {
-                        4 -> 1 // GLOBAL_ACTION_BACK
-                        3 -> 2 // GLOBAL_ACTION_HOME
-                        187 -> 3 // GLOBAL_ACTION_RECENTS
-                        83 -> 4 // GLOBAL_ACTION_NOTIFICATIONS
-                        84 -> 5 // GLOBAL_ACTION_QUICK_SETTINGS
+                        4 -> 1
+                        3 -> 2
+                        187 -> 3
+                        83 -> 4
+                        84 -> 5
                         else -> null
                     }
                     if (globalAction != null && driver.performGlobalAction(globalAction)) {
@@ -331,7 +316,7 @@ open class A11yDisplayPort(
     }
 
     override suspend fun show(target: ShowTarget): ShowStatus {
-        // 应用启动（Intent/ActivityOptions）由外层业务或 Screen 门面执行，底层硬件驱动返回不支持
+        // WHY: app launching requires Intent/ActivityOptions at the Screen facade, not the raw DisplayPort.
         return ShowStatus.Failed("NOT_SUPPORTED_ON_PORT")
     }
 
@@ -361,46 +346,23 @@ open class A11yDisplayPort(
         const val SETTLE_SAMPLE_INTERVAL_MS = 50L
         const val EVENT_QUIET_PERIOD_MS = 300L
 
-        /**
-         * 针对副屏/虚拟屏幕做 Fast-Fail 拦截的系统全局按键黑名单。
-         *
-         * 数据来源与 AOSP 架构机制依据：
-         * 1. KEYCODE_HOME (3):
-         *    - AOSP 拦截点：`PhoneWindowManager.java#interceptKeyBeforeDispatching` 委派给
-         *      `DisplayHomeButtonHandler.java#handleHomeButton`，调用 `launchHomeFromHotKey`。
-         *    - 根因：`RootWindowContainer.java#startHomeOnTaskDisplayArea` 要求 display 必须具备
-         *      `supportsSystemDecorations()` 才能承载 Home。虚拟副屏默认无系统桌面，系统在回退机制中
-         *      会路由至 `DEFAULT_DISPLAY`，导致实体手机主屏退出当前前台 App 回到桌面。
-         * 2. KEYCODE_APP_SWITCH (187) 与 KEYCODE_RECENT_APPS (312):
-         *    - AOSP 拦截点：`PhoneWindowManager.java` 调用 `IStatusBarService.toggleRecentApps()`。
-         *    - 根因：多任务/最近任务界面属于 SystemUI 进程且仅在 `DEFAULT_DISPLAY` 上展示，虚拟屏无任务栈总览。
-         * 3. KEYCODE_NOTIFICATION (83) 与 KEYCODE_QUICK_SETTINGS (84):
-         *    - AOSP 拦截点：`IStatusBarService.expandNotificationsPanel()` / `expandSettingsPanel()`。
-         *    - 根因：通知抽屉与快捷设置面板是默认主屏专属系统级 UI。
-         * 4. KEYCODE_POWER (26), KEYCODE_SLEEP (223), KEYCODE_WAKEUP (224), KEYCODE_SOFT_SLEEP (276):
-         *    - AOSP 拦截点：`PhoneWindowManager.java#interceptKeyBeforeQueueing` 拦截整机电源与睡眠状态。
-         *    - 根因：电源键作用于整机硬件状态，不能在副屏中模拟。
-         * 5. KEYCODE_ASSIST (219) 与 KEYCODE_VOICE_ASSIST (231):
-         *    - AOSP 拦截点：`AssistUtils.launchAssistSession()`。
-         *    - 根因：语音助手会话与窗口仅在主屏绑定。
-         * 6. KEYCODE_VOLUME_UP (24), KEYCODE_VOLUME_DOWN (25), KEYCODE_VOLUME_MUTE (164):
-         *    - AOSP 拦截点：`AudioService` 全局音量流调节，无法被单独屏幕作用域隔离。
-         */
+        // WHY: AOSP routes global keys to DEFAULT_DISPLAY or whole-device hardware, so virtual displays fast-fail them to avoid disrupting the main screen.
+        // WHY: HOME=3, APP_SWITCH=187, RECENT_APPS=312, NOTIFICATION=83, QUICK_SETTINGS=84, POWER=26, SLEEP=223, WAKEUP=224, SOFT_SLEEP=276, ASSIST=219, VOICE_ASSIST=231, VOLUME=24/25/164.
         val GLOBAL_SYSTEM_KEYCODES: Set<Int> = setOf(
-            3,   // KEYCODE_HOME
-            187, // KEYCODE_APP_SWITCH
-            312, // KEYCODE_RECENT_APPS
-            83,  // KEYCODE_NOTIFICATION
-            84,  // KEYCODE_QUICK_SETTINGS
-            26,  // KEYCODE_POWER
-            223, // KEYCODE_SLEEP
-            224, // KEYCODE_WAKEUP
-            276, // KEYCODE_SOFT_SLEEP
-            219, // KEYCODE_ASSIST
-            231, // KEYCODE_VOICE_ASSIST
-            24,  // KEYCODE_VOLUME_UP
-            25,  // KEYCODE_VOLUME_DOWN
-            164, // KEYCODE_VOLUME_MUTE
+            3,
+            187,
+            312,
+            83,
+            84,
+            26,
+            223,
+            224,
+            276,
+            219,
+            231,
+            24,
+            25,
+            164,
         )
     }
 }

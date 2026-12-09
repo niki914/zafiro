@@ -5,24 +5,13 @@ import com.niki914.xposed.api.util.ContextProvider
 import java.io.File
 import kotlin.random.Random
 
-/**
- * 工具输出统一截断器，对齐 pi 的 truncateHead / truncateTail 语义：
- * - 行数 / 字节双限制（2000 行 / 50KB）先到先生效；
- * - head 永不截断完整行；tail 仅在首个输出行超字节限制时允许部分行；
- * - 字节计数为 UTF-8，截断边界不回退到半个字符。
- * 调用方负责在 [Truncation.truncated] 时附截断提示。
- */
+// WHY: enforces line and UTF-8 byte caps (first hit wins) without splitting multi-byte characters.
 object ToolOutputTruncator {
 
     private const val LOG_TAG = "niki914_zafiro_ToolOutputTruncator"
 
-    /** 截断导出目录（App 沙箱 filesDir 下），agent 可用 terminal 回读全量。 */
     const val EXPORT_DIR_NAME = "tool_output"
 
-    /**
-     * 生产默认导出目录：filesDir/tool_output。无 Context（单测）时返回 null
-     * （不导出），调用方无需各自接 ContextProvider。
-     */
     fun defaultExportDir(): File? {
         val context = ContextProvider.awaitIfAvailable() ?: return null
         return File(context.filesDir, EXPORT_DIR_NAME)
@@ -38,7 +27,6 @@ object ToolOutputTruncator {
         val totalBytes: Int,
     )
 
-    /** 保留开头。适合文档 / 文件类内容（如 SKILL.md）。 */
     fun truncateHead(
         content: String,
         maxLines: Int = DEFAULT_MAX_LINES,
@@ -61,7 +49,6 @@ object ToolOutputTruncator {
         return Truncation(kept.joinToString("\n"), truncated = true, lines.size, totalBytes)
     }
 
-    /** 保留结尾。适合命令执行类内容（结果 / 报错在末尾）。 */
     fun truncateTail(
         content: String,
         maxLines: Int = DEFAULT_MAX_LINES,
@@ -79,7 +66,7 @@ object ToolOutputTruncator {
             val lineBytes =
                 lines[index].toByteArray(Charsets.UTF_8).size + if (kept.isNotEmpty()) 1 else 0
             if (keptBytes + lineBytes > maxBytes) {
-                // 一个行都放不下时取该行尾部（UTF-8 安全，允许部分行）
+                // WHY: when a single line exceeds maxBytes, keep its UTF-8-safe tail.
                 if (kept.isEmpty()) {
                     val partial = takeLastUtf8(lines[index], maxBytes)
                     kept.addFirst(partial)
@@ -101,15 +88,6 @@ object ToolOutputTruncator {
         return String(bytes, start, bytes.size - start, Charsets.UTF_8)
     }
 
-    /**
-     * 统一入口：过滤全文，超限时导出全量文件并在提示中附绝对路径（对齐 pi）。
-     *
-     * @param fullContent 工具完整输出
-     * @param existingFile 输出已有落盘文件（如 Python 传输文件）：截断时直接
-     *   move 到导出目录（零拷贝）；null 时现场写入导出文件
-     * @param exportDir 导出目录（filesDir/tool_output），null 表示不导出（仅截断）
-     * @return 截断后内容（超限时末尾附 Full output 路径提示）
-     */
     fun filterForAgent(
         fullContent: String,
         existingFile: File? = null,
@@ -117,7 +95,7 @@ object ToolOutputTruncator {
     ): String {
         val truncation = truncateTail(fullContent)
         if (!truncation.truncated) {
-            // 传输文件消费完即删（未截断无需导出）
+            // WHY: delete the transfer file once consumed when output is not truncated.
             existingFile?.takeIf { it.exists() }?.delete()
             return fullContent
         }
@@ -137,17 +115,14 @@ object ToolOutputTruncator {
         }
     }
 
-    /** 把全量输出落到导出目录：优先 move 已有文件（零拷贝），否则现写。返回绝对路径。 */
     private fun exportTo(fullContent: String, existingFile: File?, exportDir: File?): String? {
         if (exportDir == null) return null
         return try {
             exportDir.mkdirs()
-            // 导出前先按保留策略回收旧文件，避免该目录无限增长
             ToolOutputRetention.prune(exportDir)
             val target = File(exportDir, exportFileName())
             if (existingFile != null && existingFile.exists()) {
                 if (!existingFile.renameTo(target)) {
-                    // 跨目录 rename 失败（罕见）：降级复制 + 删源
                     existingFile.copyTo(target, overwrite = true)
                     existingFile.delete()
                 }
@@ -160,7 +135,7 @@ object ToolOutputTruncator {
             )
             target.absolutePath
         } catch (e: Exception) {
-            // 导出失败不阻断主链路：截断提示照常返回，只是没有全量文件可回读
+            // WHY: export failure is non-fatal so the truncated output still reaches the agent.
             Logger.w(LOG_TAG, "tool output export failed: ${e.message}")
             null
         }
