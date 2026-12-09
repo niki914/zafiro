@@ -43,21 +43,6 @@ import com.niki914.uikit.infra.nav.TitleBarScrollState
 import com.niki914.uikit.screen.ZafiroScreen
 import com.niki914.uikit.screen.rememberZafiroScreenState
 
-// ══════════════════════════════════════════════════════════════════════
-// 设计稿 preview（仅预览，方案敲定后拆进正式实现）：
-//   1. ModelConfigRedesignPreview      —— 模型配置页改版全貌
-//        Access 块（Endpoint / Model / Protocol★ / API Key）
-//        + Saved Configuration 列表块（激活态 ◉、滑动删除）
-//        + System Prompt 全局块（从配置表单中拆出）
-//   2. GeneralSettingsRedesignPreview  —— 设置页新增分组（About 同款样式）
-//        Language Value Row★ / 启动时载入上次对话 toggle（默认关）
-//   3. SingleChoiceDialogPreview       —— 协议/语言共用选择弹窗
-//        面板内部自带 verticalScroll + heightIn 封顶（超长列表内部滚动，
-//        弹窗不会撑破），按钮只保留一个「取消」
-// 右上角入口：模型配置页 Refresh → Add（由 PageChrome rightAction 承担，
-// preview 里不渲染顶栏）。
-// ══════════════════════════════════════════════════════════════════════
-
 private val MOCK_PROTOCOLS = listOf(
     "deepseek",
     "openai-chat-completions",
@@ -66,7 +51,6 @@ private val MOCK_PROTOCOLS = listOf(
     "anthropic-messages",
 )
 
-/** 目标组件：ui-kit 的 SettingValueItem（version/protocol/language 三处共用）。 */
 @Composable
 private fun DesignValueRow(
     title: String,
@@ -104,13 +88,6 @@ private fun DesignValueRow(
     }
 }
 
-/**
- * 目标组件：Saved Configuration 行（preview 手绘版）。
- * ◉ = 当前生效配置；点击状态圆点 = 设为生效；行其余区域点击 = 加载进上方表单编辑。
- * 正式实现：整行包进 SwipeDismissSettingsItemCard（与记忆页同款左滑删除），
- * 该组件无前置图标槽位——◉ 状态届时改由标题侧徽标（如 "In use"）或 title 前缀表达；
- * 长按进入编辑态等交互到实现期再定。此处手绘以示意布局与激活视觉。
- */
 @Composable
 private fun DesignSavedConfigRow(
     title: String,
@@ -192,8 +169,6 @@ private fun ModelConfigRedesignPreview() {
                 .padding(horizontal = 20.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            // ── Access：正在编辑的那份配置（新建时为空白草稿态） ──
-            // 焦点处理沿用现封装（expandedField + onBackgroundTap 清焦），无需额外管理
             SettingsGroupCard {
                 SettingExpandableTextItem(
                     title = "Name",
@@ -260,7 +235,6 @@ private fun ModelConfigRedesignPreview() {
                 )
             }
 
-            // ── Saved Configuration：多份保存的接入配置 ──
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = "Saved Configuration",
@@ -281,7 +255,6 @@ private fun ModelConfigRedesignPreview() {
                 }
             }
 
-            // ── System Prompt：全局一份，不随 saved config 走 ──
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = "System Prompt",
@@ -311,7 +284,6 @@ private fun ModelConfigRedesignPreview() {
 private fun GeneralSettingsRedesignPreview() {
     BaseTheme {
         var loadLastConversation by remember { mutableStateOf(true) }
-        // 语言四选项（跟随系统 / 简体中文 / 繁體中文 / English）同协议弹窗形态，不另设 preview
 
         Column(
             modifier = Modifier
@@ -338,13 +310,6 @@ private fun GeneralSettingsRedesignPreview() {
     }
 }
 
-/**
- * 选择弹窗：协议/语言共用一个组件。要点：
- * - 列表直接放 ZafiroDialog content 内（面板自带 verticalScroll + 高度上限，
- *   不要自己再包 scroll 层）；
- * - actions 只有一个「取消」，选中项即点即应用即关闭；
- * - 弹窗必须在 ZafiroScreen 组合树内挂载（经 host portal 渲染遮罩才盖满全屏）。
- */
 @Preview(name = "Single Choice Dialog", showBackground = true, widthDp = 420, heightDp = 800)
 @Composable
 private fun SingleChoiceDialogPreview() {

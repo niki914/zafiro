@@ -15,11 +15,6 @@ import com.niki914.zafiro.app.ui.nav.SavedConfigDetailPage
 import com.niki914.zafiro.app.ui.nav.SavedConfigPromptEditPage
 import com.niki914.zafiro.app.ui.settings.form.EditableSettingsDetailChrome
 
-/**
- * 模型配置专属独立 System Prompt 编辑页。
- * 骨架复用 [FullScreenContentEditor]，状态绑定至父级 [ConfigureViewModel]。
- * 留空则回退至全局 Prompt，保存后随当前模型配置生效。
- */
 @Composable
 fun SavedConfigPromptEditContent(
     page: SavedConfigPromptEditPage,

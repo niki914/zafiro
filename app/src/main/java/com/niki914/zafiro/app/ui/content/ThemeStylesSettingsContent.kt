@@ -83,7 +83,6 @@ fun ThemeStylesSettingsContent(
         LocalScreenBackdrop provides null,
     ) {
         SettingsListPageContent {
-            // 1. 顶部置顶项：统一风格
             SettingsConnectedGroup {
                 item { shape, isStandalone, _ ->
                     SettingCardItem(
@@ -102,7 +101,6 @@ fun ThemeStylesSettingsContent(
 
             BareComponentDivider()
 
-            // 2. 顶栏背板与顶栏按钮配置项
             SettingsConnectedGroup(title = stringResource(R.string.ui_theme_group_layout)) {
                 item { shape, isStandalone, _ ->
                     ComponentSettingRow(
@@ -124,7 +122,6 @@ fun ThemeStylesSettingsContent(
                 }
             }
 
-            // 3. 搜索框 Preview（接入标准顶栏转场动效）
             BareComponentDivider()
 
             var searchQuery by remember { mutableStateOf("") }
@@ -178,7 +175,6 @@ fun ThemeStylesSettingsContent(
                     .height(ZafiroTopBarDefaults.ButtonSlotHeight),
             )
 
-            // 搜索栏配置项（单卡）
             SettingsConnectedGroup {
                 item { shape, isStandalone, _ ->
                     ComponentSettingRow(
@@ -191,7 +187,6 @@ fun ThemeStylesSettingsContent(
                 }
             }
 
-            // 4. 聊天输入栏（裸组件撑满宽度）
             BareComponentDivider()
 
             var composerText by remember { mutableStateOf("") }
@@ -204,7 +199,6 @@ fun ThemeStylesSettingsContent(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            // 聊天输入栏配置项（单卡）
             SettingsConnectedGroup {
                 item { shape, isStandalone, _ ->
                     ComponentSettingRow(
@@ -217,7 +211,6 @@ fun ThemeStylesSettingsContent(
                 }
             }
 
-            // 5. 开关（裸组件居中）
             BareComponentDivider()
 
             var switchChecked by remember { mutableStateOf(true) }
@@ -231,7 +224,6 @@ fun ThemeStylesSettingsContent(
                 )
             }
 
-            // 开关配置项（单卡）
             SettingsConnectedGroup {
                 item { shape, isStandalone, _ ->
                     ComponentSettingRow(
@@ -244,7 +236,6 @@ fun ThemeStylesSettingsContent(
                 }
             }
 
-            // 6. 滑块（裸组件撑满宽度）
             BareComponentDivider()
 
             var sliderValue by remember { mutableFloatStateOf(0.6f) }
@@ -254,7 +245,6 @@ fun ThemeStylesSettingsContent(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            // 滑块配置项（单卡）
             SettingsConnectedGroup {
                 item { shape, isStandalone, _ ->
                     ComponentSettingRow(
@@ -267,7 +257,6 @@ fun ThemeStylesSettingsContent(
                 }
             }
 
-            // 7. 输入框（裸组件撑满宽度）
             BareComponentDivider()
 
             var sampleText by remember { mutableStateOf("Zafiro") }
@@ -279,7 +268,6 @@ fun ThemeStylesSettingsContent(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            // 输入框配置项（单卡）
             SettingsConnectedGroup {
                 item { shape, isStandalone, _ ->
                     ComponentSettingRow(
@@ -292,7 +280,6 @@ fun ThemeStylesSettingsContent(
                 }
             }
 
-            // 8. 按钮组（裸组件撑满宽度）
             BareComponentDivider()
 
             Row(
@@ -319,7 +306,6 @@ fun ThemeStylesSettingsContent(
                 )
             }
 
-            // 按钮配置项（单卡）
             SettingsConnectedGroup {
                 item { shape, isStandalone, _ ->
                     ComponentSettingRow(
@@ -332,7 +318,6 @@ fun ThemeStylesSettingsContent(
                 }
             }
 
-            // 9. 加载动画（裸组件居中）
             BareComponentDivider()
 
             Box(
@@ -342,7 +327,6 @@ fun ThemeStylesSettingsContent(
                 ZafiroLoadingIndicator(size = 36.dp)
             }
 
-            // 加载指示器配置项（单卡）
             SettingsConnectedGroup {
                 item { shape, isStandalone, _ ->
                     ComponentSettingRow(
@@ -357,7 +341,6 @@ fun ThemeStylesSettingsContent(
 
             BareComponentDivider()
 
-            // 10. 动效与系统行为
             SettingsConnectedGroup(title = stringResource(R.string.ui_theme_group_system)) {
                 item { shape, isStandalone, _ ->
                     ComponentSettingRow(

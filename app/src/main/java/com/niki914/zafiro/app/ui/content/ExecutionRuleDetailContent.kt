@@ -203,7 +203,7 @@ private fun ExecutionRuleDetailContentBody(
         }
     }
 
-    // 生效时机：单选弹窗（SplitButton 四选项文本放不下，回归 PRD §3）
+    // WHY: uses a single-choice dialog because four mode labels overflow an inline SplitButton.
     val modeOptions = RuntimeExecutionRuleEnabledMode.entries.map { mode ->
         ExecutionRuleModeOption(mode, stringResource(mode.labelRes()))
     }

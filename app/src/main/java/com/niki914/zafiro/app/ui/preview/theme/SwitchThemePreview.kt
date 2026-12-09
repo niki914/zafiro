@@ -53,13 +53,11 @@ private fun SwitchThemeSample(title: String) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            // 1. 独立开关组（关、开、带图标/禁用）
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(24.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // 关
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = "关",
@@ -73,7 +71,6 @@ private fun SwitchThemeSample(title: String) {
                     )
                 }
 
-                // 开
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = "开",
@@ -87,7 +84,6 @@ private fun SwitchThemeSample(title: String) {
                     )
                 }
 
-                // 带图标（Checked 时显示 Check 图标）
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = "带图标",
@@ -110,7 +106,6 @@ private fun SwitchThemeSample(title: String) {
                     )
                 }
 
-                // 禁用
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = "禁用",
@@ -126,7 +121,6 @@ private fun SwitchThemeSample(title: String) {
                 }
             }
 
-            // 2. 真实集成：设置页卡片内的开关
             Text(
                 text = "设置卡片集成呈现：",
                 style = MaterialTheme.typography.bodySmall,

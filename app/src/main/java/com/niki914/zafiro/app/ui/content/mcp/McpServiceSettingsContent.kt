@@ -98,7 +98,6 @@ fun McpServiceSettingsContent(
                 })
             },
     ) {
-        // Block 1: 服务开关与运行状态
         SettingsConnectedGroup(title = stringResource(R.string.mcp_service_section_service)) {
             item { shape, isStandalone, _ ->
                 SettingToggleItem(
@@ -122,7 +121,6 @@ fun McpServiceSettingsContent(
                     McpServiceStatus.Stopped -> stringResource(R.string.mcp_service_status_stopped)
                     is McpServiceStatus.Error -> stringResource(R.string.mcp_service_status_error)
                 }
-                // 与运行中的 URL 同位置：出错时换成原因，点整行复制完整的错误栈
                 val statusSummary = when (val s = uiState.status) {
                     is McpServiceStatus.Running -> runningUrl
                     is McpServiceStatus.Error -> s.message
@@ -163,7 +161,6 @@ fun McpServiceSettingsContent(
             }
         }
 
-        // Block 2: 连接与鉴权
         SettingsConnectedGroup(title = stringResource(R.string.mcp_service_section_connection)) {
             item { shape, isStandalone, _ ->
                 Box(modifier = Modifier.bringIntoViewRequester(portBringIntoViewRequester)) {
@@ -217,7 +214,6 @@ fun McpServiceSettingsContent(
             }
         }
 
-        // Block 3: 工具集合
         SettingsGroupCard(
             items = uiState.tools,
             title = stringResource(R.string.mcp_service_section_tools),

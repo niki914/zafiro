@@ -45,9 +45,6 @@ import com.niki914.uikit.screen.ZafiroTopBar
 import com.niki914.uikit.screen.ZafiroTopBarDefaults
 import com.niki914.uikit.screen.internal.MaterialTopBarBackground
 
-/**
- * 模拟列表卡片内容，作为顶栏下方的衬底，以便直观对比顶栏与按钮的半透明/实体底色差异。
- */
 @Composable
 private fun SampleBackgroundContent() {
     Column(
@@ -73,9 +70,6 @@ private fun SampleBackgroundContent() {
     }
 }
 
-/**
- * 模拟主对话界面的模型切换胶囊，验证居中对齐与视觉平衡。
- */
 @Composable
 private fun PreviewHomeTitleChip(modelName: String = "Gemini 2.5 Flash") {
     Row(
@@ -135,7 +129,6 @@ private fun TopBarThemeContainer(
             SampleBackgroundContent()
         }
 
-        // Layer 2: Action bar background (毛玻璃/纯实体底色自适应过渡)
         if (isLiquid) {
             LiquidTopBarBackground(
                 contentBackdrop = contentBackdrop,
@@ -152,7 +145,6 @@ private fun TopBarThemeContainer(
             )
         }
 
-        // Layer 3: Action bar foreground (全局恒定三槽骨架)
         ZafiroTopBar(
             title = title,
             titleDirection = TitleDirection.Forward,

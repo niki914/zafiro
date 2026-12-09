@@ -67,11 +67,6 @@ import com.niki914.zafiro.repo.XRepo
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-/**
- * 外观与语言：深浅色模式、配色（[ThemeController] 驱动）+ 语言（[ThemeSettingsViewModel] 驱动）+ Markdown 缩放。
- *
- * 两项都是选中即落盘；onboarding 首次配置需要吸底按钮时，由调用方传 [contentBottomPadding] 留位。
- */
 private const val LANGUAGE_ROW_ID = "theme.language"
 private const val MARKDOWN_SCALE_ROW_ID = "theme.markdown_scale"
 private const val MODEL_CHOOSER_STYLE_ROW_ID = "theme.model_chooser_style"
@@ -91,12 +86,6 @@ private const val LANGUAGE_TAG_RU = "ru"
 private const val LANGUAGE_TAG_AR = "ar"
 private const val LANGUAGE_TAG_FA = "fa"
 
-/**
- * 引导外观页标题下的说明，同一行。
- * 右侧「导入数据」按全文占位并留出间距；左侧问句只拿剩余宽度，不够就省略。
- * 问句颜色对齐 [com.niki914.uikit.infra.component.PageDescriptionText]。
- * 「导入数据」用主题色加下划线。点它进入备份与恢复，返回逻辑与 Markdown 缩放相同。
- */
 @Composable
 private fun ExistingBackupHint(
     onImport: () -> Unit,
@@ -145,7 +134,6 @@ private fun ExistingBackupHint(
     }
 }
 
-/** 主题预设种子色（ARGB），顺序与 [ThemeColorLabelRes] 一一对应。 */
 internal val ThemeSeedColors: List<Int> = listOf(
     0xFFFEB4A7.toInt(), 0xFFFFB3C0.toInt(), 0xFFFCAAFF.toInt(), 0xFFB9C3FF.toInt(),
     0xFF62D3FF.toInt(), 0xFF44D9F1.toInt(), 0xFF52DBC9.toInt(), 0xFF78DD77.toInt(),
@@ -168,9 +156,7 @@ internal val ThemeColorLabelRes: List<Int> = listOf(
 )
 
 data class LanguageOption(
-    /** BCP-47 tag；空串 = 跟随系统。 */
     val tag: String,
-    /** 选项自身语言的显示名（跟随系统项用 res）。 */
     val label: String,
 )
 

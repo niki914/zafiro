@@ -53,10 +53,7 @@ import kotlinx.coroutines.launch
 import java.io.File
 import androidx.core.net.toUri
 
-/**
- * 网页还在组合树里时，壳层不要把整页录进毛玻璃。
- * 滑走动画结束前网页仍在树上，计数归零后才恢复录制。
- */
+// WHY: pause backdrop layer recording while any WebView remains in composition (including exit transitions) until activeCount reaches 0.
 internal class WebBackdropGate {
     var activeCount by mutableIntStateOf(0)
         private set

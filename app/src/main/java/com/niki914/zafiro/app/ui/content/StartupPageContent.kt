@@ -63,7 +63,7 @@ private const val LETTERS = "ZAFIRO"
 private val LetterFontSize = 96.sp
 private val LetterSpacing = 28.dp
 
-/** Persists across back-navigation so the demo only plays once per process lifetime. */
+// WHY: process-level flag ensures the auto-demo plays once per process lifetime across back-navigation.
 private var demoHasPlayed = false
 
 @Composable
@@ -79,11 +79,9 @@ fun StartupPageContent(
     var buttonCenterX by remember { mutableFloatStateOf(0f) }
     var buttonCenterY by remember { mutableFloatStateOf(0f) }
 
-    // Scroll progress: used for demo timing and button show/hide trigger
     val scrollProgress = if (scrollState.maxValue > 0)
         scrollState.value.toFloat() / scrollState.maxValue else 0f
 
-    // Cursor state
     val cursorAlpha = remember { Animatable(0f) }
     val cursorScale = remember { Animatable(1f) }
     var cursorPosX by remember { mutableFloatStateOf(0f) }
@@ -96,10 +94,8 @@ fun StartupPageContent(
     }
     val buttonScale = remember { Animatable(1f) }
 
-    // ---- Auto-demo animation (first visit only) ----
     if (!interactive) {
         LaunchedEffect(Unit) {
-            // Wait for container size — the Column layout depends on it
             snapshotFlow { containerHeightPx }
                 .first { it > 0f }
 
@@ -110,8 +106,6 @@ fun StartupPageContent(
             val lowerY = h * 0.72f
             val upperY = h * 0.28f
 
-            // Drives a pre-built trajectory frame by frame.
-            // Uses easeInOutSine for FLY, linear for TRANSLATE.
             suspend fun animateAlong(
                 trajectory: PointerCurveMath.Trajectory,
                 durationMs: Long = trajectory.totalDurationMs,
@@ -140,16 +134,13 @@ fun StartupPageContent(
                 }
             }
 
-            // Initial position
             cursorPosX = centerX
             cursorPosY = centerY
 
-            // Phase 1: cursor fades in (matches PointerOverlay FADE_DURATION_MS = 300ms)
             delay(500)
             cursorAlpha.animateTo(1f, tween(300))
             delay(300)
 
-            // Phase 2: cursor flies down to lower area (organic curve)
             val cw = containerWidthPx.toInt();
             val ch = containerHeightPx.toInt()
             animateAlong(
@@ -161,7 +152,6 @@ fun StartupPageContent(
             )
             delay(PointerCurveMath.SWIPE_GAP_MS)
 
-            // Phase 3: swipe up (straight line, NW heading), then list scrolls
             snapshotFlow { scrollState.maxValue }.first { it > 0 }
             animateAlong(
                 PointerCurveMath.buildTrajectory(
@@ -179,10 +169,8 @@ fun StartupPageContent(
             )
             delay(200)
 
-            // Ensure button layout coordinates are ready
             snapshotFlow { buttonCenterX }.first { it > 0f }
 
-            // Phase 4: cursor flies to button (organic curve)
             animateAlong(
                 PointerCurveMath.buildTrajectory(
                     cursorPosX, cursorPosY, cursorHeading,
@@ -191,7 +179,6 @@ fun StartupPageContent(
                 )
             )
 
-            // Phase 5: press — scale down immediately
             coroutineScope {
                 launch { cursorScale.animateTo(0.55f, tween(80)) }
                 launch { buttonScale.animateTo(0.94f, tween(80)) }
@@ -201,7 +188,6 @@ fun StartupPageContent(
         }
     }
 
-    // ---- Button show/hide animation ----
     val atBottom = scrollProgress >= 0.85f
     var buttonComposed by remember { mutableStateOf(false) }
     val buttonAlphaAnim = remember { Animatable(0f) }
@@ -253,7 +239,6 @@ fun StartupPageContent(
                 containerHeightPx = size.height.toFloat()
             }
     ) {
-        // Scrollable letter column — natural fling physics from verticalScroll
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -261,7 +246,6 @@ fun StartupPageContent(
                 .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Top spacer pushes first letter near screen center
             val topPadDp = with(density) {
                 if (containerHeightPx > 0f) (containerHeightPx * 0.35f / density.density).dp
                 else 0.dp
@@ -286,14 +270,13 @@ fun StartupPageContent(
                 Spacer(modifier = Modifier.height(LetterSpacing))
             }
 
-            // Bottom spacer — full screen height so S can scroll completely off screen
+            // WHY: full-screen bottom spacer lets the last letter scroll off-screen to trigger the 85% scroll threshold.
             val bottomPadDp = with(density) {
                 if (containerHeightPx > 0f) (containerHeightPx / density.density).dp else 0.dp
             }
             Spacer(modifier = Modifier.height(bottomPadDp))
         }
 
-        // Top edge fade
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -306,7 +289,6 @@ fun StartupPageContent(
                 )
         )
 
-        // Bottom edge fade
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -319,7 +301,6 @@ fun StartupPageContent(
                 )
         )
 
-        // Cursor — only visible during auto-demo
         if (!interactive) {
             val cursorHalfSizePx = with(density) { 40.dp.toPx() }.roundToInt()
             Image(
@@ -345,7 +326,6 @@ fun StartupPageContent(
             )
         }
 
-        // Button — animated show/hide, removed from composition when hidden
         if (buttonComposed) {
             Box(
                 modifier = Modifier

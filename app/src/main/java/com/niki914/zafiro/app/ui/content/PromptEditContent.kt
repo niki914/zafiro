@@ -14,10 +14,6 @@ import com.niki914.zafiro.app.ui.model.hasUnsavedChanges
 import com.niki914.zafiro.app.ui.model.unsavedFieldLabelRes
 import com.niki914.zafiro.app.ui.settings.form.EditableSettingsDetailChrome
 
-/**
- * System Prompt 整页编辑页：卡片点击进入，整页编辑 + 显式保存。
- * 骨架复用 [FullScreenContentEditor]（与 Skill 详情页同款）。
- */
 @Composable
 fun PromptEditContent(
     onBack: () -> Unit,
