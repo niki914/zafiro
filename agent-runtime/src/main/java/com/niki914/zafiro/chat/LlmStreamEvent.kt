@@ -10,17 +10,17 @@ sealed interface LlmStreamEvent {
         val delta: String,
         val fullText: String,
         val charsPerSecond: Float? = null,
-        /** 段起点：fullText 为新文本段坐标（从头累计），消费端据此重置段内状态（节流器等）。 */
+        // WHY: signals a new text segment where fullText resets from zero so consumers reset per-segment state.
         val isSegmentStart: Boolean = false,
     ) : LlmStreamEvent
 
-    /** 思考块开始/进行中：id 为回合内由 Mapper 分配的单调块标识（OKIA index 跨轮复用，不可作身份），text 为当前全量。 */
+    // WHY: id is a per-turn monotonic mapper ID because OKIA block indices are reused across turns.
     data class ThinkingStarted(
         val id: Int,
         val text: String,
     ) : LlmStreamEvent
 
-    /** 思考块完成（含被掐中断）：id 同上，text 为最终全量；宿主据此把 [Thinking] 切成 [Thought]。 */
+    // WHY: emitted on completion or interruption with final text so host takeover can transition Thinking to Thought.
     data class ThinkingEnded(
         val id: Int,
         val text: String,
@@ -30,8 +30,7 @@ sealed interface LlmStreamEvent {
         val call: ToolCallStatus,
     ) : LlmStreamEvent
 
-    /** 工具调用参数流式构建中：仅名字已知、参数未完整。UI 以 Running 占位（转圈、不可展开），
-     *  后续 [ToolRunning] 按 callId 原地更新为完整信息。 */
+    // WHY: emitted while tool arguments are still streaming; ToolRunning later updates the same callId in place.
     data class ToolPending(
         val call: ToolCallStatus,
     ) : LlmStreamEvent
@@ -39,7 +38,6 @@ sealed interface LlmStreamEvent {
     data class ToolSucceeded(
         val call: ToolCallStatus,
         val outputText: String? = null,
-        /** 工具返回的图片引用（view_image / screenshot 等），path 指向 image_cache 落盘文件。 */
         val images: List<ContentBlock.Image> = emptyList(),
     ) : LlmStreamEvent
 
@@ -50,18 +48,15 @@ sealed interface LlmStreamEvent {
     ) : LlmStreamEvent
 
     data class Error(
-        /** 原始错误文本；null = 无可用原文，消费端按 code/兜底文案渲染。 */
+        // WHY: null means no raw error text is available and consumers must render fallback copy from code.
         val message: String?,
         val throwable: Throwable? = null,
         val code: LlmErrorCode? = null,
-        /** RetryExhausted 专属：已耗尽的重试次数（来自 RetryScheduled 事件，非字符串解析）。 */
+        // WHY: populated only for RetryExhausted from RetryScheduled events, not string parsing.
         val attempts: Int? = null,
     ) : LlmStreamEvent
 
-    /**
-     * 传输层自动重试已排定（瞬时状态，不落盘）。UI 展示 retry 卡片，
-     * 下一个流事件到达即清除。reason 为原始错误文本（英文，来自上游/传输层）。
-     */
+    // WHY: transient transport retry state (not persisted); cleared when the next stream event arrives.
     data class Retrying(
         val attempt: Int,
         val maxAttempts: Int,
@@ -69,7 +64,7 @@ sealed interface LlmStreamEvent {
         val reason: String,
     ) : LlmStreamEvent
 
-    /** 回合正常结束（纯终态标记；显示文本一律以 TextDelta 累积为准）。 */
+    // WHY: terminal marker only; rendered text always comes from accumulated TextDelta events.
     data object Completed : LlmStreamEvent
 }
 
@@ -95,7 +90,7 @@ data class ToolCallStatus(
     val name: String,
     val label: String = name,
     val kind: ToolCallKind = ToolCallKind.Unknown,
-    /** 工具调用参数原始 JSON（进程内透传，UI 侧按工具名提取摘要预览；宿主路径不使用）。 */
+    // WHY: raw JSON passed in-process for UI summary extraction; host takeover path ignores it.
     val argumentsJson: String? = null,
 )
 

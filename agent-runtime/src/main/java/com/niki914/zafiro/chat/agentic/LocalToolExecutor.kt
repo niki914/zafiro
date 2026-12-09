@@ -22,18 +22,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
-/**
- * OKIA ToolExecutor 适配：把 Zafiro 本地工具（builtin + py）的执行接到
- * OKIA 工具循环。执行永不抛异常，总是产出 ToolCallOutcome（§5.5 契约）：
- * - 结果 JSON（BuiltinToolResult / CustomPyToolExecutor 输出）按 "ok" 字段拆解
- *   Success / Failure；文本协议结果（TextResultBuiltinTool）经
- *   TextToolResultCodec 拆解
- * - onInterrupt：本地工具未被框架调用（okia §8.18 Q1），实现为 Interrupted
- * - py_meta_tools write 成功且 enabled 时：注册进 inline 表并回调 host
- *   （D20 回合内注册：RealAgentLoop 每段现取 registry.snapshot()，同回合
- *   下一轮模型请求即可见新工具）
- * Design source: okia ToolExecutor 契约。
- */
+// WHY: execute() never throws; it always returns ToolCallOutcome per OKIA's ToolExecutor contract.
 class LocalToolExecutor(
     private val builtinToolExecutor: BuiltinToolExecutor = BuiltinToolExecutor(),
     private val customPyToolExecutor: CustomPyToolExecutor = CustomPyToolExecutor(),
@@ -76,11 +65,8 @@ class LocalToolExecutor(
         return decodeOutcome(raw)
     }
 
-    // TODO: 如果工具执行过程中已有部分流式输出，中断时应保留并拼接部分输出（如 "$partial\n\n[Tool execution was interrupted by user.]"）
     override fun onInterrupt(call: ToolCallContext): ToolCallOutcome =
         ToolCallOutcome.Interrupted(content = "Tool execution was interrupted by user.")
-
-    // ── 本地执行（builtin / py 路由）──────────────────────────────────
 
     private suspend fun executeLocal(name: String, argumentsJson: String): String {
         val startedAtMs = System.currentTimeMillis()
@@ -135,8 +121,6 @@ class LocalToolExecutor(
         ).toJsonString()
     }
 
-    // ── 结果 → ToolCallOutcome 拆解 ────────────────────────────────────────
-
     private fun decodeOutcome(raw: String): ToolCallOutcome {
         val json = try {
             Json.parseToJsonElement(raw).jsonObject
@@ -144,18 +128,14 @@ class LocalToolExecutor(
             null
         }
         if (json != null) {
-            // JSON 结构化错误判定复用统一解码器（error.code / ok=false / 非零
-            // exit_code，覆盖 Hermes 风格 terminal 结果）；无错误标记 = 成功
             val failure = LocalToolResultClassifier.failureMessage(raw)
             return if (failure != null) {
                 ToolCallOutcome.Failure(message = failure, content = raw)
             } else {
-                // 检查工具结果是否包含图片引用（如 view_image）
                 val images = extractImagesFromResult(json)
                 ToolCallOutcome.Success(content = raw, images = images)
             }
         }
-        // 非 JSON：文本协议工具结果（#!tool-result 头）
         val text = TextToolResultCodec.decode(raw)
         if (text != null) {
             return when (text.status) {
@@ -166,17 +146,12 @@ class LocalToolExecutor(
                 )
             }
         }
-        // 未知格式：保守成功，原文回喂模型（沿用旧运行时行为）
+        // WHY: unknown non-JSON, non-text-protocol output is treated as success and passed verbatim to the model.
         return ToolCallOutcome.Success(content = raw)
     }
 
-    // ── 图片引用提取 ──────────────────────────────────────────────────────────
-
-    /** 从 JSON 结果中提取图片引用（如果工具返回了 image 字段）。 */
-    /** 从 JSON 结果中提取图片引用列表（如果工具返回了 image 字段）。 */
     private fun extractImagesFromResult(json: JsonObject?): List<com.niki914.okia.message.ContentBlock.Image> {
         if (json == null) return emptyList()
-        // 支持 {"image": {"path": ..., "mime_type": ...}} 格式
         val imageObj = json["image"] as? JsonObject
             ?: (json["data"] as? JsonObject)?.get("image") as? JsonObject
             ?: return emptyList()
@@ -187,8 +162,6 @@ class LocalToolExecutor(
                 ?: "image/jpeg"
         return listOf(com.niki914.okia.message.ContentBlock.Image(path, mimeType))
     }
-
-    // ── py_meta_tools write 回合内注册（D20）────────────────────────────────
 
     private suspend fun registerInlinePyIfWritten(call: ToolCallContext, raw: String) {
         val result = try {
@@ -221,7 +194,6 @@ class LocalToolExecutor(
             timeoutMs = data["timeout_ms"]?.jsonPrimitive?.longOrNull ?: 30_000L,
         )
         inlineCustomPyTools[name] = tool
-        // host 注册回调（LLMController → OkiaConfig.toolRegistry）
         try {
             onCustomPyToolWritten(tool)
         } catch (throwable: Throwable) {

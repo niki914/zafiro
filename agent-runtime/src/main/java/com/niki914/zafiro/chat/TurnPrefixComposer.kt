@@ -8,11 +8,6 @@ import com.niki914.zafiro.api.model.FileRef
 import com.niki914.zafiro.api.text.FilesBlock
 import com.niki914.zafiro.api.text.TurnTextComposer
 
-/**
- * 回合前缀注入器。
- *
- * 负责构建文件块、异步任务完成通知块、以及 MCP 发现失败说明前缀。
- */
 internal class TurnPrefixComposer {
     private companion object {
         const val LOG_TAG = "niki914_zafiro_TurnPrefixComposer"
@@ -25,10 +20,7 @@ internal class TurnPrefixComposer {
         mcpNoticeSignature = null
     }
 
-    /**
-     * MCP 状态注入（#switch-refresh 配套）：send 前读发现快照，
-     * 对 Loading (Discovering/Idle) 与 Failed 服务器注入快照说明；按签名去重。
-     */
+    // WHY: deduplicates injected MCP status notices by state signature so identical loading/failed states are not repeated every turn.
     suspend fun mcpNotice(session: Okia?): String? {
         val okia = session ?: return null
         val servers = okia.getMcpDiscoverySnapshot().servers.values.filter { it.enabled }
@@ -54,7 +46,6 @@ internal class TurnPrefixComposer {
         return buildMcpNotice(loading = loading, failed = failed)
     }
 
-    /** 拼注入前缀：文件块 + 瞬态通知块，排成「块\n\n块」。 */
     fun buildInjectionPrefixes(
         files: List<FileRef>,
         mcpNotice: String?,
@@ -69,7 +60,6 @@ internal class TurnPrefixComposer {
         return prefixes.takeIf { it.isNotEmpty() }?.joinToString("\n\n")
     }
 
-    /** MCP 状态快照文案；格式对齐瞬态通知的元信息风格。 */
     fun buildMcpNotice(
         loading: List<McpServerDiscoverySnapshot> = emptyList(),
         failed: List<McpServerDiscoverySnapshot> = emptyList(),

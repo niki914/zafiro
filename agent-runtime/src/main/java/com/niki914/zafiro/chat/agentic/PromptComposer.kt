@@ -27,8 +27,6 @@ class PromptComposer {
         return PromptComposeResult(finalSystemPrompt = finalSystemPrompt)
     }
 
-    // --- Stable tier: identity, tools, skills, guidance (cacheable across turns) ---
-
     private fun buildStableTier(input: PromptComposerInput): String {
         val identity = input.additionalInstructions.trim().ifBlank { DEFAULT_AGENT_IDENTITY }
         val envBlock = renderEnvironmentBlock(input.sandboxPaths)
@@ -46,8 +44,6 @@ class PromptComposer {
         ).joinToString(separator = "\n\n")
     }
 
-    // --- Volatile tier: memory snapshot (per-session) ---
-
     private fun buildVolatileTier(input: PromptComposerInput): String? {
         val items = input.memoryItems.map(String::trim).filter(String::isNotBlank)
         if (items.isEmpty()) return null
@@ -55,8 +51,6 @@ class PromptComposer {
         val content = items.joinToString("\n§\n")
         return "$separator\nMEMORY\n$separator\n$content"
     }
-
-    // --- Tool context ---
 
     private fun renderToolContext(
         tools: ResolvedTools,
@@ -78,8 +72,6 @@ class PromptComposer {
             postfix = "\n</$tag>",
         ) { "- $it" }
     }
-
-    // --- Skill context ---
 
     private fun renderSkillContext(skills: List<RuntimeSkillMetadata>): String? {
         val entries = skills
@@ -119,9 +111,6 @@ class PromptComposer {
         }
     }
 
-    // --- Environment block ---
-
-    /** 私有存储路径提示块：告诉 Agent 这些目录可自由读写，零权限。 */
     private fun renderEnvironmentBlock(paths: Set<String>): String? {
         if (paths.isEmpty()) return null
         val pathList = paths.sorted().joinToString("\n") { "- $it" }
@@ -137,8 +126,6 @@ class PromptComposer {
         }
     }
 
-    // --- Helpers ---
-
     private fun hasBuiltinTool(input: PromptComposerInput, name: String): Boolean {
         return input.tools.builtinTools.any { it.name == name }
     }
@@ -148,8 +135,6 @@ class PromptComposer {
                 input.tools.customPyTools.isNotEmpty() ||
                 input.tools.mcpServers.any { it.enabled }
     }
-
-    // --- Guidance constants ---
 
     companion object {
         fun buildMemoryItems(config: RuntimeLlmConfig): List<String> {

@@ -17,20 +17,12 @@ import java.io.FileOutputStream
 import java.io.InputStream
 import java.security.MessageDigest
 
-/**
- * Android 侧图片 ingest 管线：读源 → 校验 → 收缩 → 重编码 → 落盘。
- * 产出统一为 JPEG q80、长边 ≤1600px、像素 ≤1.5MP。
- * 纯逻辑（魔数/尺寸计算等）在 [ImageFormat]，本类只做 Bitmap 编解码与 IO。
- */
 internal class ImageCodec(private val context: Context) {
 
-    /** 落盘图片的统一存储目录：filesDir/image_cache/（私有，零权限，Auto Backup 覆盖）。 */
     private val imagesDir: File
         get() = File(context.filesDir, "image_cache").apply {
             if (!exists()) mkdirs()
         }
-
-    // ── 公共入口 ─────────────────────────────────────────────────────────
 
     suspend fun ingestFile(path: String): IngestResult = withContext(Dispatchers.IO) {
         val file = File(path)
@@ -84,8 +76,6 @@ internal class ImageCodec(private val context: Context) {
         ingestBytes(bytes, mimeHint)
     }
 
-    // ── 核心管线 ─────────────────────────────────────────────────────────
-
     fun ingestBytes(bytes: ByteArray, mimeHint: String): IngestResult {
         if (bytes.size > ImageFormat.MAX_IMAGE_BYTES) {
             return IngestResult.Err(IngestError.TooLarge(bytes.size))
@@ -96,7 +86,6 @@ internal class ImageCodec(private val context: Context) {
             return IngestResult.Err(IngestError.UnsupportedFormat)
         }
 
-        // 1. 读真实尺寸（不分配像素）
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         val srcWidth = bounds.outWidth
@@ -107,30 +96,26 @@ internal class ImageCodec(private val context: Context) {
             bounds.outMimeType?.takeIf { it.isNotBlank() }?.let { ImageFormat.normalizeMime(it) }
                 ?: mimeHint
 
-        // 2. 计算目标尺寸 + 降采样
         val (targetW, targetH) = ImageFormat.targetSize(srcWidth, srcHeight)
         val options = BitmapFactory.Options().apply {
             inPreferredConfig = Bitmap.Config.ARGB_8888
             inSampleSize = ImageFormat.sampleSize(srcWidth, srcHeight, targetW, targetH)
         }
 
-        // 3. 解码
         val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
             ?: return IngestResult.Err(IngestError.DecodeFailed(null))
 
-        // 4-6 统一 try/finally：单一所有者 work，任何一步抛异常都在 finally 回收，
-        // 不泄漏中间位图（缩放 / 拍底各产生一个新 bitmap，旧图立即交接）
+        // WHY: single work reference ensures intermediate bitmaps are recycled on any exception.
         var work: Bitmap = decoded
         var result: IngestResult
         try {
-            // 4. 精确缩放（inSampleSize 只保证粗缩）
             if (work.width != targetW || work.height != targetH) {
                 val scaled = Bitmap.createScaledBitmap(work, targetW, targetH, true)
                 if (scaled !== work) work.recycle()
                 work = scaled
             }
 
-            // 5. JPEG q80 编码（alpha 拍白底：JPEG 无透明通道，直接压缩会按黑底合成）
+            // WHY: flatten alpha onto white before JPEG encoding because JPEG lacks alpha and defaults to black.
             if (work.hasAlpha()) {
                 val flattened =
                     Bitmap.createBitmap(work.width, work.height, Bitmap.Config.ARGB_8888)
@@ -153,7 +138,6 @@ internal class ImageCodec(private val context: Context) {
                 bos.toByteArray()
             }
 
-            // 6. 落盘
             result = IngestResult.Ok(persistJpeg(outBytes, targetW, targetH))
         } catch (e: Exception) {
             result = IngestResult.Err(IngestError.DecodeFailed(e))
@@ -163,11 +147,7 @@ internal class ImageCodec(private val context: Context) {
         return result
     }
 
-    /**
-     * SVG 光栅化：resvg（coil-resvg-android 经 Rust FFI），mask/filter/clipPath
-     * 全支持。显式宽高缺失时按 viewBox 纵横比推算，避免方形 fallback 压扁原图。
-     * 输出与其他 ingest 源一致：JPEG q80 落盘。
-     */
+    // WHY: derives missing explicit SVG dimensions from viewBox aspect ratio to avoid square distortion.
     private fun ingestSvg(raw: ByteArray): IngestResult {
         return try {
             SvgRenderer.fromData(raw).use { renderer ->
@@ -196,7 +176,7 @@ internal class ImageCodec(private val context: Context) {
         }
     }
 
-    /** resvg 输出 RGBA（非预乘）→ ARGB_8888 Bitmap（照抄库内 premultiply 模板）。 */
+    // WHY: resvg emits non-premultiplied RGBA bytes, requiring isPremultiplied = false during setPixels.
     private fun rgbaToBitmap(rgba: ByteArray, width: Int, height: Int): Bitmap {
         val pixels = IntArray(width * height)
         for (i in pixels.indices) {
@@ -214,17 +194,7 @@ internal class ImageCodec(private val context: Context) {
         return bitmap
     }
 
-    /**
-     * JPEG 落盘（tmp+rename，rename 失败回退直接写）→ StoredImage。
-     *
-     * 命名：SHA-256 截断前 8 字符（32-bit hex）。
-     * - 去重语义保留：ingest 管线对输入统一重编码（JPEG q80，长边 ≤1600），
-     *   同编码结果命中同一文件。fork 复制消息树但不重 ingest，path 字面量
-     *   共享，文件也只存一份。
-     * - 文件名长度 68 → 12（含扩展名）。
-     * - 碰撞概率 2^-32 ≈ 2.3×10^-10，缓存规模几百张，比 SSD 坏道概率还低。
-     *   全写 64 字符是密码学级别的碰撞概率（2^-256），对图片缓存是过度保险。
-     */
+    // WHY: uses 8-char SHA-256 prefix for content-addressed dedup across forks while keeping cache filenames short.
     private fun persistJpeg(bytes: ByteArray, width: Int, height: Int): StoredImage {
         val hash = sha256(bytes).take(8)
         val file = File(imagesDir, "$hash.jpg")
@@ -239,21 +209,18 @@ internal class ImageCodec(private val context: Context) {
         return StoredImage(file.absolutePath, "image/jpeg", width, height, bytes.size)
     }
 
-    // ── URI 读取 ─────────────────────────────────────────────────────────
-
     private class UriReadResult(val bytes: ByteArray?, val tooLarge: Boolean = false) {
         fun hasContent(): Boolean = bytes != null && bytes.isNotEmpty()
     }
 
     private fun readBytesFromUri(uri: Uri): UriReadResult {
         val resolver = context.contentResolver
-        // 尝试 1：标准流
         resolver.openInputStream(uri)?.use { input ->
             val read = input.readBytesLimited()
             if (read.tooLarge) return UriReadResult(null, tooLarge = true)
             if (read.hasContent()) return read
         }
-        // 尝试 2：文件描述符（部分 ROM 只支持）
+        // WHY: fallback to openFileDescriptor because some ROMs fail openInputStream on content URIs.
         resolver.openFileDescriptor(uri, "r")?.use { pfd ->
             ParcelFileDescriptor.AutoCloseInputStream(pfd).use { input ->
                 val read = input.readBytesLimited()
@@ -264,7 +231,6 @@ internal class ImageCodec(private val context: Context) {
         return UriReadResult(null)
     }
 
-    /** 读满流；超 12MB → (null, tooLarge=true)；读失败 → (null, false)。 */
     private fun InputStream.readBytesLimited(): UriReadResult {
         return try {
             val output = ByteArrayOutputStream()
@@ -298,9 +264,6 @@ internal class ImageCodec(private val context: Context) {
     }
 }
 
-// ── 产出模型 ─────────────────────────────────────────────────────────────
-
-/** ingest 后的落盘图片元数据。 */
 internal data class StoredImage(
     val path: String,
     val mimeType: String,
@@ -309,7 +272,6 @@ internal data class StoredImage(
     val bytes: Int,
 )
 
-/** ingest 结果：成功 / 失败（[IngestError] 分类）。 */
 internal sealed interface IngestResult {
     data class Ok(val image: StoredImage) : IngestResult
     data class Err(val error: IngestError) : IngestResult

@@ -42,9 +42,6 @@ object TerminalSessionPool {
     private const val PUBLIC_HANDLE_LENGTH = 4
     private const val MAX_HANDLE_GENERATION_ATTEMPTS = 64
     private const val DEFAULT_INTERACTIVE_READ_MAX_BYTES = 8192
-
-    // 与 ToolOutputTruncator.DEFAULT_MAX_BYTES 对齐；readSession 截断由统一入口处理并导出全量
-    // FIXME(async-refactor): 异步轮询链路重构时一并收口 readSession 的上限与导出语义
     private const val DEFAULT_READ_MAX_BYTES = ToolOutputTruncator.DEFAULT_MAX_BYTES
     private const val GENERATED_HANDLE_COLLISION_MESSAGE = "Generated session handle collision."
     private val PUBLIC_HANDLE_REGEX: Regex = Regex("^[0-9a-f]{4}$")
@@ -415,10 +412,7 @@ object TerminalSessionPool {
         }
     }
 
-    /**
-     * 会话生死：池里还在，且交互流没有终结，且底层会话未退出。
-     * SSH 远端掉线 / 本地 shell 退出时，仅靠池条目存在与否会把僵尸会话当成活的。
-     */
+    // WHY: checks both session liveness and stream termination so dropped SSH or exited shells are not treated as alive.
     fun isSessionAlive(session: String): Boolean {
         // githooks:ignore monitor-lock 与既有锁域同源：sessions / interactiveStates / ended 都由本对象锁保护
         return synchronized(lock) {
@@ -591,14 +585,11 @@ object TerminalSessionPool {
         synchronized(lock) {
             asyncStates[session] = state
         }
-        // Register the completion callback BEFORE start() so the Lazy coroutine
-        // cannot complete before the callback is attached.
+        // WHY: attach invokeOnCompletion before start() on the lazy job so completion cannot race ahead of the callback.
         execJob.invokeOnCompletion { cause ->
             if (cause == null) {
-                // Normal completion (not cancelled): store result, release Mutex, enqueue notification.
                 onAsyncCompleted(session, state)
             } else {
-                // Cancelled: still release resources.
                 completeAsync(session, state)
             }
         }
@@ -616,11 +607,8 @@ object TerminalSessionPool {
         mode: TerminalReadMode = TerminalReadMode.DELTA,
         maxBytes: Int = DEFAULT_READ_MAX_BYTES,
     ): TerminalReadOutcome {
-        // 1. Check the session exists and belongs to this tenant.
         val entry = getTenantSession(session) ?: return TerminalReadOutcome.SessionNotFound(session)
-        // 完成字段、异常结果与 asyncStates 必须在同一个监视器临界区里取快照：
-        // onAsyncCompleted 是“先在 state.lock 下写完成字段、再单独进 lock 从 asyncStates 移除”
-        // 两段临界区，分开读会落在两者之间，把刚跑完的任务误判成 NotBackground。
+        // WHY: snapshot completion fields and asyncStates under one lock so a just-finished task cannot be misclassified as NotBackground.
         val snapshot = synchronized(lock) {
             ReadSnapshot(
                 result = entry.completedResult,
@@ -634,7 +622,6 @@ object TerminalSessionPool {
         val completedFailure = snapshot.failure
         val completedElapsed = snapshot.elapsedSeconds
         val completedUnexpectedError = snapshot.unexpectedError
-        // 2. Completed with a result.
         if (completedResult != null) {
             val output = truncateOutput(mergedOutput(completedResult), maxBytes, exportDir())
             return if (completedResult.timedOut) {
@@ -652,7 +639,6 @@ object TerminalSessionPool {
                 )
             }
         }
-        // 3. Completed with a failure.
         if (completedFailure != null) {
             return TerminalReadOutcome.Exited(
                 session = session,
@@ -661,7 +647,6 @@ object TerminalSessionPool {
                 elapsedSeconds = completedElapsed,
             )
         }
-        // 3b. Completed with an unexpected error (exception thrown inside exec).
         if (completedUnexpectedError != null) {
             return TerminalReadOutcome.Crashed(
                 session = session,
@@ -669,7 +654,6 @@ object TerminalSessionPool {
                 elapsedSeconds = completedElapsed,
             )
         }
-        // 4. Still running: partial output (delta or snapshot).
         val asyncState = snapshot.asyncState
         if (asyncState != null) {
             val output = synchronized(asyncState.lock) {
@@ -693,15 +677,9 @@ object TerminalSessionPool {
                 elapsedSeconds = elapsedSeconds(asyncState.startTimeMs),
             )
         }
-        // 5. Exists but neither running nor completed: not a background task.
         return TerminalReadOutcome.NotBackground(session)
     }
 
-    /**
-     * Drains and clears the queued background-completion notifications
-     * (enqueued when notify_on_complete is set), for injection into the next
-     * user message by the upper layer.
-     */
     fun drainPendingNotifications(): List<String> {
         return synchronized(lock) {
             val list = pendingNotifications.toList()
@@ -781,7 +759,6 @@ object TerminalSessionPool {
         return outcome
     }
 
-    /** 释放指定租户/会话内部打开的所有终端会话（不波及其他并发 Agent）。 */
     suspend fun closeTenantSessions(tenantId: String): Int =
         kotlinx.coroutines.withContext(AgentTenantContext(tenantId)) {
             val targetSessions = synchronized(lock) {
@@ -908,8 +885,7 @@ object TerminalSessionPool {
                 entry.session.stream.collect { chunk ->
                     // githooks:ignore monitor-lock 采集缓冲由 interactiveState 自己的锁保护，与读取侧同源
                     synchronized(state.lock) {
-                        // stdout/stderr 按到达顺序写进同一条流：读取与偏移都只建立在这一条流上。
-                        // 分两个缓冲再由上层拼接时，两侧各自增长会让绝对偏移互相平移，哨兵窗口错位。
+                        // WHY: stdout and stderr append into one arrival-ordered buffer so delta offsets never drift relative to each other.
                         state.text.append(chunk.text)
                         state.outputSequence += 1L
                     }
@@ -917,7 +893,6 @@ object TerminalSessionPool {
                 // githooks:ignore monitor-lock 同上
                 synchronized(state.lock) { state.ended = true }
             }.onFailure {
-                // 流异常结束同样视为会话终结（SSH 断连等）
                 // githooks:ignore monitor-lock 同上
                 synchronized(state.lock) { state.ended = true }
             }
@@ -927,12 +902,6 @@ object TerminalSessionPool {
         }
     }
 
-    /**
-     * Invoked by [execJob]'s invokeOnCompletion callback on normal (non-cancelled)
-     * completion. Stores the finished result/failure into the session entry so that
-     * [readSession] can serve it later, releases the execution Mutex via
-     * [completeAsync], and enqueues a notification when notify_on_complete is set.
-     */
     private fun onAsyncCompleted(session: String, state: AsyncState) {
         val completionTime = System.currentTimeMillis()
         synchronized(state.lock) {
@@ -951,9 +920,7 @@ object TerminalSessionPool {
                 entry.completedElapsedSeconds = elapsed
             }
         }
-        // Release Mutex + cancel collector + remove asyncState (never blocked on Agent poll).
         completeAsync(session, state)
-        // If notify_on_complete, enqueue the notification for the next user message.
         if (state.notifyOnComplete) {
             val entry = synchronized(lock) { sessions[session] } ?: return
             val result = entry.completedResult
@@ -990,15 +957,10 @@ object TerminalSessionPool {
         }
     }
 
-    /**
-     * 后台轮询输出统一过滤：截断 + 全量导出（FIXME(async-refactor): 异步
-     * 轮询重构时收口此处；DELTA 模式增量导出语义待重新设计）。
-     */
     private fun truncateOutput(text: String, maxBytes: Int, exportDir: File?): String {
         return ToolOutputTruncator.filterForAgent(fullContent = text, exportDir = exportDir)
     }
 
-    /** 截断导出目录（filesDir/tool_output）；无 Context（单测）时返回 null（不导出）。 */
     internal var exportDirOverride: File? = null
 
     private fun exportDir(): File? =
@@ -1036,10 +998,6 @@ private data class RuntimeHolder(
     val scope: CoroutineScope,
 )
 
-/**
- * [TerminalSessionPool.readSession] 的一次性状态快照。五个字段必须原子读取：
- * 分成多次取锁会让“任务刚完成”这个瞬间既看不到完成结果、也看不到运行态。
- */
 private data class ReadSnapshot(
     val result: CommandResult?,
     val failure: TerminalFailure?,
@@ -1076,7 +1034,7 @@ internal interface TerminalSessionPort {
     val id: String
     val stream: Flow<TerminalTextChunk>
 
-    /** 会话是否仍活着（shell 退出 / SSH 断连后为 false）。默认 true，兼容不感知状态的实现。 */
+    // WHY: defaults to true for implementations that do not track shell/SSH exit state.
     val isAlive: Boolean get() = true
 
     suspend fun exec(command: String, timeoutMillis: Long): TermResult<CommandResult>
@@ -1170,11 +1128,9 @@ private data class AsyncState(
 private data class InteractiveState(
     val inputLock: Mutex,
     val lock: Any,
-    /** 到达序合并输出流。 */
     val text: StringBuilder = StringBuilder(),
     val writeResults: MutableMap<String, InteractiveWriteResult> = linkedMapOf(),
     var collectorJob: Job? = null,
-    /** 输出流已完结（会话退出/断连）。 */
     var ended: Boolean = false,
     var deltaOffset: Int = 0,
     var inputSequence: Long = 0L,
