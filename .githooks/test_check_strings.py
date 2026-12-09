@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""check_strings.py 的单元测试：全部是纯函数与内存结构，不碰真实 git。
-
-    python3 .githooks/test_check_strings.py
-"""
-
 from __future__ import annotations
 
 import unittest

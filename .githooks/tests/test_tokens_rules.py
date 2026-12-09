@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""Token 与单文件体积限制规则单元测试。"""
-
 from __future__ import annotations
 
 import sys

@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""多语言资源对齐与 UI 文案规则单元测试。"""
-
 from __future__ import annotations
 
 import sys
@@ -104,7 +102,6 @@ class AlignmentIntegrationTest(unittest.TestCase):
             "app/src/main/res/values-en/strings.xml": target_xml,
         }
 
-        # Mock discovery via dummy root
         from checks.strings_rules import ModuleReport, TargetLanguageReport
         rep = ModuleReport(
             res_dir="app/src/main/res",

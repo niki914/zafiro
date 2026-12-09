@@ -1,8 +1,3 @@
-"""单文件 Token 上限与尺寸守护检查（保护模型注意力，降低代码冲突，践行单一职责）。
-
-只依赖 Python 标准库。限制单文件上限为 5,000 Tokens（20,000 Bytes）。
-"""
-
 from __future__ import annotations
 
 import re
@@ -15,7 +10,7 @@ from core.models import Category, CheckResult, Finding, Rule, Severity
 
 TOKEN_LIMIT = 5000
 BYTES_PER_TOKEN = 4
-BYTE_LIMIT = TOKEN_LIMIT * BYTES_PER_TOKEN  # 20,000 Bytes
+BYTE_LIMIT = TOKEN_LIMIT * BYTES_PER_TOKEN
 
 TARGET_SUFFIX = ".kt"
 
@@ -60,29 +55,24 @@ class Violation:
 
 
 def calculate_tokens(bytes_size: int) -> int:
-    """按 Tokens = bytes / 4 换算 token 数量。"""
     return max(0, bytes_size) // BYTES_PER_TOKEN
 
 
 def is_excluded_prefix(path: str, prefixes: tuple[str, ...] = EXCLUDE_PREFIXES) -> bool:
-    """检查是否属于排除路径（如第三方库 libs/、构建产物 build/）。"""
     return any(path.startswith(prefix) for prefix in prefixes)
 
 
 def is_codegen_filename(path: str) -> bool:
-    """根据文件名命名特征判断是否为生成文件。"""
     filename = Path(path).name
     return CODEGEN_NAME_PATTERNS.search(filename) is not None
 
 
 def is_codegen_header(header_snippet: str) -> bool:
-    """检查文件头部片段是否包含生成代码标记。"""
     lower = header_snippet.lower()
     return any(marker in lower for marker in CODEGEN_HEADER_MARKERS)
 
 
 def format_splitting_recipes(violations: list[Violation]) -> str:
-    """分场景拆解操作建议文本。"""
     lines = [
         "🛠️ 分场景拆分实操指引 (Step-by-Step Splitting Recipes)：",
         "  1. Compose UI 页面拆解：抽离子组件布局（*Header.kt, *List.kt）、迁移 @Preview 至 *Previews.kt",
@@ -94,7 +84,6 @@ def format_splitting_recipes(violations: list[Violation]) -> str:
 
 
 def print_stat(violations: list[Violation], total_scanned: int) -> int:
-    """输出按模块统计的超标文件概览。"""
     from collections import defaultdict
     per_module: dict[str, list[Violation]] = defaultdict(list)
     for v in violations:
@@ -122,7 +111,6 @@ def check_token_limits(
     content_getter: Callable[[str], str],
     active_rules: set[str] | None = None,
 ) -> CheckResult:
-    """执行文件体积与 Token 上限检查。"""
     if active_rules is not None and RULE_NAME not in active_rules:
         return CheckResult(findings=[], ignored=0, scanned_count=len(paths))
 
