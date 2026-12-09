@@ -1,4 +1,3 @@
-// 保护：协程取消与线程中断信号不被通用异常捕获工具吞掉，保证结构化并发正常传播
 // githooks:ignore-file bare-catch 单测：在此断言异常抛出与捕获
 package com.niki914.zafiro.api.util
 
@@ -28,7 +27,6 @@ class CoroutinesExtTest {
 
     @Test
     fun runCatchingCancellable_rethrowsTimeoutCancellationException() {
-        // TimeoutCancellationException 继承自 CancellationException，必须同样逃逸供外部 withTimeout 感知
         try {
             kotlinx.coroutines.runBlocking {
                 runCatchingCancellable {
@@ -45,7 +43,8 @@ class CoroutinesExtTest {
 
     @Test
     fun runCatchingCancellable_rethrowsInterruptedExceptionAndRestoresInterruptStatus() {
-        Thread.interrupted() // 清空可能残留的中断状态
+        // WHY: clear thread interrupt flag before and after testing InterruptedException propagation.
+        Thread.interrupted()
         try {
             runCatchingCancellable {
                 throw InterruptedException("thread interrupted")
@@ -55,7 +54,7 @@ class CoroutinesExtTest {
             assertTrue(e is InterruptedException)
             assertTrue(Thread.currentThread().isInterrupted)
         } finally {
-            Thread.interrupted() // 测试收尾清理中断状态
+            Thread.interrupted()
         }
     }
 

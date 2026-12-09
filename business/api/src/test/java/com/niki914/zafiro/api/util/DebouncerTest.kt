@@ -1,4 +1,3 @@
-// 保护：高频输入下的任务合并与延时触发，防止未防抖连击导致重复请求或在途任务丢失
 package com.niki914.zafiro.api.util
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi

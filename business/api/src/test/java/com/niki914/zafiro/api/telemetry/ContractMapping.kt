@@ -1,9 +1,6 @@
 package com.niki914.zafiro.api.telemetry
 
-/**
- * 服务端 `MAPPING` 的 kotlin 名字，以及这些名字在核对时要相等的字面量。
- * 值来自服务端 constants 里 `MAPPING` 右边的表达式算出来的结果。
- */
+// WHY: values mirror the evaluated right-hand sides of the server-side MAPPING constants.
 internal data class MappedConst(val kotlin: String, val value: Any)
 
 internal val SERVER_MAPPING: List<MappedConst> = listOf(

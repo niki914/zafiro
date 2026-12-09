@@ -1,9 +1,6 @@
 package com.niki914.zafiro.api.telemetry
 
-/**
- * 埋点契约常量，与 `telemetry-contract/contract.yaml` 同一份数值。
- * 每一项都是字面量，供核对脚本按行读取。
- */
+// WHY: every entry must remain a single-line literal matching telemetry-contract/contract.yaml for contract check scripts.
 object TelemetryContract {
     const val SCHEMA_VERSION = 1
     const val CONTRACT_VERSION = 1
