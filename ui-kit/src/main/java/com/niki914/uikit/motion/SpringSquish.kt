@@ -10,10 +10,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 
-/**
- * Material 3 Expressive 风格的核心按压动效：
- * 当处于按下状态时进行微缩放（例如按钮 0.92f，输入框容器 0.985f），抬手时利用弹簧物理回弹。
- */
 @Composable
 fun Modifier.springSquish(
     interactionSource: InteractionSource,

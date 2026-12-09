@@ -21,7 +21,6 @@ sealed class ScreenOp {
         val limit: Int = 10,
     ) : ScreenOp()
 
-    // shell ops
     data class ShellTap(val x: Int, val y: Int) : ScreenOp()
     data class ShellLongClick(val x: Int, val y: Int) : ScreenOp()
     data class ShellSwipe(
@@ -65,7 +64,7 @@ fun parseArguments(argumentsJson: String): Result<ScreenOpArgs> {
             IllegalArgumentException("Missing required field: operation.")
         )
 
-    // Backward compat: old delay_ms field maps to wait_mode "delay"
+    // WHY: delay_ms maps to wait_mode="delay" when wait_mode is omitted.
     val hasExplicitWaitMode = obj.contains("wait_mode") || obj.contains("delay_ms")
     val waitMsField = obj["wait_ms"]?.jsonPrimitive?.contentOrNull
     val delayMsField = obj["delay_ms"]?.jsonPrimitive?.contentOrNull

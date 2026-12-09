@@ -52,12 +52,6 @@ import com.niki914.uikit.motion.springSquish
 private val normalButtonShape: Shape = G2FieldShape(50.dp)
 private val expressiveButtonShape: Shape = G2FieldShape(20.dp)
 
-/**
- * Material 3 / Material 3 Expressive 规范实心主按钮：
- * - 尺寸规范：默认 56dp 大操作槽位，16dp 水平内边距（符合 M3 Expressive Recommended 标准）；
- * - 状态分级：高对比度主操作底座（Filled Button，primary 容器色 + onPrimary 文字色）；
- * - 表现力支持：当为 [ThemeStyle.Material3Expressive] 时，采用 Squircle（G2 表现力圆角）并叠加 [springSquish] 弹簧按压物理反馈，加载态使用花瓣 LoadingIndicator。
- */
 @Composable
 fun MaterialButton(
     text: String,
@@ -75,7 +69,6 @@ fun MaterialButton(
     val isExpressive = themeStyle == ThemeStyle.Material3Expressive
     val interactionSource = remember { MutableInteractionSource() }
 
-    // 形状 Token：经典 M3 为标准胶囊，M3E 为表现力 Squircle 圆角
     val buttonShape: Shape = if (isExpressive) expressiveButtonShape else normalButtonShape
 
     val motionModifier = if (isExpressive && enabled && !isLoading) {
@@ -131,11 +124,6 @@ fun MaterialButton(
     }
 }
 
-/**
- * Material 3 / Material 3 Expressive 规范中对比色调按钮（次操作 / Tonal Button）：
- * - 色彩规范：中对比度底板（FilledTonalButton，默认 primaryContainer 或 surfaceContainerHighest）；
- * - 动效与形状：MD3 为胶囊 + Ripple，MD3E 为 Squircle + 弹簧弹性微缩放。
- */
 @Composable
 fun MaterialTonalButton(
     text: String,
@@ -218,12 +206,6 @@ fun MaterialTonalButton(
     }
 }
 
-/**
- * Material 3 / Material 3 Expressive 规范滚动到底部悬浮按钮（ScrollToBottom FAB）：
- * - 纯原生 Canvas 渲染，不依赖离屏 Backdrop，零额外 GPU 开销；
- * - 40dp 紧凑圆形底座 + 表面高反差阴影 + 浅灰边框；
- * - MD3 采用水波纹反馈，MD3E 叠加弹性按压缩放。
- */
 @Composable
 fun MaterialScrollToBottomButton(
     visible: Boolean,

@@ -12,11 +12,6 @@ import com.niki914.uikit.base.resolvedUiStyle
 import com.niki914.uikit.infra.component.MaterialTintLiquidButton
 import com.niki914.uikit.infra.component.TintLiquidButton
 
-/**
- * 通用主操作按钮门面（统一三模分流）：
- * - [ThemeStyle.LiquidGlass]: 胶囊毛玻璃折射与按压拖拽形变（[MaterialTintLiquidButton]）；
- * - [ThemeStyle.Material3] / [ThemeStyle.Material3Expressive]: M3 规范高对比实心按钮（[MaterialButton]，零 Backdrop 性能损耗，MD3E 叠加弹性弹簧反馈）。
- */
 @Composable
 fun ZafiroButton(
     text: String,
@@ -62,11 +57,6 @@ fun ZafiroButton(
     }
 }
 
-/**
- * 通用次操作 / 色调按钮门面（统一三模分流）：
- * - [ThemeStyle.LiquidGlass]: 柔和毛玻璃底板与阻尼拖拽反馈（[TintLiquidButton]）；
- * - [ThemeStyle.Material3] / [ThemeStyle.Material3Expressive]: M3 规范色调按钮（[MaterialTonalButton]，MD3E 支持 Squircle 与弹性触觉）。
- */
 @Composable
 fun ZafiroTonalButton(
     text: String,

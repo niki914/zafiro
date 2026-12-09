@@ -16,11 +16,6 @@ import com.niki914.uikit.base.resolvedUiStyle
 import com.niki914.uikit.infra.component.MaterialTintLiquidButton
 import com.niki914.uikit.motion.springSquish
 
-/**
- * 通用弹窗动作按钮：
- * - LiquidGlass 态：胶囊背景、平分或铺满整行宽度；
- * - Material3 / Material3Expressive 态：高对比实心底板（主操作为 Filled Button，次操作为 FilledTonal Button），靠右对齐；MD3E 模式叠加弹簧按压微反馈。
- */
 @Composable
 fun RowScope.ZafiroDialogButton(
     text: String,

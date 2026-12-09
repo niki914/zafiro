@@ -13,11 +13,6 @@ import com.niki914.uikit.base.resolvedUiStyle
 import com.niki914.uikit.infra.LiquidGlassPresets
 import com.niki914.uikit.infra.component.LiquidTextField
 
-/**
- * 通用外边框文本输入框（专供 Settings 表单项与展开卡片）：
- *   - [ThemeStyle.LiquidGlass]: 圆角毛玻璃槽（[LiquidGlassPresets.TextField]，内部自治 rememberLayerBackdrop 隔离）。
- *   - [ThemeStyle.Material3] / [ThemeStyle.Material3Expressive]: 纯外边框（[MaterialOutlinedTextField]，全透明底色，四周连续圆角线框）。
- */
 @Composable
 fun ZafiroOutlinedTextField(
     value: String,

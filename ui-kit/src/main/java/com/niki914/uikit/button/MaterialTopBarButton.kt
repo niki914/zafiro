@@ -25,14 +25,6 @@ import com.niki914.uikit.base.UiStylePart
 import com.niki914.uikit.base.resolvedUiStyle
 import com.niki914.uikit.motion.springSquish
 
-/**
- * Material Design (MD3 / MD3E) 专属顶栏动作按钮。
- *
- * 核心规范：
- * - 纯透明无底色（无 Container 背景），48dp 触摸靶心
- * - 亮色 State Layer 水波纹（以 onSurface 颜色为基底，在深色/浅色底上均清脆明亮，绝不发黑发暗）
- * - MD3E 专属弹簧按压微缩动效 [springSquish]
- */
 @Composable
 fun MaterialTopBarButton(
     onClick: () -> Unit,

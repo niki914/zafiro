@@ -1,10 +1,7 @@
-// ui.theme/Color.kt
 package com.niki914.uikit.base.theme
 
 import androidx.compose.ui.graphics.Color
 
-// 定义你自己的颜色
-// 例如，你可以从 Material Design 3 调色板工具中选择
 val primaryLight = Color(0xFF6750A4)
 val onPrimaryLight = Color(0xFFFFFFFF)
 val primaryContainerLight = Color(0xFFEADDFF)

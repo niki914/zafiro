@@ -55,7 +55,6 @@ import com.niki914.uikit.infra.LocalLiquidDialogHostState
 import com.niki914.uikit.infra.nextLiquidDialogHostEntryId
 import com.niki914.uikit.infra.shape.G2FieldShape
 
-/** 选项列表过高时只滚正文，标题和按钮留在外面。 */
 private val DialogBodyMaxHeight = 288.dp
 
 @Composable

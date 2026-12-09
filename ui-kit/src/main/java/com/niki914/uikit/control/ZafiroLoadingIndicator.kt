@@ -14,9 +14,6 @@ import com.niki914.uikit.base.ThemeStyle
 import com.niki914.uikit.base.UiStylePart
 import com.niki914.uikit.base.resolvedUiStyle
 
-/**
- * 加载指示。表现力风格用花瓣，其余用圆环。风格只看加载这一项。
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ZafiroLoadingIndicator(

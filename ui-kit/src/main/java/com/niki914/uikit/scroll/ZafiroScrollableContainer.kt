@@ -37,12 +37,6 @@ fun rememberZafiroLazyListStateAdapter(
     overscrollController = overscrollController,
 )
 
-/**
- * 统一滚动容器门面（含超滚与滚动条分流）：
- * - [ThemeStyle.LiquidGlass]: 渲染为 iOS 刚体超滚平移与自适应微型滚动条（[LiquidScrollableContainer]）；
- * - [ThemeStyle.Material3] / [ThemeStyle.Material3Expressive]: 渲染为纯容器，内容保留原生拉伸弹性张力（Stretch Overscroll），
- *   且不悬浮微型滚动条，符合 Material 规范。
- */
 @Composable
 fun ZafiroScrollableContainer(
     state: ZafiroScrollbarState,
