@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-"""从连接的 Android 设备提取已安装应用的 APK（含 split APK）。
-
-用法：python3 extract_apk.py <package_name> [--serial SERIAL] [--force]
-"""
 
 from __future__ import annotations
 

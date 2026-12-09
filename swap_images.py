@@ -1,26 +1,14 @@
 #!/usr/bin/env python3
-"""
-swap_images.py
-
-切换 Markdown 文件中指向本仓库的图片链接：
-- --local: 将远程 GitHub 图片 URL 切换为本地相对路径 (例如 ./res/...)
-- --remote: 将本地图片路径切换为远程 GitHub raw/blob URL (例如 https://github.com/niki914/zafiro/blob/main/res/...)
-"""
 
 import argparse
 import re
 import sys
 from pathlib import Path
 
-# 支持匹配各种 GitHub 组织/用户下的 zafiro 仓库分支/raw/blob 链接
-# 示例：
-# https://github.com/niki914/zafiro/blob/main/res/demos/demo.gif?raw=true
-# https://raw.githubusercontent.com/niki914/zafiro/main/res/demos/demo.gif
 REMOTE_PATTERN = re.compile(
     r"https?://(?:raw\.githubusercontent\.com/[^/]+/zafiro/[^/]+|github\.com/[^/]+/zafiro/(?:blob|raw)/[^/]+)/(res/[^\s\"'>\)]+)"
 )
 
-# 本地路径匹配：./res/... 或 直接 res/...
 LOCAL_PATTERN = re.compile(
     r"(?<![a-zA-Z0-9_\-\./])(?:\./)?(res/[^\s\"'>\)]+)"
 )
@@ -30,7 +18,6 @@ DEFAULT_REMOTE_PREFIX = "https://github.com/niki914/zafiro/blob/main"
 
 def to_local_path(match: re.Match) -> str:
     path_inside_repo = match.group(1)
-    # 去除可能存在的 ?raw=true 等 URL query 参数
     clean_path = path_inside_repo.split("?")[0]
     return clean_path
 
@@ -53,7 +40,7 @@ def process_content(content: str, mode: str, base_url: str = DEFAULT_REMOTE_PREF
         new_content = REMOTE_PATTERN.sub(repl, content)
 
     elif mode == "remote":
-        # 如果已经存在远程链接则不要重复替换，LOCAL_PATTERN 通过负向后行断言避免了匹配 https://.../res/...
+        # WHY: LOCAL_PATTERN uses a negative lookbehind so existing remote https://.../res/... URLs are not double-wrapped.
         def repl(m: re.Match) -> str:
             nonlocal count
             count += 1

@@ -29,7 +29,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {
-            // 真机都是 arm64；x86_64 模拟器在各模块的 debug 构建里追加
+            // WHY: release targets arm64 physical devices; x86_64 is debug-only for emulators.
             abiFilters += "arm64-v8a"
         }
     }
@@ -64,7 +64,7 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             ndk {
-                abiFilters += "x86_64"   // 模拟器调试
+                abiFilters += "x86_64"
             }
         }
     }
@@ -111,18 +111,14 @@ dependencies {
     implementation(project(":libs:okia"))
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
-    // Room
     implementation("androidx.room:room-runtime:2.7.2")
     implementation("androidx.room:room-ktx:2.7.2")
     ksp("androidx.room:room-compiler:2.7.2")
 
-    // Android root
     compileOnly("de.robv.android.xposed:api:82")
 
-    // Third-party UI
     implementation("com.mikepenz:multiplatform-markdown-renderer-m3:0.41.0")
 
-    // Material & AndroidX
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.core:core-splashscreen:1.0.1")
     implementation("androidx.annotation:annotation:1.9.1")
@@ -130,7 +126,6 @@ dependencies {
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("androidx.webkit:webkit:1.12.1")
 
-    // Compose
     implementation("androidx.compose.material3:material3:1.5.0-alpha22")
     implementation("androidx.compose.material:material-icons-core:1.7.8")
     implementation("androidx.compose.material:material-icons-extended:1.7.8")
@@ -145,7 +140,6 @@ dependencies {
     testImplementation("androidx.test:core:1.6.1")
 }
 
-// 获取 ADB 路径
 fun getAdbPath(): String {
     val localProperties = Properties()
     val localPropertiesFile = rootProject.file("local.properties")
@@ -162,7 +156,6 @@ fun getAdbPath(): String {
     return if (adbFile.exists()) adbFile.absolutePath else "adb"
 }
 
-// 注册 adb reverse 任务
 val adbReverse = tasks.register("adbReverse") {
     group = "custom"
     description = "Execute adb reverse for port 8788 and 1234"
@@ -205,7 +198,6 @@ val adbForward = tasks.register("adbForward") {
     }
 }
 
-// 注册启动 Python Server 任务
 val startServer = tasks.register("startServer") {
     group = "custom"
     description = "Start simple python server"
@@ -230,7 +222,6 @@ val startServer = tasks.register("startServer") {
                 started = true
                 break
             } catch (e: Exception) {
-                // Continue to next command
             }
         }
 
@@ -240,12 +231,8 @@ val startServer = tasks.register("startServer") {
     }
 }
 
-// 自动挂载
 tasks.configureEach {
-    // 只要是执行安装或者构建，就尝试运行这两个任务
     if (name.startsWith("install") || name.startsWith("assemble")) {
         dependsOn(adbForward)
-//        dependsOn(adbReverse)
-//        dependsOn(startServer)
     }
 }

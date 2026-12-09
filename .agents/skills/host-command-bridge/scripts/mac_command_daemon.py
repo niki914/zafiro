@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""
-Mac Host Command Daemon
-Runs on the Mac host. Jailed to execute commands strictly within ~/.vm/.monet.
-Guarded by command whitelist and interactive macOS approval prompt.
-Listens on port 9876 by default.
-"""
 
 import json
 import os
@@ -14,7 +8,6 @@ import sys
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 
-# Base directory on Mac host - commands are strictly jailed inside this root
 BASE_DIR = Path(os.path.expanduser("~/.vm/.monet")).resolve()
 PORT = int(os.environ.get("MAC_COMMAND_PORT", 9876))
 WHITELIST_FILE = Path(os.path.expanduser("~/.vm/command_whitelist.json"))
@@ -23,10 +16,10 @@ STRICT_MODE = os.environ.get("MAC_COMMAND_STRICT", "0") in ("1", "true", "True")
 DANGEROUS_TOKENS = {"&&", "||", ";", "|", "&", ">", "<", ">>", "`"}
 SHELL_WRAPPERS = {"sh", "bash", "zsh", "dash", "csh", "tcsh", "fish"}
 
-# 审批面板给出的前缀层级深度（git / git add / ...），完整命令本身不计入
+# WHY: prefix depth shown in approval prompt excludes the full command itself.
 MAX_PREFIX_LEVELS = int(os.environ.get("MAC_COMMAND_MAX_PREFIX_LEVELS", "2"))
 APPROVAL_TIMEOUT = int(os.environ.get("MAC_COMMAND_APPROVAL_TIMEOUT", "120"))
-# 仅用于在面板上提示用户，不作为拦截依据
+# WHY: used only to warn the user in the approval prompt, not to block execution.
 SUSPICIOUS_SUBSTRINGS = ("&&", "||", "|&", "|", "$(", "`", ">", "<", ";")
 
 
@@ -38,7 +31,7 @@ def load_whitelist() -> dict:
             data = json.load(f)
             if not isinstance(data, dict):
                 return {"exact_commands": [], "allowed_prefixes": []}
-            # Clean and validate rules: never allow empty prefix/command to match everything
+            # WHY: reject empty command/prefix entries so they cannot match everything.
             exact = [c for c in data.get("exact_commands", []) if isinstance(c, list) and len(c) > 0]
             prefixes = [p for p in data.get("allowed_prefixes", []) if isinstance(p, list) and len(p) > 0]
             return {"exact_commands": exact, "allowed_prefixes": prefixes}
@@ -59,11 +52,9 @@ def is_whitelisted(cmd: list, whitelist: dict) -> bool:
     if not cmd:
         return False
 
-    # 1. Exact command match
     if cmd in whitelist.get("exact_commands", []):
         return True
 
-    # 2. Allowed prefix match (prefix MUST be non-empty)
     for prefix in whitelist.get("allowed_prefixes", []):
         if isinstance(prefix, list) and len(prefix) > 0 and len(cmd) >= len(prefix):
             if cmd[:len(prefix)] == prefix:
@@ -76,12 +67,10 @@ def validate_safety(cmd: list) -> tuple[bool, str]:
         return False, "Command must be a non-empty list of arguments."
 
     bin_name = Path(cmd[0]).name
-    # Prevent shell wrapper evasion like ["sh", "-c", "open ... && evil"]
     if bin_name in SHELL_WRAPPERS:
         if any(arg in ("-c", "-s") or arg.startswith("-c") for arg in cmd[1:]):
             return False, f"Running commands via shell wrapper '{bin_name} -c' is strictly forbidden."
 
-    # Prevent shell metacharacters in arguments
     for arg in cmd:
         if not isinstance(arg, str):
             return False, "All command arguments must be strings."
@@ -102,16 +91,12 @@ def shorten(text: str, limit: int) -> str:
 
 
 def build_prefix_options(cmd: list) -> list:
-    """按命令层级生成白名单候选：git / git add / ...，最深一级即完整命令。
-
-    display alert 最多 3 个按钮，留一个给「取消」，所以最多 2 级。
-    """
+    # WHY: macOS display alert allows at most 3 buttons and 1 is Cancel, so cap prefix depth at 2.
     limit = min(MAX_PREFIX_LEVELS, 2, len(cmd))
     return [cmd[:i] for i in range(1, limit + 1)]
 
 
 def run_osascript(script: str, timeout_seconds: int):
-    """跑一段 AppleScript，返回 CompletedProcess（不抛异常，调用方自己判断）。"""
     return subprocess.run(
         ["osascript", "-e", script],
         capture_output=True,
@@ -121,7 +106,6 @@ def run_osascript(script: str, timeout_seconds: int):
 
 
 def ask_deny_reason() -> str:
-    """拒绝后收一个原因，用于回传给 VM 侧。"""
     script = (
         'tell application "System Events" to activate\n'
         'set theResult to display dialog "请填写拒绝原因（可留空）：" '
@@ -140,11 +124,7 @@ def ask_deny_reason() -> str:
 
 def run_approval_alert(title: str, message_expr: str, buttons: list, default_button: int,
                        cancel_button: int, timeout_seconds: int):
-    """弹一个原生 alert。
-
-    返回 (result, error_detail)，result ∈ 按钮标题 / "__TIMEOUT__" / "__CANCEL__" / "__ERROR__"。
-    display alert 的 cancel 按钮不返回标题，而是抛 User canceled (-128)，需单独识别。
-    """
+    # WHY: display alert cancel button raises User canceled (-128) instead of returning a button name.
     btns = "{ " + ", ".join(f'"{applescript_literal(b)}"' for b in buttons) + " }"
     script = (
         'tell application "System Events" to activate\n'
@@ -176,13 +156,6 @@ def run_approval_alert(title: str, message_expr: str, buttons: list, default_but
 
 
 def ask_mac_approval(cmd: list, rel_path: str, timeout_seconds: int = None):
-    """两步弹窗：先选大类（仅本次 / 加入白名单 / 拒绝），再选白名单范围。
-
-    返回 (decision, value)：
-      ("allow_prefix", prefix)  把该前缀写入白名单，并执行本次命令
-      ("allow_once", None)      仅执行本次，不写入白名单
-      ("deny", reason)          拒绝，reason 为 Mac 侧填写的原因
-    """
     timeout_seconds = timeout_seconds or APPROVAL_TIMEOUT
 
     once_label = "仅本次运行"
@@ -223,14 +196,13 @@ def ask_mac_approval(cmd: list, rel_path: str, timeout_seconds: int = None):
     if picked == once_label:
         return "allow_once", None
 
-    # 加入白名单：第二层弹窗，版式与第一层一致，选项用通配写法「允许 X *」/「允许 X Y *」
     prefixes = build_prefix_options(cmd)
     range_buttons = ["取消"] + [f"允许 {' '.join(prefix)} *" for prefix in prefixes]
     range_message = " & linefeed & linefeed & ".join(
         f'"{applescript_literal(line)}"'
         for line in [f"命令：{shorten(' '.join(cmd), 500)}", f"路径：{rel_path}"]
     )
-    # 默认停在最窄的一级，避免误点成宽前缀
+    # WHY: default to the narrowest prefix button to avoid accidentally whitelisting a broad prefix.
     picked, error = run_approval_alert(
         "Mac Command Bridge：加入白名单",
         range_message,
@@ -297,7 +269,6 @@ class CommandHandler(BaseHTTPRequestHandler):
         rel_path = req_data.get("rel_path", "").strip()
         cmd = req_data.get("cmd", [])
 
-        # Step 1: Structural and safety validation
         safe, err_msg = validate_safety(cmd)
         if not safe:
             self.send_response(400)
@@ -305,7 +276,6 @@ class CommandHandler(BaseHTTPRequestHandler):
             self.wfile.write(f"Security Error: {err_msg}\n".encode())
             return
 
-        # Step 2: Directory sandbox check
         target_dir = (BASE_DIR / rel_path).resolve()
         try:
             target_dir.relative_to(BASE_DIR)
@@ -321,7 +291,6 @@ class CommandHandler(BaseHTTPRequestHandler):
             self.wfile.write(f"Error: Target directory not found: {target_dir}\n".encode())
             return
 
-        # Step 3: Whitelist & Approval check
         whitelist = load_whitelist()
         if not is_whitelisted(cmd, whitelist):
             if STRICT_MODE:
@@ -345,7 +314,6 @@ class CommandHandler(BaseHTTPRequestHandler):
                 self.wfile.write(f"Forbidden: Rejected on Mac host. Reason: {reason}\n".encode("utf-8"))
                 return
 
-        # Step 4: Execute command with chunked streaming
         self.send_response(200)
         self.send_header("Content-Type", "text/plain; charset=utf-8")
         self.send_header("Transfer-Encoding", "chunked")
@@ -382,7 +350,6 @@ class CommandHandler(BaseHTTPRequestHandler):
             send_chunk("\n" + "=" * 60 + "\n")
             send_chunk(f"[Mac Host] Finished with exit code: {return_code}\n")
         except (BrokenPipeError, ConnectionResetError):
-            # Client disconnected (e.g. user pressed Ctrl+C)
             if proc and proc.poll() is None:
                 proc.terminate()
                 try:

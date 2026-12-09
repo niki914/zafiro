@@ -15,14 +15,14 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {
-            // 真机都是 arm64；x86_64 模拟器在各模块的 debug 构建里追加
+            // WHY: release targets arm64 physical devices; x86_64 is debug-only for emulators.
             abiFilters += "arm64-v8a"
         }
     }
     buildTypes {
         debug {
             ndk {
-                abiFilters += "x86_64"   // 模拟器调试
+                abiFilters += "x86_64"
             }
         }
     }
@@ -62,8 +62,6 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
     testImplementation("org.mockito:mockito-core:5.10.0")
 }
-
-// ---- Python host-side tests ----
 
 val testPythonRuntime by tasks.registering(Exec::class) {
     group = "verification"

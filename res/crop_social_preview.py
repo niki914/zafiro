@@ -1,16 +1,4 @@
 #!/usr/bin/env python3
-"""
-Crop and resize horizontal images to 2:1 aspect ratio (recommended 1280x640 for GitHub social preview).
-
-Logic:
-1. Confirmed horizontal image (w >= h).
-2. Uses the shorter side (height h) to deduce target width (target_w = 2 * h):
-   - If w > 2 * h: image is wider than 2:1 -> crop excess width (left/right symmetrically).
-   - If w < 2 * h: image is taller than 2:1 -> crop excess height (top/bottom symmetrically).
-   - If w == 2 * h: already 2:1 -> no cropping needed.
-3. If target size exceeds 1280x640 (or if --downscale is requested), downscales
-   to 1280x640 (or custom target) to save bandwidth and meet GitHub's recommended display spec.
-"""
 
 import argparse
 import sys
@@ -33,7 +21,6 @@ def process_image(
         output_path = input_path.with_name(f"{input_path.stem}_github.jpeg")
 
     with Image.open(input_path) as im:
-        # Convert RGBA / P to RGB if saving as JPEG
         if im.mode in ("RGBA", "LA", "P"):
             rgb_im = Image.new("RGB", im.size, (255, 255, 255))
             if im.mode == "P":
@@ -49,19 +36,11 @@ def process_image(
 
         print(f"Original size: {w}x{h}")
 
-        # If user recommends downscaling before cropping:
-        # We can scale down proportionally first so that after 2:1 crop it matches exactly max_w x max_h.
         if downscale_first and max_w and max_h:
-            # We want the cropped result to be max_w x max_h (aspect ratio 2:1).
-            # Determine whether width or height should be matched to cover (max_w, max_h)
-            # scale = max(max_w / w, max_h / h)
-            # If scaling up, we only do it if the image is smaller than target
             scale = min(max_w / min(w, 2 * h), max_h / h)
             if scale < 1.0:
-                # Downscale first while maintaining aspect ratio
                 new_w = int(round(w * scale))
                 new_h = int(round(h * scale))
-                # Ensure it at least covers max_w x max_h
                 if new_w < max_w:
                     new_w = max_w
                     new_h = int(round(h * (max_w / w)))
@@ -73,11 +52,9 @@ def process_image(
                 im = im.resize((new_w, new_h), Image.Resampling.LANCZOS)
                 w, h = im.size
 
-        # Deduce target width based on short side (height h)
         ideal_w = 2 * h
 
         if w > ideal_w:
-            # Too wide: crop horizontal sides symmetrically
             crop_w = ideal_w
             crop_h = h
             left = (w - crop_w) // 2
@@ -87,7 +64,6 @@ def process_image(
             print(f"Image is wider than 2:1 ({w} > {ideal_w}). Cropping width: [{left}, {top}, {right}, {bottom}]")
             im = im.crop((left, top, right, bottom))
         elif w < ideal_w:
-            # Too tall: crop vertical sides symmetrically (target height = w // 2)
             crop_w = w
             crop_h = w // 2
             left = 0
@@ -99,7 +75,6 @@ def process_image(
         else:
             print("Image is already 2:1 aspect ratio. No crop needed.")
 
-        # If not downscaled first or if cropped size is larger than max_w x max_h, scale to max_w x max_h
         if max_w and max_h and (im.width > max_w or im.height > max_h):
             print(f"Scaling final output to {max_w}x{max_h}")
             im = im.resize((max_w, max_h), Image.Resampling.LANCZOS)
@@ -154,7 +129,6 @@ def main():
 
     input_path = Path(args.input)
     if not input_path.is_absolute():
-        # resolve relative to current working dir
         input_path = Path.cwd() / input_path
 
     out_path = Path(args.output) if args.output else None

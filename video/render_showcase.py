@@ -7,7 +7,6 @@ t_start = time.time()
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-# Load configuration from video/config.json (or custom path from sys.argv)
 config_path = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1].endswith('.json') else os.path.join(BASE_DIR, 'config.json')
 config = {}
 if os.path.exists(config_path):
@@ -51,7 +50,7 @@ def resolve_resolution(cfg):
     else:
         cw, ch = 960, 720
 
-    # Ensure even dimensions for H.264 / yuv420p
+    # WHY: H.264 yuv420p requires even width and height.
     cw = cw - (cw % 2)
     ch = ch - (ch % 2)
     return cw, ch
@@ -107,14 +106,11 @@ else:
 
 print(f"Video Configuration: Resolution = {CW}x{CH} (4:3), Framerate = {FPS} fps, Encoder = {encoder}, {rate_desc}, Scale = {scale:.4f}")
 
-# Balanced Equal-Margins Grid (Proportionally scaled to target resolution):
-# Base [Margin 140px] [Phone 466px] [Gap 140px] [Text 554px] [Margin 140px] = 1440px
 PH_W = int(round(466 * scale))
 PH_H = int(round(960 * scale))
 PH_X = int(round(140 * scale))
 PH_Y = (CH - PH_H) // 2
 
-# Video layer size and placement (covers full screen hole + underlap)
 REL_VID_X = int(round(20 * scale))
 REL_VID_Y = int(round(18 * scale))
 SC_VID_W = int(round(426 * scale))
@@ -124,7 +120,6 @@ SC_VID_H = SC_VID_H - (SC_VID_H % 2)
 SC_VID_X = PH_X + REL_VID_X
 SC_VID_Y = PH_Y + REL_VID_Y
 
-# Typography layout (Google Sans Flex)
 text_x = int(round(746 * scale))
 text_y = int(round(475 * scale))
 sub_offset_y = int(round(98 * scale))
@@ -136,7 +131,6 @@ FONT_REG = os.path.join(BASE_DIR, 'res', 'fonts', 'GoogleSansFlex-Regular400.ttf
 font_title = ImageFont.truetype(FONT_BOLD, max(12, int(round(76 * scale))))
 font_sub = ImageFont.truetype(FONT_REG, max(8, int(round(28 * scale))))
 
-# 1. Background Preparation with 20% Black Overlay (100% Solid Opaque, Alpha=255)
 raw_bg = Image.open(os.path.join(BASE_DIR, 'res', 'background.jpeg')).convert('RGB')
 CROP_Y_BASE = int(round(40 * scale))
 PARALLAX_STEP = int(round(20 * scale))
@@ -152,16 +146,10 @@ def get_base_bg(y_shift):
     y = int(round(CROP_Y_BASE + y_shift))
     return bg_dimmed.crop((CROP_X, y, CROP_X + CW, y + CH)).convert('RGBA')
 
-# 2. Prepare Phone Mockup & Extract Exact Interior Screen Masks
 phone_mockup = Image.open(os.path.join(BASE_DIR, 'res', 'phone_mockup.png')).convert('RGBA').resize((PH_W, PH_H), Image.Resampling.LANCZOS)
 
 def build_screen_masks(mockup_rgba, s):
-    """
-    Floodfills from the center of phone_mockup to extract the exact rounded screen cutout.
-    - screen_hole_mask: exact interior screen cutout (255 inside screen, 0 on bezel & outside)
-    - screen_underlap_mask: expanded 1~2px into the opaque black bezel so video never leaves
-      a hairline gap, while staying strictly inside the outer chassis (zero corner/bottom leak).
-    """
+    # WHY: underlap mask expands 1-2px into the opaque bezel to prevent hairline gaps without leaking outside the chassis.
     w, h = mockup_rgba.size
     alpha = mockup_rgba.split()[3]
     non_opaque = alpha.point(lambda p: 255 if p < 250 else 0)
@@ -203,7 +191,6 @@ SCENES = [
     }
 ]
 
-# Probe durations
 for sc in SCENES:
     probe = subprocess.check_output([
         'ffprobe', '-v', 'error', '-show_entries', 'format=duration',
@@ -215,28 +202,24 @@ for sc in SCENES:
 tmp_dir = f'/tmp/zafiro_render_{CW}x{CH}_{FPS}fps'
 os.makedirs(tmp_dir, exist_ok=True)
 
-# 3. Create Master Matte Keyhole Overlay (Zero bg bleed, strictly sealed bottom & corners)
 def create_scene_overlay(scene_idx):
     sc = SCENES[scene_idx]
     y_shift = scene_idx * PARALLAX_STEP
     overlay = get_base_bg(y_shift)
     draw = ImageDraw.Draw(overlay)
 
-    # Clean Typography (Balanced grid)
     draw.text((text_x, text_y), sc['title'], font=font_title, fill=(255, 255, 255, 255))
     draw.text((text_x, text_y + sub_offset_y), sc['sub'], font=font_sub, fill=(255, 255, 255, 225))
 
-    # Punch out exact screen keyhole in background alpha first so blue bg never bleeds into inner bezel AA
+    # WHY: punch screen keyhole in background alpha first so background color never bleeds into inner bezel AA.
     bg_alpha = Image.new('L', (CW, CH), 255)
     bg_alpha.paste(ImageChops.invert(screen_hole_mask), (PH_X, PH_Y))
     overlay.putalpha(bg_alpha)
 
-    # Composite phone mockup cleanly over the punched keyhole
     mockup_layer = Image.new('RGBA', (CW, CH), (0, 0, 0, 0))
     mockup_layer.paste(phone_mockup, (PH_X, PH_Y))
     return Image.alpha_composite(overlay, mockup_layer)
 
-# 4. Render Segments using Master Matte Overlay
 seg_files = []
 for i, sc in enumerate(SCENES):
     ov_img = create_scene_overlay(i)
@@ -266,12 +249,10 @@ for i, sc in enumerate(SCENES):
     subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
     seg_files.append(seg_mp4)
 
-# 5. Generate Transition Units with Exact Screen Underlap Clipping
 def make_phone_unit(screen_img):
     screen_layer = Image.new('RGBA', (PH_W, PH_H), (0, 0, 0, 0))
     screen_layer.paste(screen_img.convert('RGBA'), (REL_VID_X, REL_VID_Y))
 
-    # Clip screen strictly to interior screen + underlap
     screen_layer.putalpha(screen_underlap_mask)
 
     return Image.alpha_composite(screen_layer, phone_mockup)
@@ -304,11 +285,9 @@ for i in range(len(SCENES) - 1):
         t = f / float(NUM_FRAMES - 1)
         ease = 1.0 - pow(1.0 - t, 3)
 
-        # Subtle Camera Parallax for Background
         current_y_shift = (i + ease) * PARALLAX_STEP
         bg = get_base_bg(current_y_shift)
 
-        # Phone 0 (Current moving up)
         y0 = PH_Y - int(round(ease * STEP_Y))
         scale0 = 1.0 - ease * 0.08
         w0 = int(round(PH_W * scale0))
@@ -318,7 +297,6 @@ for i in range(len(SCENES) - 1):
         if y0 + h0 > 0 and y0 < CH:
             bg.paste(p0, (x0, y0), p0)
 
-        # Phone 1 (Next moving up into center)
         y1 = PH_Y + STEP_Y - int(round(ease * STEP_Y))
         scale1 = 0.92 + ease * 0.08
         w1 = int(round(PH_W * scale1))
@@ -328,18 +306,15 @@ for i in range(len(SCENES) - 1):
         if y1 + h1 > 0 and y1 < CH:
             bg.paste(p1, (x1, y1), p1)
 
-        # Typography Layer
         text_layer = Image.new('RGBA', (CW, CH), (0, 0, 0, 0))
         draw = ImageDraw.Draw(text_layer)
 
-        # Text 0 (Fade out + slide up)
         a0 = int(round(255 * (1.0 - ease)))
         dy0 = int(round(ease * slide_dy_max))
         if a0 > 5:
             draw.text((text_x, text_y - dy0), sc_curr['title'], font=font_title, fill=(255, 255, 255, a0))
             draw.text((text_x, text_y + sub_offset_y - dy0), sc_curr['sub'], font=font_sub, fill=(255, 255, 255, int(a0 * 0.88)))
 
-        # Text 1 (Fade in + slide in from bottom)
         a1 = int(round(255 * ease))
         dy1 = int(round((1.0 - ease) * slide_dy_max))
         if a1 > 5:
@@ -363,7 +338,6 @@ for i in range(len(SCENES) - 1):
     subprocess.run(cmd_enc, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
     trans_files.append(trans_mp4)
 
-# 6. Interleave segments and transitions
 full_sequence = []
 for i in range(len(SCENES)):
     full_sequence.append(seg_files[i])

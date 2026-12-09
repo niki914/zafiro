@@ -1,5 +1,4 @@
-# Seed tool: multi-engine web search (all / baidu / sogou / ddg).
-# ponytail: baidu/sogou 返回跳转链接不展开；解析选择器随站点改版会失效，Agent 可自更新本脚本。
+# WHY: baidu/sogou redirect URLs are left unexpanded and CSS selectors depend on current site markup.
 import json
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
@@ -12,11 +11,10 @@ _UA_DESKTOP = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
 
 
 def main(query: str, engine: str = "all", max_results: int = 8):
-    '''Search the web. engine: "all" (default, merges Baidu + Sogou + DuckDuckGo), "baidu", "sogou" or "ddg". Returns a list of {title, url, snippet}.'''
     engines = ("baidu", "sogou", "ddg") if engine == "all" else (engine,)
     with ThreadPoolExecutor(max_workers=len(engines)) as pool:
         futures = [pool.submit(_search, e, query, max_results) for e in engines]
-        # ddg 在无代理网络会超时，给短 timeout 快速失败，不拖慢整体
+        # WHY: DuckDuckGo uses a shorter timeout so unreachable networks fail fast without blocking other engines.
         fetched = []
         for e, fut in zip(engines, futures):
             try:
@@ -28,7 +26,7 @@ def main(query: str, engine: str = "all", max_results: int = 8):
 
 def _search(engine: str, query: str, max_results: int):
     if engine == "baidu":
-        # baidu 桌面 UA 会触发验证码，必须移动 UA
+        # WHY: Baidu desktop User-Agent triggers CAPTCHA, so mobile User-Agent is required.
         resp = requests.get(
             "https://www.baidu.com/s",
             params={"wd": query},

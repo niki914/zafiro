@@ -1,7 +1,3 @@
-// business:files —— 用户选中的文件 / 文件夹的「路径解析 + 可达性 + 授权」能力。
-//
-// 边界：只做「把 SAF 的 content uri 变成 agent 能按路径读的真实文件」这一件事。
-// 不拷贝文件（TASK.md D3），所以这里既不碰沙箱、也不碰 MediaStore。
 plugins {
     id("com.android.library")
 }
