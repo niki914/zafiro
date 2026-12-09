@@ -26,20 +26,6 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlin.io.encoding.Base64
 
-/**
- * Anthropic Messages API 协议。真实流格式经 DeepSeek /anthropic 网关实测
- * （2026-08-18）：event: message_start / content_block_start / content_block_
- * delta / content_block_stop / message_delta / message_stop / ping / error。
- * 约束（Anthropic 强规则，均在此实现内解决）：
- * - max_tokens 必填（snapshot.maxTokens 非空，直接使用）
- * - system 是顶层字段，不是 role
- * - user/assistant 严格交替：连续同角色消息合并；工具结果并入 user 消息的
- *   tool_result 块（assistant tool_use 之后紧随一个 user 消息携带全部结果）
- * - thinking 块历史回带必须带 signature；无 signature 的思考转文本
- * - 认证走 x-api-key 头 + 固定 anthropic-version 头
- * Design source: pi api/anthropic-messages.ts；实测 DeepSeek Anthropic 网关
- * 字节流（thinking/tool_use/usage/stop_reason 全形态）。
- */
 class AnthropicMessagesProtocol(
     private val codec: Json = Json,
     override val compat: Compat = AnthropicMessagesCompat()
@@ -81,16 +67,15 @@ class AnthropicMessagesProtocol(
                     "content_block_delta" -> handleBlockDelta(event.data, state, ::emit)
                     "content_block_stop" -> handleBlockStop(event.data, state, ::emit)
                     "message_delta" -> handleMessageDelta(event.data, state)
-                    // 流正常结束：message_stop 是最后一个事件
                     "message_stop" -> finishStream(state, ::emit)
-                    "ping" -> Unit  // keep-alive，无事件
+                    "ping" -> Unit
                     "error" -> {
                         val error = parseError(event.data)
                         emit(ProtocolEvent.Error(error.cause, error.retryable))
                         failed = true
                     }
 
-                    else -> Unit  // 未知事件（citations 等）忽略
+                    else -> Unit
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -99,13 +84,11 @@ class AnthropicMessagesProtocol(
                 emit(ProtocolEvent.Error(SerializationException("malformed chunk ($preview): ${e.message}", e)))
                 failed = true
             } catch (e: IllegalStateException) {
-                // 协议自身错误（stop_reason 非法 / 状态异常）；loop 的流终止哨兵
-                // （StreamCompleted 等）不是 IllegalStateException，自然传播
+                // WHY: loop's stream-termination sentinel is not IllegalStateException and propagates unhandled.
                 emit(ProtocolEvent.Error(e))
                 failed = true
             }
         }
-        // 流结束但没有 message_stop：协议不完整
         if (!failed && !state.finished) {
             emit(ProtocolEvent.Error(IllegalStateException("stream ended without message_stop (server disconnected prematurely)")))
         }
@@ -114,9 +97,6 @@ class AnthropicMessagesProtocol(
     override fun encodeToolResult(call: ContentBlock.ToolCall, outcome: ToolCallOutcome): Message =
         Message.ToolResult(call.id, call.name, outcome)
 
-    // ── 请求体 ─────────────────────────────────────────────────────────────
-
-    /** 每条真实消息：role + content 块数组（合并后的最终形态）。 */
     private class MergedMessage(val role: String, val blocks: MutableList<JsonObject>)
 
     private suspend fun buildRequestBody(
@@ -125,11 +105,9 @@ class AnthropicMessagesProtocol(
     ): JsonObject =
         buildJsonObject {
             put("model", snapshot.model)
-            put("max_tokens", snapshot.maxTokens)  // Anthropic 必填
+            put("max_tokens", snapshot.maxTokens)
             put("stream", true)
-            // 思考强度：adaptive thinking（thinking.type=adaptive + output_config.effort）。
-            // 恒等映射不 clamp（用户决策：全透传，不支持时由用户自调）；
-            // OFF = 显式关闭（thinking: disabled）；null = 不发字段（Provider 默认行为）。
+            // WHY: OFF disables thinking; non-OFF sends adaptive thinking with output_config.effort verbatim.
             snapshot.thinkingLevel?.let { level ->
                 when (level) {
                     ThinkingLevel.OFF -> put("thinking", buildJsonObject {
@@ -148,8 +126,7 @@ class AnthropicMessagesProtocol(
                 }
             }
             snapshot.systemPrompt?.let { prompt ->
-                // system 用块数组形态，唯一目的是挂 cache_control breakpoint
-                // （字符串形态无处可挂）。内容与字符串形态等价。
+                // WHY: system uses a block array so cache_control can be attached.
                 put("system", buildJsonArray {
                     add(buildJsonObject {
                         put("type", "text")
@@ -159,8 +136,7 @@ class AnthropicMessagesProtocol(
                 })
             }
             if (snapshot.tools.isNotEmpty()) {
-                // 最后一个 tool 上挂 breakpoint：工具描述与后续会话消息分开缓存，
-                // 会话变长时工具段不必重算。
+                // WHY: place a cache breakpoint on the last tool so tool definitions cache independently of conversation growth.
                 put("tools", buildJsonArray {
                     snapshot.tools.forEachIndexed { index, tool ->
                         val json = convertTool(tool)
@@ -174,8 +150,7 @@ class AnthropicMessagesProtocol(
             put("messages", buildJsonArray {
                 val merged = mergeMessages(snapshot, history)
                 merged.forEachIndexed { index, message ->
-                    // 最后一条消息上挂 breakpoint：下一回合的前缀就是这次的全量
-                    // 输入，标记后本次写入的缓存可直接被 fork / regenerate 复用。
+                    // WHY: place a cache breakpoint on the last message so the next turn reuses the cached prefix.
                     val blocks = if (index == merged.lastIndex && message.blocks.isNotEmpty()) {
                         val last = message.blocks.last()
                         message.blocks.dropLast(1) + withCacheControl(last)
@@ -188,20 +163,15 @@ class AnthropicMessagesProtocol(
             })
         }
 
-    /** 若块类型可缓存（text / tool_result / image / tool 描述），追加 cache_control 标记返回新对象。 */
+    // WHY: tool definitions omit type and content blocks use text/tool_result/image; all four support cache_control.
     private fun withCacheControl(block: JsonObject): JsonObject {
         val type = (block["type"] as? JsonPrimitive)?.contentOrNull
-        // tool 描述没有 type 字段；内容块有 type。两者都支持 cache_control
         val cacheable = type == null || type == "text" || type == "tool_result" || type == "image"
         if (!cacheable) return block
         return JsonObject(block + (CACHE_CONTROL to EPHEMERAL_CACHE))
     }
 
-    /**
-     * 历史 → Anthropic 消息序列：文本/思考/工具调用各自映射为 content 块；
-     * 工具结果映射为 user 消息的 tool_result 块；连续同角色消息合并
-     * （Anthropic 严格交替）。工具结果与后续用户输入合并进同一 user 消息。
-     */
+    // WHY: Anthropic requires strict user/assistant alternation, so consecutive same-role messages (including tool_result as user) are merged.
     private suspend fun mergeMessages(
         snapshot: RequestSnapshot,
         history: List<Message>
@@ -229,7 +199,6 @@ class AnthropicMessagesProtocol(
     ): List<JsonObject> {
         val textBlocks = blocks.filterIsInstance<ContentBlock.Text>()
         val images = blocks.filterIsInstance<ContentBlock.Image>()
-        // 无图：纯文本
         if (images.isEmpty()) {
             return textBlocks.map { t ->
                 buildJsonObject {
@@ -238,7 +207,6 @@ class AnthropicMessagesProtocol(
                 }
             }
         }
-        // 不支持图片 / 无 loader：全部降级为文本注记
         if (!snapshot.supportsImages || snapshot.imageLoader == null) {
             return textBlocks.map { t ->
                 buildJsonObject {
@@ -256,7 +224,6 @@ class AnthropicMessagesProtocol(
             }
         }
         val loader = snapshot.imageLoader
-        // 逐张加载：成功 → image block；失败 → text note
         val result = mutableListOf<JsonObject>()
         for (t in textBlocks) {
             result += buildJsonObject {
@@ -294,8 +261,7 @@ class AnthropicMessagesProtocol(
                 }
 
                 is ContentBlock.Thinking ->
-                    // 思考回带必须带 signature（Anthropic 规则）；无 signature（非
-                    // Anthropic 来源 / 网关空签名）转文本，避免伪造签名被 API 拒绝
+                    // WHY: Anthropic requires a signature to replay thinking blocks; unsigned thinking falls back to text.
                     if (block.signature != null) buildJsonObject {
                         put("type", "thinking")
                         put("thinking", block.text)
@@ -312,7 +278,7 @@ class AnthropicMessagesProtocol(
                     put("input", parseArguments(block.argumentsJson))
                 }
 
-                is ContentBlock.Image -> null  // assistant 不携带图片，防御忽略
+                is ContentBlock.Image -> null
             }
         }
 
@@ -363,7 +329,8 @@ class AnthropicMessagesProtocol(
     private fun parseArguments(argumentsJson: String): JsonObject = try {
         codec.parseToJsonElement(argumentsJson) as? JsonObject ?: buildJsonObject { }
     } catch (e: SerializationException) {
-        buildJsonObject { }  // 参数非法：按空对象回带，Provider 可接受
+        // WHY: malformed tool arguments fall back to an empty JSON object accepted by the provider.
+        buildJsonObject { }
     }
 
     private fun convertTool(tool: ToolDescriptor): JsonObject =
@@ -374,8 +341,6 @@ class AnthropicMessagesProtocol(
                 put("input_schema", ToolSchemaSanitizer.sanitize(codec.parseToJsonElement(it)))
             }
         }
-
-    // ── 流解析 ─────────────────────────────────────────────────────────────
 
     private fun handleMessageStart(
         data: String,
@@ -390,10 +355,7 @@ class AnthropicMessagesProtocol(
             val cacheRead = (usage["cache_read_input_tokens"] as? JsonPrimitive)?.longOrNull ?: 0
             val cacheWrite =
                 (usage["cache_creation_input_tokens"] as? JsonPrimitive)?.longOrNull ?: 0
-            // Anthropic 语义：input_tokens 已为「非缓存输入」，总输入 =
-            // input_tokens + cache_creation_input_tokens + cache_read_input_tokens
-            // （官方 Usage 定义，区别于 OpenAI 的 input_tokens 含缓存）。直接取，
-            // 不扣减 cache——否则 openai 式双重扣减会丢掉真实非缓存 token（CR3 #3）。
+            // WHY: Anthropic input_tokens already excludes cached tokens, unlike OpenAI; do not subtract cacheRead/cacheWrite.
             state.usage = Usage(
                 inputTokens = input,
                 outputTokens = 0,
@@ -417,7 +379,7 @@ class AnthropicMessagesProtocol(
             "text" -> state.blocks[index] = TextBlock()
             "thinking" -> state.blocks[index] = ThinkingBlock()
             "redacted_thinking" -> {
-                // 加密思考：只携带 signature，无明文。emit 签名（无 ThinkingDelta）
+                // WHY: redacted_thinking carries only an encrypted signature in data without plaintext.
                 val signature = (block["data"] as? JsonPrimitive)?.contentOrNull
                 if (!signature.isNullOrEmpty()) emit(ProtocolEvent.ThinkingSignature(signature))
                 state.blocks[index] = ThinkingBlock(signature = signature)
@@ -430,7 +392,7 @@ class AnthropicMessagesProtocol(
                 emit(ProtocolEvent.ToolCallStarted(id, name))
             }
 
-            else -> Unit  // 未知块类型忽略
+            else -> Unit
         }
 
     }
@@ -481,7 +443,7 @@ class AnthropicMessagesProtocol(
                 }
             }
 
-            else -> Unit  // citations_delta 等忽略
+            else -> Unit
         }
     }
 
@@ -506,10 +468,7 @@ class AnthropicMessagesProtocol(
         val delta = obj?.get("delta") as? JsonObject
         val stopReason = (delta?.get("stop_reason") as? JsonPrimitive)?.contentOrNull
         stopReason?.let { state.stopReasonRaw = it }
-        // message_delta 的 usage 携带输出 token（message_start 的是输入）。
-        // cache 字段真实 API 只在 message_start 出现，delta 缺失时从 state.usage
-        // 保留（否则覆盖为 0 会丢失 cacheRead/cacheWrite，prompt caching 下
-        // 每轮必现）；delta 明确携带（含 0）时以新值覆盖。
+        // WHY: message_delta omits cache counts when unchanged, so preserve cacheRead/cacheWrite from message_start unless explicitly provided.
         (obj?.get("usage") as? JsonObject)?.let { usage ->
             val input = state.usage?.inputTokens ?: 0
             val cacheRead = (usage["cache_read_input_tokens"] as? JsonPrimitive)?.longOrNull
@@ -530,7 +489,7 @@ class AnthropicMessagesProtocol(
     private suspend fun finishStream(state: StreamState, emit: suspend (ProtocolEvent) -> Unit) {
         val stopReason = state.stopReasonRaw
         val stop = when (stopReason) {
-            null -> null  // 流结束无 stop_reason：上层按协议不完整失败
+            null -> null
             "end_turn", "stop_sequence" -> StopReason.Stop
             "max_tokens" -> StopReason.Length
             "tool_use" -> StopReason.ToolUse
@@ -549,9 +508,7 @@ class AnthropicMessagesProtocol(
 
     private fun parseError(data: String): StreamError {
         val obj = codec.parseToJsonElement(data) as? JsonObject
-        // Anthropic error event 官方格式：{"type":"error","error":{"type":"overloaded_error","message":"..."}}
-        // 类型与 message 都嵌套在 error 对象内；error.type 是判定临时错误（可重试）
-        // 的依据（旧实现只取 message，类型信息丢失、全部降级为不可重试 Parse，问题 2）
+        // WHY: error.type inside the nested error object determines whether the SSE error is retryable.
         val errorObj = obj?.get("error") as? JsonObject
         val errorType = (errorObj?.get("type") as? JsonPrimitive)?.contentOrNull
         val message = (errorObj?.get("message") as? JsonPrimitive)?.contentOrNull
@@ -563,14 +520,9 @@ class AnthropicMessagesProtocol(
         )
     }
 
-    /** 流内错误解析结果：cause（诊断） + retryable（loop 重试决策）。 */
     private data class StreamError(val cause: Throwable, val retryable: Boolean)
 
-    // ── 流状态 ─────────────────────────────────────────────────────────────
-
     private class StreamState {
-        // 活跃块按 index 存放：start 时入，stop 时携带 index 移除。
-        // Anthropic 的块按序号依次出现，index 不重复。
         val blocks = mutableMapOf<Int, Block>()
         var stopReasonRaw: String? = null
         var usage: Usage? = null
@@ -592,21 +544,17 @@ class AnthropicMessagesProtocol(
     ) : Block
 
     private companion object {
-        // Anthropic 固定请求头（版本协商）；x-api-key 由 useApiKey 提供
         val ANTHROPIC_HEADERS = mapOf("anthropic-version" to "2023-06-01")
 
-        // 官方临时错误类型（可重试）：overloaded 对应 529、rate_limit 对应 429；
-        // 其余（invalid_request_error / authentication_error 等）不可重试
+        // WHY: overloaded_error (529) and rate_limit_error (429) are transient; other Anthropic error types are non-retryable.
         val RETRYABLE_ERROR_TYPES = setOf("overloaded_error", "rate_limit_error")
 
-        // prompt caching（官方 GA）：缓存标记字段与默认 5 分钟 TTL 的 ephemeral 档。
-        // 单次请求最多 4 个 breakpoint，本类用 3 个（system / 最后一个 tool / 最后一条消息）。
+        // WHY: Anthropic allows up to 4 cache_control breakpoints per request; this adapter uses 3 (system, last tool, last message).
         const val CACHE_CONTROL = "cache_control"
         val EPHEMERAL_CACHE = buildJsonObject { put("type", "ephemeral") }
     }
 }
 
-/** outcome → tool_result content：内容原样，null 用空串。 */
 private fun ToolCallOutcome.providerContent(): String = when (this) {
     is ToolCallOutcome.Success -> content
     is ToolCallOutcome.Failure -> content ?: ""
@@ -615,7 +563,6 @@ private fun ToolCallOutcome.providerContent(): String = when (this) {
     is ToolCallOutcome.Unknown -> content ?: ""
 }
 
-/** 是否标记 is_error（Provider 语义：失败 / 拦截错误 / 中断 / 未知均视为错误）。 */
 private fun ToolCallOutcome.isProviderError(): Boolean = when (this) {
     is ToolCallOutcome.Success -> false
     is ToolCallOutcome.Failure -> true
