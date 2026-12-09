@@ -7,18 +7,12 @@ enum class SlashCategory(val prefix: String) {
 }
 
 enum class SuggestionScope {
-    /** 独立指令：整行仅有该命令且无附件时方可触发建议 (如 /compact, /new) */
     STANDALONE,
-
-    /** 行内指令：可在任意合法词边界触发 (如 /skill:xxx) */
     ANYWHERE,
 }
 
 sealed interface SuggestionAction {
-    /** 文本插入/补全型：将触发的 /token 替换为 [replaceToken] */
     data class Insert(val replaceToken: String) : SuggestionAction
-
-    /** 立即提交型：替换文本为 [replaceToken] 并立即自动发送 */
     data class Submit(val replaceToken: String) : SuggestionAction
 }
 
@@ -94,9 +88,6 @@ fun SlashTrigger.isStandalone(input: String, hasAttachments: Boolean): Boolean {
             input.substring(safeEndIndex).all { it.isWhitespace() }
 }
 
-/**
- * Checks whether [char] is a CJK ideograph, CJK punctuation, or full-width symbol.
- */
 internal fun isCjkOrPunctuation(char: Char): Boolean {
     val block = Character.UnicodeBlock.of(char) ?: return false
     return block == Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS ||
@@ -107,19 +98,10 @@ internal fun isCjkOrPunctuation(char: Char): Boolean {
             block == Character.UnicodeBlock.GENERAL_PUNCTUATION
 }
 
-/**
- * Parses the text up to [cursorIndex] and detects if a slash command trigger is active.
- *
- * Requirements:
- * 1. Cursor must be at the end of the text (or followed only by whitespace), ignoring mid-sentence slashes.
- * 2. '/' must be at index 0, or preceded by whitespace / newline, or preceded by CJK ideograph / punctuation.
- * 3. Text between '/' and [cursorIndex] cannot contain whitespace.
- */
 fun findSlashTrigger(text: String, cursorIndex: Int): SlashTrigger? {
     if (text.isEmpty()) return null
     val safeCursor = cursorIndex.coerceIn(0, text.length)
 
-    // Only trigger if cursor is at the end or followed only by whitespace
     val remaining = text.substring(safeCursor)
     if (remaining.isNotEmpty() && !remaining.all { it.isWhitespace() }) {
         return null

@@ -11,23 +11,12 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
 
-/**
- * 会话上下文压缩调度器与摘要生成引擎。
- *
- * 核心设计：
- * 1. 触发判断：基于上下文窗口占用阈值（默认 70%）或用户手动 /compact 强制触发；
- * 2. 对话序列化：展平历史为纯文本，剔除思考块（Thinking），截断大工具输出；
- * 3. 摘要生成：调用一过性摘要生成器产出高质量 Markdown 检查点；
- * 4. “无事发生”原则：用户取消或协程终止时，绝对不调用 [Okia.append]，保持会话树 0 污染；
- * 5. 故障降级：网络异常时平滑跳过压缩，不阻断主交互流程。
- */
 class Compactor(
     private val summaryGenerator: SummaryGenerator,
     var thresholdRatio: Float = DEFAULT_THRESHOLD_RATIO,
     private val keepTurns: Int = DEFAULT_KEEP_TURNS,
 ) {
 
-    /** 摘要模型调用契约。 */
     fun interface SummaryGenerator {
         suspend fun generate(systemPrompt: String, userPrompt: String): String
     }
@@ -35,18 +24,12 @@ class Compactor(
     companion object {
         private const val LOG_TAG = "niki914_zafiro_Compactor"
 
-        /** 默认自动压缩触发阈值（窗口占用的 70%）。 */
         const val DEFAULT_THRESHOLD_RATIO = 0.70f
 
-        /** 默认保留的最近活跃轮次数。 */
         const val DEFAULT_KEEP_TURNS = 2
 
-        /** 单条工具结果最大保留字符数（对齐 Pi 的 TOOL_RESULT_MAX_CHARS）。 */
         const val TOOL_RESULT_MAX_CHARS = 2000
 
-        /**
-         * 判定是否应当触发压缩。
-         */
         fun shouldCompact(
             contextTokens: Long,
             contextWindow: Long,
@@ -57,9 +40,6 @@ class Compactor(
             return contextTokens >= thresholdTokens
         }
 
-        /**
-         * 将平坦消息历史展平为用于生成摘要的纯文本（对齐 Pi 的 serializeConversation）。
-         */
         fun serializeConversation(
             messages: List<Message>,
             maxToolResultChars: Int = TOOL_RESULT_MAX_CHARS,
@@ -100,7 +80,7 @@ class Compactor(
                             }
                             parts.add("[Assistant tool calls]: $callsStr")
                         }
-                        // ContentBlock.Thinking 故意剔除：思考过程冗长且省 token，防格式冲突
+                        // WHY: Thinking blocks are omitted from compaction serialization to save tokens and avoid format conflicts.
                     }
 
                     is Message.ToolResult -> {
@@ -129,16 +109,7 @@ class Compactor(
         }
     }
 
-    /**
-     * 执行会话压缩流程。
-     *
-     * @param session 当前活跃会话实例。
-     * @param force 是否强制触发（忽略 Token 阈值）。
-     * @param contextTokens 当前已用 Token。
-     * @param contextWindow 上下文总窗口大小。
-     * @return 若成功压缩并提交注入块则返回 true；未触发或降级跳过返回 false。
-     * @throws CancellationException 若被外部取消，绝不捕获，直接抛出以恪守“无事发生”原则。
-     */
+    // WHY: CancellationException propagates uncaught so canceled compactions never append to the session tree.
     suspend fun compact(
         session: Okia,
         force: Boolean = false,
@@ -165,16 +136,13 @@ class Compactor(
                     "historySize=${history.size} userTurns=$userTurnsCount"
         )
 
-        // 提取旧摘要（若存在）
         val previousSummary = history.mapNotNull { msg ->
             if (msg is Message.User) SummaryBlock.strip(textOf(msg)).payload?.summary else null
         }.lastOrNull()
 
-        // 展平对话
         val conversationText = serializeConversation(history)
         if (conversationText.isBlank()) return false
 
-        // 构建提示词
         val userPrompt = CompactorPrompts.buildSummarizationUserPrompt(conversationText, previousSummary)
         val systemPrompt = CompactorPrompts.SUMMARIZATION_SYSTEM_PROMPT
 
@@ -190,10 +158,8 @@ class Compactor(
             return false
         }
 
-        // 确保协程仍然存活
         currentCoroutineContext().ensureActive()
 
-        // 组装 SummaryBlock 节点并挂入树
         val payload = SummaryBlock.Payload(keepTurns = keepTurns, summary = summaryResult.trim())
         val blockText = SummaryBlock.block(payload)
         val checkpointMessage = Message.User(listOf(ContentBlock.Text(blockText)))

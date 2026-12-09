@@ -42,10 +42,6 @@ internal sealed interface PhoneCue {
 private const val SCROLL_DISTANCE_PX = 200
 private const val SCROLL_DURATION_MS = 300L
 
-/**
- * 主屏这次动作要不要动指针，以及怎么动。
- * 点击、长按、输入先飞到目标点。滚动和滑动先到起点，再沿笔画走。
- */
 internal fun phoneCue(action: ScreenAction, locate: (Target) -> Pair<Int, Int>?): PhoneCue {
     return when (action) {
         is ScreenAction.Tap -> arrive(locate(action.target))
@@ -90,9 +86,6 @@ internal class PhonePointerPlay(
         return action()
     }
 
-    /**
-     * 先到达笔画起点。起点到达后，指针笔画和 [action] 一起开始，并且一起结束。
-     */
     suspend fun <T> glide(
         x1: Float,
         y1: Float,
@@ -125,10 +118,6 @@ internal class PhonePointerPlay(
     }
 }
 
-/**
- * 主屏指针。虚拟屏不拿这个对象。
- * 服务连上时 [attach]，对话都停了就收起。六十秒没人碰由悬浮窗自己淡出。
- */
 object PhonePointer {
     private val motion = AtomicReference<PointerMotion?>(null)
     private var overlay: PointerOverlay? = null

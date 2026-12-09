@@ -11,10 +11,6 @@ import com.niki914.zafiro.chat.agentic.buildin.TextResultBuiltinTool
 import com.niki914.zafiro.chat.agentic.buildin.TextToolResult
 import kotlinx.serialization.json.JsonObject
 
-/**
- * 列出、打开、关闭屏。
- * `open` 的 kind 原样交给 [com.niki914.zafiro.api.screen.Screens.open]。
- */
 class ScreensBuiltin : TextResultBuiltinTool() {
     override val name: String = "screens"
     override val defaultEnabled: Boolean = true

@@ -5,14 +5,8 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import com.niki914.zafiro.app.conversation.SearchSnippetHelper
 
-/**
- * 搜索关键词高亮辅助工具。
- */
 object SearchHighlightHelper {
 
-    /**
-     * 将普通文本根据 [query] 转换为带高亮样式的 [AnnotatedString]。
-     */
     fun highlight(
         text: String,
         query: String,

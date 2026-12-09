@@ -51,7 +51,7 @@ class ModelCatalogApiTest {
 
     @Test
     fun `parseCatalogFacts drops entries without any usable field`() {
-        // Google 只回 id：不应当入表（留空给下一层解析源），也不应给老缓存投毒
+        // WHY: entries with only an id must be dropped so fallback token sources apply without poisoning existing cache.
         val body = """
             {"data":[{"id":"models/gemini-2.5-flash","object":"model"},
                      {"id":"a","context_length":1000},{"object":"model"}]}

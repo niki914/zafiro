@@ -11,11 +11,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-/**
- * 默认 HttpEngine（OkHttp 4）的 JVM 测试：本地 HTTP server 验证真实请求构建、
- * 流式读取、错误路径、超时与取消。覆盖单测盲区里"真实 HTTP 栈行为"的一部分
- * （本地网络栈的确定性行为），真实网络（DNS/代理/远端服务）留给集成测试。
- */
 class OkHttpEngineTest {
 
     private lateinit var server: MockWebServer
@@ -35,8 +30,6 @@ class OkHttpEngineTest {
     fun tearDown() {
         server.shutdown()
     }
-
-    // ── stream ─────────────────────────────────────────────────────────────
 
     @Test
     fun `stream 2xx returns Ok with status headers and parsed lines`() = runBlocking {
@@ -65,7 +58,6 @@ class OkHttpEngineTest {
         assertEquals("abc", ok.headers["X-Trace-Id"])
 
         val lines = ok.lines.toList()
-        // data 行 + 空行（事件边界）+ data 行 + EOF 无换行 flush 的最后一行
         assertEquals("data: {\"a\":1}", lines[0].data)
         assertEquals("", lines[1].data)
         assertEquals("data: [DONE]", lines[2].data)
@@ -165,7 +157,7 @@ class OkHttpEngineTest {
 
         val received = server.takeRequest()
         assertEquals("POST", received.method)
-        assertEquals("", received.body.readUtf8()) // okhttp 发送零长 body，不抛
+        assertEquals("", received.body.readUtf8())
     }
 
     @Test
@@ -185,11 +177,9 @@ class OkHttpEngineTest {
 
         val received = server.takeRequest()
         assertEquals("GET", received.method)
-        // MockWebServer 对无 body 请求给出 size=0 的 body（非 null）
+        // WHY: MockWebServer reports size=0 (non-null) for requests without a body.
         assertEquals(0L, received.body?.size)
     }
-
-    // ── unary ──────────────────────────────────────────────────────────────
 
     @Test
     fun `unary 2xx returns structured response`() = runBlocking {
@@ -250,16 +240,12 @@ class OkHttpEngineTest {
         )
 
         assertEquals(204, response.statusCode)
-        // 204 无内容：okhttp 给出 size=0 的 body（非 null）
+        // WHY: OkHttp returns a non-null zero-byte body for 204 responses.
         assertEquals(0, response.body?.size)
     }
 
-    // ── 请求超时参数 ────────────────────────────────────────────────────────
-
     @Test
     fun `injected OkHttpClient is used for requests`() = runBlocking {
-        // D-T2B-4：OkHttpEngine 接受自定义 OkHttpClient（proxy/interceptor 注入点）。
-        // 注入的 client 通过 header 透传证明其生效（自定义 interceptor 加头）。
         server.enqueue(MockResponse().setBody("ok"))
         val injected = OkHttpClient.Builder()
             .addInterceptor { chain ->

@@ -25,7 +25,6 @@ class AppInfoMatcherTest {
 
     @Test
     fun matchByName_returnsFoundForExactNameInAnyLocale() {
-        // 英文系统场景：appName 是英文标签，中文查询经多语言标签精确命中
         val wechat = AppInfo(
             packageName = "com.tencent.mm",
             appName = "WeChat",
@@ -68,7 +67,7 @@ class AppInfoMatcherTest {
 
     @Test
     fun matchByName_returnsCandidatesForSingleContainsOnlyMatch() {
-        // 产品族子串：仅包含命中（非精确/前缀）时唯一候选也不直接启动，交由模型裁决
+        // WHY: single contains-only match still returns Candidates so substring hits never auto-launch without model disambiguation.
         val wetype =
             AppInfo(packageName = "com.tencent.wetype", appName = "微信输入法", isSystemApp = false)
 

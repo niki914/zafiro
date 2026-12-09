@@ -36,7 +36,7 @@ fun MaterialTintLiquidButton(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            // 槽位比胶囊高 8dp，与 TintLiquidButton 一致：给按下的液态形变留量
+            // WHY: add 8.dp vertical slot headroom for liquid press deformation, matching TintLiquidButton.
             .heightIn(min = buttonHeight + 8.dp),
         contentAlignment = Alignment.Center,
     ) {

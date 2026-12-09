@@ -45,17 +45,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
-/** 孤儿工具调用兜底文案：只说结果缺失与疑似异常中断，不断言进程被杀。 */
+// WHY: fallback text for orphaned tool calls avoids asserting process death since other interruptions look identical.
 private const val TOOL_RESULT_MISSING =
     "Tool result missing: execution may have been interrupted abnormally."
 
 internal class LlmConfigRequiredException : IllegalStateException("LLM config is required")
 
-/**
- * Okia 实例装配器与生命周期持有者。
- *
- * 负责协议解析、OkiaConfig 组装、Hooks 挂载以及会话流转发。
- */
 internal class OkiaSessionAssembler(
     private val toolRegistry: ToolRegistry,
     private val imageLoader: AndroidImageLoader?,
@@ -65,10 +60,7 @@ internal class OkiaSessionAssembler(
     internal companion object {
         const val LOG_TAG = "niki914_zafiro_OkiaSessionAssembler"
 
-        /**
-         * 请求级诊断：每段 HTTP 请求一行。出问题时用来区分「一个请求在复读」
-         * 与「app 在反复重发」——okia 无 Logger，由宿主注入实现。
-         */
+        // WHY: OKIA has no built-in Logger, so host injects RequestLogger to distinguish per-segment retries from app-level resends.
         val androidRequestLogger = object : RequestLogger {
             override fun started(segment: Int, attempt: Int) {
                 Logger.i(LOG_TAG, "request start segment=$segment attempt=$attempt")

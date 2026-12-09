@@ -282,7 +282,7 @@ private fun copyDocumentTree(context: Context, treeUri: Uri, targetDir: File): B
             treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION
         )
     } catch (_: SecurityException) {
-        // Permission may already be held
+        // WHY: SAF throws SecurityException if the persistable URI grant is already held or unavailable.
     }
 
     val rootDoc = DocumentFile.fromTreeUri(context, treeUri) ?: return false

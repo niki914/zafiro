@@ -5,7 +5,6 @@ import com.niki914.zafiro.mod.feat.SubHook
 import com.niki914.zafiro.mod.feat.oppo.BreenoConfigProvider
 import de.robv.android.xposed.XC_MethodHook
 
-/** 检测宿主显式发出的会话重置信号 */
 class ResetConversationSignalHook(
     private val onSessionReset: () -> Unit
 ) : SubHook() {

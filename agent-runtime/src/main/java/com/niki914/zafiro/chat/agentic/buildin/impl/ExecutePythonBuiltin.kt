@@ -17,16 +17,8 @@ import kotlinx.serialization.json.longOrNull
 import java.io.File
 
 class ExecutePythonBuiltin(
-    /**
-     * Pluggable executor: [PyRuntime.exec] in production,
-     * replaced with a test double in unit tests.
-     *
-     * @param code     Python source code to execute.
-     * @param timeoutMs Max wait in milliseconds.
-     */
     var executor: suspend (code: String, timeoutMs: Long) -> PyExecOutput = PyRuntime::exec,
     private val preflight: ToolExecutionPreflight = ToolExecutionPreflight(),
-    /** 截断导出目录（filesDir/tool_output），测试可注入临时目录。 */
     var exportDir: File? = ToolOutputTruncator.defaultExportDir(),
 ) : TextResultBuiltinTool() {
 
@@ -97,11 +89,7 @@ in the result — read it back with shell commands (e.g. cat) when needed.
         }
     }
 
-    /**
-     * 超限截断 + 导出：Python 路径把传输文件 move 到导出目录（零拷贝），
-     * inline 降级路径现场写导出文件。timedOut 时输出仍走同一过滤
-     * （对齐 pi：超时的部分输出也截断展示 + 全量落盘）。
-     */
+    // WHY: timed-out runs still pass partial output through ToolOutputTruncator and export full output to disk.
     private fun filter(result: PyExecOutput): String {
         val body = ToolOutputTruncator.filterForAgent(
             fullContent = result.output,

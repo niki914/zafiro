@@ -123,7 +123,6 @@ private fun builtinToolsSettingsSpec(uiState: BuiltinToolSettingsUiState): Setti
 @Composable
 private fun BuiltinToolGroupUiItem.toRow(enabled: Boolean): SettingsRowSpec {
     return when (mode) {
-        // 绑定式：与单独工具同款 Switch，点击写穿全组成员，无二级页
         BuiltinToolGroupMode.WHOLE -> SettingsRowSpec.Toggle(
             id = "$GROUP_ID_PREFIX$id",
             title = stringResource(titleRes),
@@ -131,7 +130,6 @@ private fun BuiltinToolGroupUiItem.toRow(enabled: Boolean): SettingsRowSpec {
             checked = checked,
             enabled = enabled,
         )
-        // 不绑定：导航行进二级页逐工具开关
         BuiltinToolGroupMode.PER_TOOL -> SettingsRowSpec.Navigation(
             id = "$GROUP_ID_PREFIX$id",
             title = stringResource(titleRes),

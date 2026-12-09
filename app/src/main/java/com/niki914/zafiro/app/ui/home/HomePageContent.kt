@@ -60,10 +60,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
-/**
- * 冷启动后仅首次进入 Home 时抢焦点弹键盘；进程内不再重复
- * （从设置页/历史页返回不打断用户）。仿 StartupPageContent.demoHasPlayed 的写法。
- */
+// WHY: process-level guard so cold-start autofocus runs only on the first Home entry.
 private var composerAutoFocusDone = false
 private const val AUTO_FOCUS_MAX_ATTEMPTS = 20
 private const val AUTO_FOCUS_RETRY_INTERVAL_MILLIS = 150L
@@ -90,8 +87,6 @@ fun HomePageContent(
     val uiState by viewModel.uiStateFlow.collectAsState()
     val latestUiState by rememberUpdatedState(uiState)
 
-    // 附件失败提示：一次性 effect（不占状态）。
-    // 三条文案按原因分（D22）：解析不出路径 / 没拿到全局文件访问权 / 读不到文件。
     LaunchedEffect(viewModel) {
         viewModel.uiEffect.collect { effect ->
             when (effect) {
@@ -125,9 +120,7 @@ fun HomePageContent(
     val overscrollController = rememberZafiroOverscrollController()
     val scrollOffsetThresholdPx = with(density) { 1.dp.roundToPx() }
 
-    // Home 必须显式接管顶栏折叠信号：列表位置会由程序化驱动（自动贴底），且工具结果框
-    // 自带滚动子树——两者都是壳层累积量看不见的位移；当向上超滚时，内容推入顶栏区，顶栏需变实体遮挡。
-    // 空会话或加载态下不存在列表内容，仅响应向上超滚。
+    // WHY: ReportTitleBarCollapsed must be driven explicitly because programmatic list scrolling and nested scrollable tool cards bypass the shell's scroll accumulator.
     ReportTitleBarCollapsed {
         if (uiState.turns.isEmpty() || uiState.isLoadingConversation) {
             overscrollController.overscrollOffset.value < 0f
@@ -148,18 +141,15 @@ fun HomePageContent(
             viewModel.sendIntent(HomeChatIntent.Warmup)
         }
     }
-    // 统一视觉底间距：键盘关闭时与 composer 底距一致，不随 ime 放大——键盘打开时
-    // 额外空间全部由 composerBottomPadding 提供，箭头/消息的呼吸空间保持固定
     val composerGap = navigationBottom + 20.dp
     val composerBottomPadding = (effectiveImeBottom + 12.dp).coerceAtLeast(composerGap)
-    // composer 实测高度（默认 68dp = ZafiroChatComposer 的 minHeight），首帧布局后回填
+    // WHY: seed with ZafiroChatComposer's 68dp minHeight before the first layout pass reports actual size.
     val composerHeight = remember { mutableStateOf(68.dp) }
     val bottomThresholdPx = with(density) { 24.dp.roundToPx() }
     val lastTurn = uiState.turns.lastOrNull()
     var pendingViewportAnchor by remember { mutableStateOf<ViewportAnchor?>(null) }
     var lastFollowedConversationId by rememberSaveable { mutableStateOf<String?>(null) }
 
-    // 仅在结构性变化（新回合加入、会话切换/加载完成、生成状态变化）时触发贴底或锚定
     val bottomContentVersion = remember(
         uiState.currentConversationId,
         uiState.isLoadingConversation,
@@ -202,7 +192,6 @@ fun HomePageContent(
         }
     }
 
-    // 只在结构性内容事件发生时跳转：若存在分支切换/重生成锚点，则优先执行视口原地锚定
     LaunchedEffect(bottomContentVersion) {
         if (uiState.turns.isEmpty()) {
             listState.scrollToItem(0, 0)
@@ -239,7 +228,6 @@ fun HomePageContent(
         }
     }
 
-    // 正文、Thinking 流式吐字与 Markdown 后续排版平滑跟进：在安全区耗尽（内容触及视口底端）后柔和微调，手势拥有最高打断权
     LaunchedEffect(shouldFollowBottom) {
         if (!shouldFollowBottom) return@LaunchedEffect
         snapshotFlow {
@@ -385,10 +373,7 @@ fun HomePageContent(
     }
 
     val hasActiveDialog = LocalHasActiveDialog.current
-    // 冷启动键盘焦点：仅进程内首次进入 Home、无草稿输入、不在加载中且当前无弹窗时抢焦点。
-    // 标志在首次 effect 执行后即置位：无论聚焦成功、attempts 耗尽还是条件不满足
-    // （有草稿/正在生成），都不再重试 —— 否则回答完成时 isGenerating 翻转会重启
-    // 本 effect，导致"回答完成后自动弹键盘"（冷启动时未成功聚焦过的场景）。
+    // WHY: flip composerAutoFocusDone on the first effect run even if skipped or exhausted, so isGenerating toggling later never re-triggers autofocus.
     if (!composerAutoFocusDone && !uiState.isLoadingConversation && !hasActiveDialog) {
         LaunchedEffect(uiState.input.isBlank(), uiState.isGenerating) {
             if (uiState.input.isBlank() && !uiState.isGenerating) {

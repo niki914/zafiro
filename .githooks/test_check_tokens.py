@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-# 保护：单文件 5000 Token 上限检查与 Codegen 过滤、放行、报错指引，防止超大文件漏入暂存区。
-"""check_tokens.py 的单元测试：纯函数与内存结构，不碰真实 git。
-
-    python3 .githooks/test_check_tokens.py
-"""
-
 from __future__ import annotations
 
 import unittest
@@ -29,9 +23,7 @@ class TokenCalculationBoundaryTest(unittest.TestCase):
         self.assertEqual(calculate_tokens(-10), 0)
 
     def test_exact_threshold_boundary(self):
-        # 20,000 字节 = 5,000 Tokens (合规最大值)
         self.assertEqual(calculate_tokens(20000), 5000)
-        # 20,004 字节 = 5,001 Tokens (超标起始值)
         self.assertEqual(calculate_tokens(20004), 5001)
 
 
@@ -49,7 +41,6 @@ class CodegenFilteringTest(unittest.TestCase):
         self.assertTrue(is_codegen_filename("BuildConfig.kt"))
         self.assertTrue(is_codegen_filename("R.kt"))
 
-        # 正常业务文件不应被误判为生成文件
         self.assertFalse(is_codegen_filename("HomePageContent.kt"))
         self.assertFalse(is_codegen_filename("DirectionHelper.kt"))
         self.assertFalse(is_codegen_filename("BindingAdapter.kt"))
@@ -78,12 +69,12 @@ class IgnoreDirectiveTest(unittest.TestCase):
 class InspectCandidatesFlowTest(unittest.TestCase):
     def test_filtering_pipeline_end_to_end(self):
         files_size = {
-            "app/Normal.kt": 10000,                  # 合规 (< 20000)
-            "app/Huge.kt": 30000,                    # 超标 (7500 tokens)
-            "app/HugeIgnored.kt": 30000,             # 超标但有 ignore-file 标记
-            "app/HugeBinding.kt": 30000,             # 超标但是 Binding 生成文件
-            "app/HugeGeneratedHeader.kt": 30000,     # 超标但头部有 @generated 标记
-            "libs/ThirdPartyHuge.kt": 40000,         # 超标但在 libs 排除路径
+            "app/Normal.kt": 10000,
+            "app/Huge.kt": 30000,
+            "app/HugeIgnored.kt": 30000,
+            "app/HugeBinding.kt": 30000,
+            "app/HugeGeneratedHeader.kt": 30000,
+            "libs/ThirdPartyHuge.kt": 40000,
         }
 
         files_content = {
@@ -102,7 +93,6 @@ class InspectCandidatesFlowTest(unittest.TestCase):
             content_getter=lambda r, p: files_content.get(p, ""),
         )
 
-        # 仅 app/Huge.kt 违规
         self.assertEqual(len(violations), 1)
         self.assertEqual(violations[0].path, "app/Huge.kt")
         self.assertEqual(violations[0].bytes_size, 30000)
@@ -121,19 +111,16 @@ class ViolationReportFormatTest(unittest.TestCase):
         )
         report = format_violation_report([v])
 
-        # 验证量化指标
         self.assertIn("app/Huge.kt", report)
         self.assertIn("28,000 Bytes", report)
         self.assertIn("7,000 Tokens", report)
         self.assertIn("+2,000 Tokens", report)
 
-        # 验证场景化拆解指引
         self.assertIn("Compose", report)
         self.assertIn("ViewModel", report)
         self.assertIn("Repository", report)
         self.assertIn("单元测试", report)
 
-        # 验证豁免提示
         self.assertIn("// githooks:ignore-file file-token-limit", report)
 
 

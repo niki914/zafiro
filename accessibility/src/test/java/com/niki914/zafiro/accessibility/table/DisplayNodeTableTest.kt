@@ -72,11 +72,9 @@ class DisplayNodeTableTest {
 
         assertNotEquals(mainVersion, vdVersion)
 
-        // 主屏解析主屏 Token 成功，解析虚拟屏 Token 失败
         assertEquals("Main Button", mainScreenTable.resolve(SemanticToken(mainVersion, 0))?.text)
         assertNull(mainScreenTable.resolve(SemanticToken(vdVersion, 0)))
 
-        // 虚拟屏解析虚拟屏 Token 成功，解析主屏 Token 失败
         assertEquals("VD Button", virtualScreenTable.resolve(SemanticToken(vdVersion, 0))?.text)
         assertNull(virtualScreenTable.resolve(SemanticToken(mainVersion, 0)))
     }

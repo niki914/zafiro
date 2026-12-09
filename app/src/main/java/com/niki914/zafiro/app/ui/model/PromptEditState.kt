@@ -6,21 +6,11 @@ import com.niki914.zafiro.app.R
 import com.niki914.zafiro.repo.XRepo
 import com.niki914.zafiro.api.util.runCatchingCancellable
 
-/**
- * System Prompt 整页编辑（MVI）。
- *
- * Prompt 为全局一份的行为层配置，独立于 Saved Configuration 持久化
- * （[XRepo.llmConfigs] 的 prompt()/savePrompt()）。卡片点击跳入本页，
- * 整页编辑 + 显式保存，替代原列表页内联展开 + 防抖自动保存。
- */
 data class PromptEditUiState(
-    /** 编辑中内容。 */
     val content: String = "",
-    /** 进入页面时的内容，用于未保存变更判断。 */
     val initialContent: String = "",
     val isLoading: Boolean = true,
     val isSaving: Boolean = false,
-    /** 读失败时展示的内联错误；null = 正常。 */
     val loadError: Boolean = false,
 )
 
@@ -77,7 +67,6 @@ class PromptEditViewModel : ComposeMVIViewModel<
                     loadError = false,
                 )
             }
-            // prompt 不存在视为空内容可编辑，不报错；读 store 失败才视为 loadError
         }.onFailure { throwable ->
             Logger.w(LOG_TAG, "load failed reason=${throwable.message}")
             updateState { copy(isLoading = false, loadError = true) }

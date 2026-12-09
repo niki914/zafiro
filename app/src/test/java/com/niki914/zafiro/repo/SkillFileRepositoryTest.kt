@@ -1,4 +1,3 @@
-// 保护：异常或损坏的单个技能及状态文件不影响其他正常技能的发现与加载
 package com.niki914.zafiro.repo
 
 import org.junit.Assert.assertEquals

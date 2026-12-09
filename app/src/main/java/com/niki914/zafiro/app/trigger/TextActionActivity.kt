@@ -35,18 +35,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.util.UUID
 
-/**
- * ACTION_PROCESS_TEXT 入口：系统文本选择菜单里的「Zafiro」。
- *
- * 一次性透明 Activity，不驻留、不进最近任务。流程：
- * 解析选中文本 → 弹 OptionSheet 选动作 → 截图（按需及状态机补偿）→ 建新会话并启动持久化 Task Agent
- * → 依动作配置执行后台静默或通过统一入口置前 MainActivity。
- */
 class TextActionActivity : ComponentActivity() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    /** 已选中动作并进入投递：dismissThen 会先回调 onDismissRequest，不能再顺手 finish。 */
+    // WHY: dismissThen invokes onDismissRequest before running the action callback, so dispatched guards against premature finish().
     @Volatile
     private var dispatched = false
 
@@ -108,12 +101,6 @@ class TextActionActivity : ComponentActivity() {
         }
     }
 
-    /**
-     * 分发选中的动作：
-     * 1. 截图状态机（即时权限预检 + 动画耗时差额补偿，直接写入私有沙箱）；
-     * 2. 会话建档并启动持久化 Task Agent；
-     * 3. 前台动作经 ApplicationService 统一入口置前；后台动作直接静默完成。
-     */
     private fun dispatch(action: RuntimeTextAction, selectedText: String, clickedAt: Long) {
         scope.launch {
             val capture =
@@ -172,7 +159,7 @@ class TextActionActivity : ComponentActivity() {
         }
     }
 
-    /** 失败原因原样带回：文案（含开无障碍的指引）要进 prompt 交给模型转告用户。 */
+    // WHY: pass capture failure reason into the prompt so the model can relay remediation steps to the user.
     private suspend fun captureScreenshotSafely(clickedAt: Long): ScreenCaptureIngestor.CaptureResult {
         val elapsed = SystemClock.uptimeMillis() - clickedAt
         if (elapsed < MIN_DISMISS_DELAY_MS) {

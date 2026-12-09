@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""check.py 的测试：全部是纯函数，不碰 git、不碰 Gradle。
-
-    python3 .githooks/test_check.py
-"""
-
 from __future__ import annotations
 
 import unittest
@@ -51,18 +46,33 @@ class MonitorLockTest(unittest.TestCase):
         self.assertEqual(rules_hit("@Synchronized\nfun f() {}\n"), ["monitor-lock"])
 
     def test_mention_in_comment_is_not_flagged(self):
-        self.assertEqual(rules_hit("// 不用 synchronized，改用 Mutex\n"), [])
+        self.assertEqual(rules_hit("// WHY: 不用 synchronized，改用 Mutex\n"), [])
+        self.assertEqual(rules_hit("// 不用 synchronized，改用 Mutex\n", ("monitor-lock",)), [])
+
+
+class NoCommentTest(unittest.TestCase):
+    def test_regular_and_trailing_comments_are_flagged(self):
+        self.assertEqual(rules_hit("// plain comment\n"), ["no-comment"])
+        self.assertEqual(rules_hit("val a = 1 // trailing\n"), ["no-comment"])
+
+    def test_why_and_ignore_and_url_are_allowed(self):
+        src = (
+            "// WHY: Android Binder requires flat payload\n"
+            "// githooks:ignore-file log-api\n"
+            'val url = "https://example.invalid/a/b"\n'
+        )
+        self.assertEqual(rules_hit(src), [])
 
 
 class LegacyCommentTest(unittest.TestCase):
     def test_chinese_change_narration_is_flagged(self):
-        self.assertEqual(rules_hit("// 不再走旧路径\n"), ["legacy-comment"])
+        self.assertEqual(rules_hit("// WHY: 不再走旧路径\n"), ["legacy-comment"])
 
     def test_english_change_narration_is_flagged(self):
-        self.assertEqual(rules_hit("// no longer reachable\nexport\n"), ["legacy-comment"])
+        self.assertEqual(rules_hit("// WHY: no longer reachable\nexport\n"), ["legacy-comment"])
 
     def test_ordering_meaning_is_not_flagged(self):
-        self.assertEqual(rules_hit("// 截在下一个条目之前\n"), [])
+        self.assertEqual(rules_hit("// WHY: 截在下一个条目之前\n"), [])
 
     def test_code_line_with_such_word_is_not_flagged(self):
         self.assertEqual(rules_hit('    log("不再")\n'), [])
@@ -83,7 +93,10 @@ class InlineFqnTest(unittest.TestCase):
         self.assertEqual(rules_hit("import java.security.MessageDigest\n"), [])
 
     def test_kdoc_link_is_not_flagged(self):
-        self.assertEqual(rules_hit(" * 见 [com.niki914.zafiro.api.TurnStart]\n"), [])
+        self.assertEqual(
+            rules_hit("/**\n * 见 [com.niki914.zafiro.api.TurnStart]\n */\n", ("inline-fqn",)),
+            [],
+        )
 
 
 class IgnoreMarkerTest(unittest.TestCase):
@@ -109,7 +122,7 @@ class IgnoreMarkerTest(unittest.TestCase):
         source = "// githooks:ignore all\n// 曾经的老路径\n"
         findings, ignored = findings_for(source)
         self.assertEqual(findings, [])
-        self.assertEqual(ignored, 1)
+        self.assertEqual(ignored, 2)
 
     def test_marker_for_other_rule_does_not_leak(self):
         source = "// githooks:ignore inline-fqn\nsynchronized(lock) {}\n"
@@ -172,7 +185,7 @@ class RawStringTest(unittest.TestCase):
         self.assertEqual(rules_hit(source), [])
 
     def test_single_line_raw_string_does_not_hide_following_lines(self):
-        self.assertEqual(rules_hit('val a = """x"""\n// 不再走\n'), ["legacy-comment"])
+        self.assertEqual(rules_hit('val a = """x"""\n// WHY: 不再走\n'), ["legacy-comment"])
 
 
 class UncancellableRunCatchingTest(unittest.TestCase):
@@ -197,7 +210,7 @@ class UncancellableRunCatchingTest(unittest.TestCase):
         self.assertEqual(rules_hit(source), [])
 
     def test_comment_is_not_flagged(self):
-        self.assertEqual(rules_hit("// runCatching { work() }\n"), [])
+        self.assertEqual(rules_hit("// runCatching { work() }\n", ("uncancellable-run-catching",)), [])
 
     def test_string_literal_is_not_flagged(self):
         self.assertEqual(rules_hit('val msg = "runCatching is not safe here"\n'), [])
@@ -262,7 +275,7 @@ class BareCatchTest(unittest.TestCase):
         self.assertEqual(rules_hit(source), [])
 
     def test_comment_is_not_flagged(self):
-        self.assertEqual(rules_hit("// } catch (e: Exception) {\n"), [])
+        self.assertEqual(rules_hit("// } catch (e: Exception) {\n", ("bare-catch",)), [])
 
     def test_string_literal_is_not_flagged(self):
         self.assertEqual(rules_hit('val s = "catch (e: Exception)"\n'), [])
@@ -282,6 +295,7 @@ class ScopeTest(unittest.TestCase):
 
     def test_severity_policy(self):
         self.assertEqual(SEVERITY["monitor-lock"], "block")
+        self.assertEqual(SEVERITY["no-comment"], "block")
         self.assertEqual(SEVERITY["legacy-comment"], "warn")
         self.assertEqual(SEVERITY["inline-fqn"], "warn")
         self.assertEqual(SEVERITY["log-api"], "block")
@@ -307,7 +321,7 @@ class RoundedCornerShapeTest(unittest.TestCase):
         )
 
     def test_comment_is_not_flagged(self):
-        self.assertEqual(rules_hit("    // RoundedCornerShape(16.dp)\n"), [])
+        self.assertEqual(rules_hit("    // RoundedCornerShape(16.dp)\n", ("rounded-corner-shape",)), [])
 
     def test_ignore_marker_allows(self):
         self.assertEqual(
@@ -350,7 +364,7 @@ class ContentDescriptionI18nTest(unittest.TestCase):
 
     def test_comment_is_not_flagged(self):
         self.assertEqual(
-            rules_hit('// contentDescription = stringResource(R.string.exit)\n'),
+            rules_hit('// contentDescription = stringResource(R.string.exit)\n', ("content-description-i18n",)),
             [],
         )
 

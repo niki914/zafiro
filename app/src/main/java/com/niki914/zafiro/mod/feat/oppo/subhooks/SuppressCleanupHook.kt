@@ -25,8 +25,7 @@ class SuppressCleanupHook : SubHook() {
                 return
             }
 
-            TurnMode.InjectedLLM -> { /* proceed */
-            }
+            TurnMode.InjectedLLM -> Unit
         }
 
         val result = param.result ?: run {

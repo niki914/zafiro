@@ -10,22 +10,6 @@ import de.robv.android.xposed.XC_MethodHook
 import org.json.JSONArray
 import org.json.JSONObject
 
-/**
- * 在 InjectedLLM 模式下拦截并过滤小布（Breeno）云端入站的 Directives（指令），从源头消除不该露出的原生内容。
- *
- * 拦截范围：
- * - Recommend (相关内容推荐卡、猜你想问等)
- * - SpeechSynthesizer (官方 TTS 语音播报，避免与 LLM 声音冲突)
- * - PhoneManager, SystemStorage, System, App (清理后台、跳应用等系统技能)
- * - MyAI (LoadingStateCard, StreamTextCard 原生卡片)
- * - Tracking (BreenoFeedback 点赞点踩卡)
- * - SpeechRecognizer (ExpectSpeech)
- *
- * 行为：
- * - InjectedLLM: 若指令全部属于被拦截类型，直接 short-circuit (param.result = null)；
- *   若部分被过滤，重写 messageContent 参数仅保留非拦截指令。
- * - NativeTakeover 或 无状态: 保守放行。
- */
 class FilterNativeDirectivesHook(
     private val selfInjectedFlagKey: String = BreenoConfigProvider.CaptureResponseTarget.selfInjectedFlagKey
 ) : SubHook() {
@@ -56,7 +40,6 @@ class FilterNativeDirectivesHook(
 
         try {
             val json = JSONObject(rawContent)
-            // 若包含自身注入标记，直接放行
             if (json.optJSONObject("extend")?.optString(selfInjectedFlagKey) == "true") {
                 Logger.d(
                     LOG_TAG,
@@ -100,10 +83,8 @@ class FilterNativeDirectivesHook(
             )
 
             if (kept.length() == 0) {
-                // 全部指令均被过滤，直接截断整个入站方法执行
                 param.result = null
             } else {
-                // 部分保留，重写入站 JSON 参数
                 json.put("directives", kept)
                 param.args[contentIndex] = json.toString()
             }

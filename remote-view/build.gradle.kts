@@ -39,7 +39,6 @@ dependencies {
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
 
-    // UI infra & Compose
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.compose.material3:material3:1.5.0-alpha22")

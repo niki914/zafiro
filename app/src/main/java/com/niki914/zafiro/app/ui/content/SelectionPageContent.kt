@@ -56,23 +56,18 @@ data class SelectionOption(
     val summary: String? = null,
     @DrawableRes val leadingIconRes: Int? = null,
     val tintLeadingIcon: Boolean = true,
-    /** 非空时 leading 渲染为该颜色的圆形色板（优先于 leadingIconRes）。 */
     val leadingSwatchColor: Color? = null,
-    /** Vector 图标（与 leadingIconRes 二选一）。 */
     val leadingIconVector: ImageVector? = null,
     val darkContainerColor: Color? = null,
     val lightContainerColor: Color? = null,
     val darkContentColor: Color? = null,
     val lightContentColor: Color? = null,
-    /** 非空时优先于 contentColor 作为图标 tint 色。 */
     val darkIconColor: Color? = null,
     val lightIconColor: Color? = null,
-    /** 选中态：trailing 渲染对勾，不渲染 chevron。 */
     val selected: Boolean = false,
     val onClick: () -> Unit,
 )
 
-/** 单个选项行：56dp 圆形 leading（色板或图标）+ 选中对勾。 */
 @Composable
 internal fun SelectionOptionRow(
     option: SelectionOption,
@@ -153,7 +148,6 @@ internal fun SelectionOptionRow(
     )
 }
 
-/** 分组卡片形式的选项列表：在 M3 / Expressive 下自动展开为 3dp 接缝卡片，在 Liquid 下保持单体卡片 + 分割线。 */
 @Composable
 internal fun SelectionGroupCard(
     options: List<SelectionOption>,

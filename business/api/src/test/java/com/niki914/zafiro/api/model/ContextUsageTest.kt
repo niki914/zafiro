@@ -1,4 +1,3 @@
-// 保护：占用比率的除零与越界——窗口为 0 时必须是 0f 而不是 NaN（Float 的 NaN 过 coerceIn 拦不住）
 package com.niki914.zafiro.api.model
 
 import org.junit.Assert.assertEquals

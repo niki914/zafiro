@@ -4,9 +4,6 @@ import com.niki914.zafiro.api.screen.NodeInfo
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
-/**
- * 将结构化的 [NodeInfo] 树序列化为 LLM 高效消费的紧凑 YAML 字符串。
- */
 object TreeFormatter {
 
     fun toYaml(

@@ -90,7 +90,7 @@ class CustomPyToolExecutorTest {
         })
 
         spyExecutor.execute(tool, "not-json{")
-        // "{}" base64 = e30=
+        // WHY: "e30=" is the base64 encoding of "{}" passed as the fallback arguments payload.
         assertTrue(received.contains("e30="))
     }
 
@@ -160,7 +160,7 @@ class CustomPyToolExecutorTest {
             executor.execute(tool, "{\"text\":\"/sdcard/DCIM/x.jpg\"}")
         ).jsonObject
 
-        // 被拒绝也照常执行：ok=true，只是中间阻塞申请过一次
+        // WHY: storage permission denial is non-blocking for execution; preflight still runs once before proceeding.
         assertTrue(json["ok"]!!.jsonPrimitive.content.toBoolean())
         assertTrue(requested)
     }

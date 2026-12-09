@@ -3,10 +3,7 @@ package com.niki914.xposed.runtime.runtime
 import com.niki914.logging.Logger
 import de.robv.android.xposed.callbacks.XC_LoadPackage
 
-/**
- * 负责当前进程内 Runtime 的一次性安装。
- * 不尝试跨进程共享实例；每个宿主进程都会拥有自己独立的一份状态。
- */
+// WHY: installs one Runtime per host process; state is never shared across processes.
 object RuntimeBootstrap {
     private const val LOG_TAG = "niki914_zafiro_RuntimeBootstrap"
 

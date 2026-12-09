@@ -1,4 +1,3 @@
-// 保护：内存、屏宽、密度分档或语言截断读错时，画像会落进错误的档
 package com.niki914.zafiro.business.remote.profile
 
 import com.niki914.zafiro.api.telemetry.TelemetryContract

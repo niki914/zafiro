@@ -17,10 +17,9 @@ internal val backupJson: Json = Json {
 internal const val FORMAT_VERSION: Int = 1
 internal const val DOWNLOADS_PLACEHOLDER: String = "__ZAFIRO_DOWNLOADS__"
 
-/** 引导完成状态。随偏好导出；包里没有这个键时保留本机的值。 */
+// WHY: onboarding_completed is exported with preferences; preserve local value if absent in archive.
 internal const val ONBOARDING_COMPLETED = "onboarding_completed"
 
-/** 只留在本机的偏好。 */
 internal val neverExportKeys = setOf(
     "phone_use_consent_granted",
     "last_notified_update_version",
@@ -114,7 +113,7 @@ internal data class ListShape(
     val count: Int,
 )
 
-/** 从分区 JSON 读出条数和三种空状态。解析失败时当成一份文档，避免把坏文件说成空列表。 */
+// WHY: treat malformed JSON as Document instead of Empty so corrupt files are not reported as empty.
 internal fun listShape(json: String, partition: BackupPartition): ListShape {
     if (partition == BackupPartition.Skills) {
         return ListShape(PartitionState.Empty, 0)

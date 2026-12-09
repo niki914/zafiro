@@ -62,16 +62,6 @@ import com.niki914.zafiro.api.model.ApprovalRequest
 import com.niki914.zafiro.remoteview.R
 import kotlinx.coroutines.launch
 
-/**
- * 授权确认卡片（第 3 个 Window 的核心视图）。
- *
- * 支持与第 2 个 Window（展开卡片）之间的像素级无缝连续容器膨胀动效（Container Morph）：
- * - 起始点严格继承 Card 的当前屏幕物理坐标 [startCardX], [startCardY] 与尺寸 (182dp x 118dp)；
- * - 颜色从 Card 的 [MaterialTheme.colorScheme.primaryContainer] 平滑演进至 [MaterialTheme.colorScheme.surfaceContainerHigh]；
- * - 前半程 100% 共享卡片原装组件 [FloatingBallExpandedCardContent]，杜绝任何手写伪卡片导致的色差与排版脱节；
- * - 详情内容 [FloatingBallDetailCardContent] 遵循标准对话框规范，自然高度包裹排版，不设多余滚动；
- * - 关闭时提前通知底层的 Card 窗口恢复就绪，杜绝交接屏闪。
- */
 @Composable
 fun FloatingBallDetailMorphCard(
     startCardX: Dp,
@@ -131,7 +121,7 @@ fun FloatingBallDetailMorphCard(
 
     val cardShape = G2CardShape(currentRadius)
 
-    // 飞入坐标和屏外测绘都是屏幕像素。卡片里的文字仍按语言排。
+    // WHY: AbsoluteAlignment.TopLeft keeps morph and offscreen coordinates in raw screen space while inner text still respects layout direction.
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -142,7 +132,7 @@ fun FloatingBallDetailMorphCard(
             ),
         contentAlignment = AbsoluteAlignment.TopLeft,
     ) {
-        // 隐式测绘区：获取详情内容的非受约束真实内在高度，杜绝动画中途在尺寸约束下测出压扁高度的恶性循环
+        // WHY: offscreen unconstrained measurement captures natural content height before animated size bounds distort it.
         Box(
             modifier = Modifier
                 .absoluteOffset(x = (-9999).dp, y = (-9999).dp)
@@ -191,10 +181,10 @@ fun FloatingBallDetailMorphCard(
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
-                    onClick = {}, // 阻断卡片内部点击穿透到底层触发关闭
+                    // WHY: consume clicks inside the card so they do not fall through to the backdrop dismiss handler.
+                    onClick = {},
                 ),
         ) {
-            // 前 35% 进度：100% 复用卡片完全展开态的通用内容组件，平滑淡出
             if (progress < 0.35f) {
                 val previewAlpha = ((0.35f - progress) / 0.35f).coerceIn(0f, 1f)
                 FloatingBallExpandedCardContent(
@@ -215,7 +205,6 @@ fun FloatingBallDetailMorphCard(
                 )
             }
 
-            // 后 75% 进度（progress > 0.25f）：显示完整详情内容，平滑淡入
             if (progress > 0.25f) {
                 val detailAlpha = ((progress - 0.25f) / 0.75f).coerceIn(0f, 1f)
                 FloatingBallDetailCardContent(
@@ -232,9 +221,6 @@ fun FloatingBallDetailMorphCard(
     }
 }
 
-/**
- * 详情卡片内容排版区（标准授权对话框内容布局，自适应高度）。
- */
 @Composable
 fun FloatingBallDetailCardContent(
     request: ApprovalRequest,
@@ -252,7 +238,6 @@ fun FloatingBallDetailCardContent(
             .padding(vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // 图标 24dp 居中
         Icon(
             imageVector = icon,
             contentDescription = null,
@@ -264,7 +249,6 @@ fun FloatingBallDetailCardContent(
 
         when (request) {
             is ApprovalRequest.ToolExecution -> {
-                // 标题 20sp 居中
                 Text(
                     text = stringResource(R.string.tool_permission_dialog_title),
                     color = colors.onSurface,
@@ -276,7 +260,6 @@ fun FloatingBallDetailCardContent(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // 工具介绍
                 Text(
                     text = stringResource(R.string.tool_permission_request_intro, request.toolName),
                     color = colors.onSurfaceVariant,
@@ -287,7 +270,6 @@ fun FloatingBallDetailCardContent(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // 命令块（等宽，surfaceContainerHighest 圆角块，支持水平滚动）
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -309,7 +291,6 @@ fun FloatingBallDetailCardContent(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // 命中规则
                 Text(
                     text = stringResource(
                         R.string.tool_permission_matched_rule,
@@ -334,7 +315,6 @@ fun FloatingBallDetailCardContent(
             }
 
             is ApprovalRequest.ScreenControlConsent -> {
-                // 标题 20sp 居中
                 Text(
                     text = stringResource(R.string.screen_control_consent_title),
                     color = colors.onSurface,
@@ -346,7 +326,6 @@ fun FloatingBallDetailCardContent(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // 说明文本
                 Text(
                     text = stringResource(R.string.screen_control_consent_body),
                     color = colors.onSurfaceVariant,
@@ -368,9 +347,6 @@ fun FloatingBallDetailCardContent(
     }
 }
 
-/**
- * 静态授权卡片组件（便于直接使用与单项预览）。
- */
 @Composable
 fun FloatingBallDetailCard(
     request: ApprovalRequest,
@@ -408,7 +384,6 @@ private fun ApprovalActionButtons(
     val colors = MaterialTheme.colorScheme
     Spacer(modifier = Modifier.height(24.dp))
 
-    // 允许（上）：外侧上圆角 12dp，内侧下圆角 4dp
     DetailActionButton(
         text = allowText,
         bgColor = colors.primaryContainer,
@@ -423,7 +398,6 @@ private fun ApprovalActionButtons(
 
     Spacer(modifier = Modifier.height(2.dp))
 
-    // 拒绝（下）：内侧上圆角 4dp，外侧下圆角 12dp
     DetailActionButton(
         text = denyText,
         bgColor = colors.primaryContainer,

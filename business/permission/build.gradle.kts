@@ -23,7 +23,6 @@ dependencies {
     implementation(project(":business:application"))
     implementation(project(":libs:logging"))
 
-    // shell 通道：root (libsu) + shizuku (:libs:shizuku)
     implementation("com.github.topjohnwu.libsu:core:6.0.0")
     implementation(project(":libs:shizuku"))
 

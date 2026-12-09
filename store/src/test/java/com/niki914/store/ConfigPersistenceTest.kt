@@ -1,4 +1,3 @@
-// 保护：配置文件的原子读写与损坏快照回退恢复行为
 package com.niki914.store
 
 import org.junit.Assert.assertEquals
@@ -54,7 +53,6 @@ class ConfigPersistenceTest {
         val restored = ConfigPersistence.readJsonFrom(file, "store")
 
         assertEquals("""{"a":1}""", restored)
-        // 主文件内容与快照一致
         assertEquals("""{"a":1}""", file.readText(Charsets.UTF_8))
     }
 
@@ -76,7 +74,6 @@ class ConfigPersistenceTest {
         ConfigPersistence.writeJsonTo(file, "store", """{"a":1""")
 
         assertEquals("""{"a":1}""", ConfigPersistence.snapshotFileFor(file).readText(Charsets.UTF_8))
-        // 读取时自动回落到上一份可用内容
         assertEquals("""{"a":1}""", ConfigPersistence.readJsonFrom(file, "store"))
     }
 
@@ -93,8 +90,7 @@ class ConfigPersistenceTest {
         assertFalse(ConfigPersistence.isWellFormedJson(""))
         assertFalse(ConfigPersistence.isWellFormedJson("   "))
         assertFalse(ConfigPersistence.isWellFormedJson("""{"a":}"""))
-        // JSONTokener 会把裸词当未加引号的字符串吞掉，语义校验是上层 codec 的职责；
-        // 本层只防结构性损坏：不完整、或后面跟了垃圾
+        // WHY: JSONTokener accepts unquoted bare words; this layer only guards against structural truncation or trailing garbage.
         assertFalse(ConfigPersistence.isWellFormedJson("""{"a":1"""))
         assertFalse(ConfigPersistence.isWellFormedJson("""{"a":1} trailing"""))
     }

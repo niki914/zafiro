@@ -62,13 +62,11 @@ if [[ -z "$BRANCH" ]]; then
     usage
 fi
 
-# Validate branch name format
 if ! git check-ref-format --branch "$BRANCH" 2>/dev/null; then
     echo "Error: '$BRANCH' is not a valid git branch name." >&2
     exit 1
 fi
 
-# Locate primary repo and root
 GIT_COMMON_DIR="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || {
     echo "Error: Not inside a git repository." >&2
     exit 1
@@ -77,17 +75,14 @@ PRIMARY_REPO="$(cd "$GIT_COMMON_DIR/.." && pwd -P)"
 PARENT_DIR="$(dirname "$PRIMARY_REPO")"
 WT_ROOT="$PARENT_DIR/worktrees/zafiro"
 
-# Fetch latest refs from origin (non-fatal if offline)
 echo "Fetching origin..."
 git fetch origin --prune 2>/dev/null || echo "Warning: Failed to fetch from origin, using local refs." >&2
 
-# Validate base-ref exists
 if ! git rev-parse --verify --quiet "$BASE_REF" >/dev/null; then
     echo "Error: Base ref '$BASE_REF' does not exist." >&2
     exit 1
 fi
 
-# Check for duplicate branch names
 if git show-ref --verify --quiet "refs/heads/$BRANCH"; then
     echo "Error: Local branch '$BRANCH' already exists." >&2
     exit 1
@@ -98,13 +93,10 @@ if [[ "$BASE_REF" == "origin/main" ]] && git show-ref --verify --quiet "refs/rem
     exit 1
 fi
 
-# Ensure worktree root directory exists
 mkdir -p "$WT_ROOT"
 
-# Get currently active worktree paths
 ACTIVE_WORKTREES="$(git worktree list --porcelain | grep '^worktree ' | cut -d' ' -f2-)"
 
-# Find lowest free slot (starting from slot-1)
 INDEX=1
 TARGET_SLOT=""
 while true; do

@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-"""用 jadx 反编译本地 APK（单文件或 split 目录），产出静态源码树。
-
-用法：python3 decompile_apk.py <apk_path_or_dir> [--force] [--no-res]
-"""
 
 from __future__ import annotations
 

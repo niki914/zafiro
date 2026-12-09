@@ -52,7 +52,6 @@ class TelemetrySenderTest {
         assertEquals(24 * 3600_000L, computeBackoffMillis(6))
         assertEquals(24 * 3600_000L, computeBackoffMillis(7))
         assertEquals(24 * 3600_000L, computeBackoffMillis(20))
-        // Capped by maxIntervalHours
         assertEquals(3600_000L, computeBackoffMillis(4, maxIntervalHours = 1))
     }
 
@@ -129,7 +128,6 @@ class TelemetrySenderTest {
         sender.maybeSend()
 
         assertFalse(networkCalled)
-        // Verify ledger was cleared for disabled
         val snapshot = ledger.snapshotForSend(today)
         assertTrue(snapshot.days.isEmpty())
         assertEquals(1, snapshot.droppedDays)
@@ -192,11 +190,9 @@ class TelemetrySenderTest {
         val sender = createSender(mockClient, ledger, configClient, clock)
         sender.maybeSend()
 
-        // Page should now be acked (ackedRev == 1)
         val snapshot = ledger.snapshotForSend(today)
         assertTrue(snapshot.days.isEmpty())
 
-        // Send state updated
         val sendState = ledger.sendState()
         assertNotNull(sendState)
         assertEquals(now, sendState?.lastOkMs)
@@ -302,12 +298,10 @@ class TelemetrySenderTest {
         val sender = createSender(mockClient, ledger, configClient, clock)
         sender.maybeSend()
 
-        // Page should be dropped, dropped_days incremented
         val snapshot = ledger.snapshotForSend(today)
         assertTrue(snapshot.days.isEmpty())
         assertEquals(1, snapshot.droppedDays)
 
-        // No retry backoff: failures reset to 0, next retry scheduled at report interval
         val sendState = ledger.sendState()
         assertEquals(0, sendState?.failures)
         assertEquals(now + 24 * 3600_000L, sendState?.nextRetryMs)
@@ -438,7 +432,6 @@ class TelemetrySenderTest {
         val now = today.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() + 3600_000L
         val clock = Clock.fixed(Instant.ofEpochMilli(now), ZoneOffset.UTC)
 
-        // Create 2 large pages that together exceed 32 KB (~24 KB each)
         val customMap = (1..15).associate { "k$it" to CustomValue.Str("v".repeat(40)) }
         val counts = (1..30).map { PageCount("chat_turn_start", "label$it", 1, customMap) }
 
@@ -507,10 +500,8 @@ class TelemetrySenderTest {
         val sender = createSender(mockClient, ledger, configClient, clock)
         sender.maybeSend()
 
-        // Verify that the batch of 2 was split into two 1-page requests
         assertEquals(listOf(1, 1), batchSizes)
 
-        // All pages should be acked
         val snapshot = ledger.snapshotForSend(today)
         assertTrue(snapshot.days.isEmpty())
     }

@@ -18,12 +18,6 @@ typealias ZafiroOverscrollController = LiquidOverscrollController
 fun rememberZafiroOverscrollController(): ZafiroOverscrollController =
     rememberLiquidOverscrollController()
 
-/**
- * 统一超滚平移容器门面：
- * - [ThemeStyle.LiquidGlass]: 渲染为 iOS 刚体平移与弹簧阻尼超滚（[LiquidOverscrollContainer]）；
- * - [ThemeStyle.Material3] / [ThemeStyle.Material3Expressive]: 渲染为纯容器，不屏蔽 [LocalOverscrollFactory]，
- *   保留 Android 系统原生的拉伸弹性张力（Stretch Overscroll）。
- */
 @Composable
 fun ZafiroOverscrollContainer(
     overscrollController: ZafiroOverscrollController,

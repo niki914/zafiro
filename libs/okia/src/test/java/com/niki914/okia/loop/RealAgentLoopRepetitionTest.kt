@@ -1,6 +1,4 @@
-// 保护：复读熔断的端到端行为——命中即中止本段、不可重试、partial 已 commit。
-// 若哨兵 catch 顺序被改动（落到泛 Exception 兜底），复读会被误判为可重试并重发，
-// 这是用户可见的退化（复读内容重流一遍）。
+// WHY: repetition abort is a non-retryable sentinel; generic catch ordering must not retry it.
 package com.niki914.okia.loop
 
 import com.niki914.okia.error.LLMErrorCode
@@ -99,7 +97,6 @@ class RealAgentLoopRepetitionTest {
 
         RealAgentLoop().run(loopRequest(events, onCommit = { commits += it })) {}
 
-        // 命中时的部分产出也进历史（与 idle/取消路径的 commitPartial 契约一致）
         assertTrue(commits.isNotEmpty())
     }
 
@@ -110,7 +107,6 @@ class RealAgentLoopRepetitionTest {
             ProtocolEvent.TextDelta("abcd".repeat(10)),
             completed()
         )
-        // 配置了回合层重试预算：复读仍不得重发（不可重试分类）
         val options = LoopOptions(turnRetryPolicy = RetryPolicy(maxAttempts = 3))
 
         val result = RealAgentLoop().run(

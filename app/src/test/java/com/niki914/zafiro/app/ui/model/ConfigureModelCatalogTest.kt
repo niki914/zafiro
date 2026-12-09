@@ -1,4 +1,3 @@
-// 保护：模型目录拉取状态机、云端缓存覆盖与可用模型防竞态回填。
 package com.niki914.zafiro.app.ui.model
 
 import com.niki914.zafiro.app.util.SilentLoggerRule
@@ -89,7 +88,6 @@ class ConfigureModelCatalogTest {
         advanceUntilIdle()
         assertEquals(listOf("m-1"), viewModel.uiStateFlow.value.modelCatalog)
 
-        // 成功空结果也覆盖：按钮藏起，不残留旧名单
         deps.catalogResult = ModelCatalog(emptyList())
         viewModel.sendIntent(ConfigureIntent.UpdateApiKey("sk-2"))
         advanceUntilIdle()
@@ -108,7 +106,6 @@ class ConfigureModelCatalogTest {
         advanceUntilIdle()
         assertEquals(listOf("m-1"), viewModel.uiStateFlow.value.modelCatalog)
 
-        // 失败保留旧缓存：不断网恢复前按钮仍可用
         deps.catalogError = RuntimeException("boom")
         viewModel.sendIntent(ConfigureIntent.UpdateApiKey("sk-2"))
         advanceUntilIdle()
@@ -133,7 +130,6 @@ class ConfigureModelCatalogTest {
         assertEquals("https://api.deepseek.com/responses", endpoint)
         assertEquals(1_048_576L, facts["m-1"]?.windowTokens)
 
-        // 全缺字段（如 Google）：facts 为空，不写，旧缓存保留
         deps.savedFacts.clear()
         deps.catalogResult = ModelCatalog(ids = listOf("m-2"))
         viewModel.sendIntent(ConfigureIntent.UpdateApiKey("sk-2"))
@@ -149,7 +145,6 @@ class ConfigureModelCatalogTest {
         viewModel.sendIntent(ConfigureIntent.Initialize(ConfigureScene.SettingsNew))
         advanceUntilIdle()
 
-        // 用户主动添加模型
         viewModel.sendIntent(ConfigureIntent.ShowAddModelDialog)
         advanceUntilIdle()
         assertTrue(viewModel.uiStateFlow.value.showAddModelDialog)
@@ -164,7 +159,6 @@ class ConfigureModelCatalogTest {
         assertEquals("my-custom-model", viewModel.uiStateFlow.value.modelInput)
         assertFalse(viewModel.uiStateFlow.value.showAddModelDialog)
 
-        // 随后异步拉取完成，不会覆盖用户的 modelInput，且两批模型合并保留
         viewModel.sendIntent(ConfigureIntent.UpdateApiKey("sk-1"))
         advanceUntilIdle()
 
@@ -187,11 +181,9 @@ class ConfigureModelCatalogTest {
         viewModel.sendIntent(ConfigureIntent.Initialize(ConfigureScene.SettingsNew))
         advanceUntilIdle()
 
-        // 用户手动添加一个自定义模型
         viewModel.sendIntent(ConfigureIntent.AddAvailableModel("user-custom"))
         advanceUntilIdle()
 
-        // 首次异步扫描拉取远端
         viewModel.sendIntent(ConfigureIntent.UpdateApiKey("sk-1"))
         advanceUntilIdle()
 
@@ -200,12 +192,10 @@ class ConfigureModelCatalogTest {
             viewModel.uiStateFlow.value.availableModels.map { it.id },
         )
 
-        // 模拟远端下线 remote-old-1，新增 remote-new-2
         deps.catalogResult = ModelCatalog(listOf("remote-stay", "remote-new-2"))
         viewModel.sendIntent(ConfigureIntent.RefreshModelCatalog)
         advanceUntilIdle()
 
-        // 断言：user-custom(Custom) 稳稳保留，已下线的 remote-old-1 自然被淘汰剔除！
         assertEquals(
             listOf(
                 AvailableModelItem("user-custom", AvailableModelSource.Custom),
@@ -215,7 +205,6 @@ class ConfigureModelCatalogTest {
             viewModel.uiStateFlow.value.availableModels,
         )
 
-        // 若用户手动输入已有的 remote-stay，去重并保持其 Remote 身份不变
         viewModel.sendIntent(ConfigureIntent.AddAvailableModel("remote-stay"))
         advanceUntilIdle()
         assertEquals(
@@ -235,13 +224,11 @@ class ConfigureModelCatalogTest {
         viewModel.sendIntent(ConfigureIntent.UpdateApiKey("sk-1"))
         advanceUntilIdle()
 
-        // 触发显式刷新 -> 成功
         viewModel.sendIntent(ConfigureIntent.RefreshModelCatalog)
         advanceUntilIdle()
         assertEquals(ModelCatalogFetchStatus.Success, viewModel.uiStateFlow.value.catalogFetchStatus)
         assertEquals(listOf("model-1"), viewModel.uiStateFlow.value.modelCatalog)
 
-        // 接口失败 -> 状态迁移为 Failure
         deps.catalogError = RuntimeException("network error")
         viewModel.sendIntent(ConfigureIntent.RefreshModelCatalog)
         advanceUntilIdle()

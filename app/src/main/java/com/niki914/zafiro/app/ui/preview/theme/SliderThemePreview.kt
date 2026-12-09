@@ -55,7 +55,6 @@ private fun SliderThemeSample(title: String) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            // 1. 连续滑块 (Continuous)
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = "连续滑块: ${(continuousVal * 100).toInt()}%",
@@ -69,7 +68,6 @@ private fun SliderThemeSample(title: String) {
                 )
             }
 
-            // 2. 离散步长滑块 (Discrete Steps = 3)
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = "离散刻度滑块 (Steps = 3): ${stepsVal.toInt()} / 4",
@@ -85,7 +83,6 @@ private fun SliderThemeSample(title: String) {
                 )
             }
 
-            // 3. 禁用态滑块 (Disabled)
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = "禁用状态",
@@ -100,7 +97,6 @@ private fun SliderThemeSample(title: String) {
                 )
             }
 
-            // 4. 真实集成：设置页卡片内的可展开滑块
             Text(
                 text = "设置卡片集成呈现：",
                 style = MaterialTheme.typography.bodySmall,

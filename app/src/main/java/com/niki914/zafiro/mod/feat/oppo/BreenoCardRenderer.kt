@@ -10,15 +10,6 @@ import kotlinx.coroutines.sync.withLock
 import java.lang.reflect.Method
 import java.util.UUID
 
-/**
- * Breeno（小布助手）专属的底层卡片渲染驱动。
- *
- * 职责：
- * 1. 负责反射类名解析与方法调用脏活（AIChatViewBean、AIChatDataCenter 等）；
- * 2. 注入官方原生 Thinking Block 字段（reasoningContent, reasoningState, reasoningStart 等）；
- * 3. 维护单个 Turn 的卡片会话生命周期与插入/刷新；
- * 4. 彻底将反射与宿主脏逻辑从上层胶水（BreenoHook）中剥离。
- */
 class BreenoCardRenderer {
 
     companion object {
@@ -42,9 +33,6 @@ class BreenoCardRenderer {
         var isThinkingAnimInitialized: Boolean = false,
     )
 
-    /**
-     * 初始化宿主 Class 与 Method 探测
-     */
     fun init(classLoader: ClassLoader) {
         val beanClassName = BreenoConfigProvider.RenderCard.viewBeanClass
         try {
@@ -57,9 +45,6 @@ class BreenoCardRenderer {
         resolveDataCenter(classLoader)
     }
 
-    /**
-     * 允许从 CaptureInputHook 回调中注入已捕获的 DataCenter 实例
-     */
     fun setDataCenterInstance(instance: Any) {
         if (dataCenterInstance == null) {
             dataCenterInstance = instance
@@ -108,9 +93,6 @@ class BreenoCardRenderer {
         )
     }
 
-    /**
-     * 流式渲染语义更新帧 [AssistantFrame.Update]。
-     */
     suspend fun renderUpdate(
         turnId: Long,
         roomId: String,
@@ -141,7 +123,6 @@ class BreenoCardRenderer {
                 return
             }
 
-            // 基础元信息配置
             invokeCall(
                 bean,
                 BreenoConfigProvider.RenderCard.beanSetChatTypeMethod,
@@ -154,12 +135,10 @@ class BreenoCardRenderer {
                 session.recordId
             )
 
-            // 默认 Mock 方法集注入
             BreenoConfigProvider.RenderCard.mockBeanMethodsUnit.forEach { (methodName, value) ->
                 invokeCall(bean, methodName, value)
             }
 
-            // 默认 Mock LocalData 注入（标记自注入、防拦截）
             BreenoConfigProvider.RenderCard.mockBeanLocalDataUnit.forEach { (key, value) ->
                 invokeCall(
                     bean,
@@ -169,7 +148,6 @@ class BreenoCardRenderer {
                 )
             }
 
-            // 挂载点赞与复制操作栏
             BreenoFeedbackAssembler.attachIfNeeded(bean)
             session.bean = bean
             Logger.i(LOG_TAG, "Instantiated bean for turnId=$turnId recordId=${session.recordId}")
@@ -177,12 +155,10 @@ class BreenoCardRenderer {
 
         val bean = session.bean ?: return
 
-        // 1. 装配 Thinking Block 原生字段
         if (frame.thinking != null) {
             val thinkingText = frame.thinking.text
             val isThinkingComplete = frame.thinking.isComplete
 
-            // 首次出现思考内容时，重置动画标志并触发官方 reasoningStart 状态
             if (!session.isThinkingAnimInitialized) {
                 invokeCall(
                     bean,
@@ -205,14 +181,12 @@ class BreenoCardRenderer {
                 Logger.i(LOG_TAG, "Initialized thinking animation for turnId=$turnId")
             }
 
-            // 注入思考正文
             invokeCall(
                 bean,
                 BreenoConfigProvider.RenderCard.beanSetReasoningContentMethod,
                 thinkingText
             )
 
-            // 注入思考状态标题
             val runningTool = frame.tools.lastOrNull { it.status == ToolStatus.RUNNING }
             val reasoningStateText = when {
                 runningTool != null -> "正在调用 [${runningTool.name}]..."
@@ -232,19 +206,17 @@ class BreenoCardRenderer {
             )
         }
 
-        // 2. 装配正文内容与切片标志
         invokeCall(bean, BreenoConfigProvider.RenderCard.beanSetContentMethod, frame.content)
         invokeCall(bean, BreenoConfigProvider.RenderCard.beanSetFinalMethod, frame.isFinal)
         invokeCall(bean, BreenoConfigProvider.RenderCard.beanSetFirstSliceMethod, frame.isFirst)
 
-        // 重放需在每次 update 刷新的方法（如打字机动画已播放标记）
+        // WHY: replay update-scoped bean flags (e.g. typewriter animation played) on every update.
         BreenoConfigProvider.RenderCard.mockBeanMethodsUnit
             .filter { it.first in BreenoConfigProvider.RenderCard.mockBeanMethodsReplayOnUpdate }
             .forEach { (methodName, value) ->
                 invokeCall(bean, methodName, value)
             }
 
-        // 3. 提交给 DataCenter 渲染
         if (!session.isFirstInsertDone) {
             dispatchInsert(bean)
             session.isFirstInsertDone = true
@@ -261,7 +233,6 @@ class BreenoCardRenderer {
             )
         }
 
-        // 4. 终态收尾
         if (frame.isFinal) {
             val hideKey = BreenoConfigProvider.RenderCard.hideFeedbackViewLocalDataKey
             invokeCall(
@@ -280,9 +251,6 @@ class BreenoCardRenderer {
         }
     }
 
-    /**
-     * 渲染错误异常卡片
-     */
     suspend fun renderError(
         turnId: Long,
         roomId: String,
@@ -329,9 +297,6 @@ class BreenoCardRenderer {
         Logger.e(LOG_TAG, "Rendered error card turnId=$turnId: $message")
     }
 
-    /**
-     * 清理会话状态
-     */
     suspend fun clearSession(turnId: Long? = null) {
         renderSessionMutex.withLock {
             if (turnId == null || currentRenderSession?.turnId == turnId) {
@@ -365,7 +330,6 @@ class BreenoCardRenderer {
                 Logger.e(LOG_TAG, "Failed invoking resolvedInsertMethod: ${e.message}", e)
             }
         }
-        // 反射兜底
         invokeCall(dc, BreenoConfigProvider.RenderCard.dataCenterInsertMessageMethod, bean)
     }
 
@@ -384,7 +348,6 @@ class BreenoCardRenderer {
                 Logger.e(LOG_TAG, "Failed invoking resolvedUpdateMethod: ${e.message}", e)
             }
         }
-        // 反射兜底
         invokeCall(
             dc,
             BreenoConfigProvider.RenderCard.dataCenterUpdateMessageMethod,

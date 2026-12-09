@@ -312,13 +312,11 @@ class HomeChatViewModelTest {
         advanceUntilIdle()
         assertEquals("conv-1", vm.uiStateFlow.value.currentConversationId)
 
-        // Switch to new conversation
         vm.sendIntent(HomeChatIntent.NewConversation)
         advanceUntilIdle()
         assertNull(vm.uiStateFlow.value.currentConversationId)
         assertTrue(vm.uiStateFlow.value.turns.isEmpty())
 
-        // Simulate old agent emitting trailing content in background
         oldAgent.mutableConversation.value = Conversation(
             id = ConversationId("conv-1"),
             turns = listOf(
@@ -331,7 +329,6 @@ class HomeChatViewModelTest {
         )
         advanceUntilIdle()
 
-        // UI state must remain clean, unaffected by oldAgent
         assertNull(vm.uiStateFlow.value.currentConversationId)
         assertTrue(vm.uiStateFlow.value.turns.isEmpty())
     }
@@ -643,21 +640,18 @@ class HomeChatViewModelTest {
                 configId = "c-deleted"
             )
 
-            // 1. Bound to valid config -> shows bound config
             fixture.vm.sendIntent(HomeChatIntent.LoadConversation("conv-bound"))
             advanceUntilIdle()
             assertEquals("c2", fixture.vm.uiStateFlow.value.boundConfigId)
             assertEquals("c2", fixture.vm.uiStateFlow.value.activeConfigId)
             assertEquals("DeepSeek", fixture.vm.uiStateFlow.value.displayConfig?.name)
 
-            // 2. Unbound (empty string) -> fallback to global active config (c1)
             fixture.vm.sendIntent(HomeChatIntent.LoadConversation("conv-unbound"))
             advanceUntilIdle()
             assertEquals("", fixture.vm.uiStateFlow.value.boundConfigId)
             assertEquals("c1", fixture.vm.uiStateFlow.value.activeConfigId)
             assertEquals("Claude", fixture.vm.uiStateFlow.value.displayConfig?.name)
 
-            // 3. Bound to deleted config -> fallback to global active config (c1)
             fixture.vm.sendIntent(HomeChatIntent.LoadConversation("conv-deleted"))
             advanceUntilIdle()
             assertEquals("c-deleted", fixture.vm.uiStateFlow.value.boundConfigId)
@@ -702,7 +696,6 @@ class HomeChatViewModelTest {
         advanceUntilIdle()
         assertEquals("c2", fixture.vm.uiStateFlow.value.activeConfigId)
 
-        // Start new conversation: resets bound config to null, falls back to c1
         fixture.vm.sendIntent(HomeChatIntent.NewConversation)
         advanceUntilIdle()
         assertNull(fixture.vm.uiStateFlow.value.boundConfigId)
@@ -789,13 +782,10 @@ class HomeChatViewModelTest {
         vm.sendIntent(HomeChatIntent.LoadConversation("conv-source"))
         advanceUntilIdle()
 
-        // 触发重新生成
         vm.sendIntent(HomeChatIntent.ReGenerateAt(0))
         advanceUntilIdle()
 
-        // 断言 1：旧 Agent 不应当收到新的 draft 发送
         assertEquals("Bug 暴露：旧 Agent 被错误写入！", 0, oldAgent.sentDrafts.size)
-        // 断言 2：新 Agent 必须收到 prompt 并发起流式生成
         assertTrue("致命 Bug：新 Agent 根本没有收到 Regenerate 任务！", newAgent.sentDrafts.isNotEmpty())
     }
 

@@ -15,12 +15,6 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-/**
- * Breeno（小布助手）高层调度胶水层。
- *
- * 自身不包含任何具体类名反射或脏卡片装配逻辑，
- * 仅负责将 Xposed 输入/拦截/生命周期 SubHooks 与底层驱动 [BreenoCardRenderer] 串联。
- */
 class BreenoHook(
     scope: CoroutineScope,
     textSource: AssistantTextSource,

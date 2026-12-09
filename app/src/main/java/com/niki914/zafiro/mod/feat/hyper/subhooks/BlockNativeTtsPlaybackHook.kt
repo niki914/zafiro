@@ -8,7 +8,6 @@ import com.niki914.zafiro.mod.feat.SubHook
 import com.niki914.zafiro.mod.feat.hyper.XiaoaiConfigProvider
 import de.robv.android.xposed.XC_MethodHook
 
-/** 在 InjectedLLM 模式下拦截原生 TTS 播放调用，阻止注入回复期间的原生语音播报。 */
 class BlockNativeTtsPlaybackHook : SubHook() {
 
     private companion object {

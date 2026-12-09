@@ -36,11 +36,7 @@ class App : Application() {
         DynamicColors.applyToActivitiesIfAvailable(this)
     }
 
-    /**
-     * 是否主进程。进程名优先读 `/proc/self/cmdline`（内核直接给出命令行，
-     * 不依赖框架侧的内存状态），`getMyMemoryState` 仅作兜底；
-     * 两者都取不到进程名时按主进程处理——宁可多初始化，不能让主进程缺初始化。
-     */
+    // WHY: read /proc/self/cmdline directly so main-process check does not depend on framework memory state, defaulting to true if unavailable.
     private fun isMainProcess(): Boolean {
         val fromProc = runCatching {
             File("/proc/self/cmdline").readBytes()

@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-"""extract-apk skill 的共享工具：路径约定、adb 封装、纯函数解析。
-
-自检：python3 _common.py
-"""
 
 from __future__ import annotations
 
@@ -27,11 +23,7 @@ def die(message: str) -> "None":
     raise SystemExit(1)
 
 
-# --- 路径约定 ---------------------------------------------------------------
-
-
 def root_dir() -> Path:
-    """默认落在运行脚本时的工作目录下，可用 APK_DECS_ROOT 覆盖。"""
     override = os.environ.get(ROOT_ENV, "").strip()
     if override:
         return Path(override).expanduser()
@@ -51,7 +43,6 @@ def normalize_package_name(package_name: str) -> str:
 
 
 def apk_inputs(target: Path) -> List[Path]:
-    """文件 → [本身]；目录 → 目录内 *.apk，base.apk 优先。"""
     if not target.is_dir():
         return [target]
     files = sorted(target.glob("*.apk"))
@@ -63,9 +54,6 @@ def apk_input_stem(target: Path) -> str:
         return target.stem
     name = target.name
     return name[: -len(SPLITS_SUFFIX)] if name.endswith(SPLITS_SUFFIX) else name
-
-
-# --- 纯解析 -----------------------------------------------------------------
 
 
 def parse_package_lines(text: str) -> List[str]:
@@ -88,12 +76,8 @@ def pick_base_apk(apk_paths: Sequence[str]) -> str:
 
 
 def progress_percent(line: str) -> Optional[str]:
-    """jadx 1.5 输出形如 'progress: 8264 of 14571 (56%)'，取括号内百分比。"""
     match = PROGRESS_RE.search(line) or PROGRESS_FALLBACK_RE.search(line)
     return match.group(1) if match else None
-
-
-# --- 外部命令 ---------------------------------------------------------------
 
 
 def run(command: Sequence[str]) -> subprocess.CompletedProcess:
@@ -178,9 +162,6 @@ def ensure_jadx() -> str:
     version_text = (version.stdout or version.stderr).strip() or "unknown"
     print(f"jadx: {jadx} ({version_text})", file=sys.stderr)
     return jadx
-
-
-# --- 自检 -------------------------------------------------------------------
 
 
 def _self_check() -> None:

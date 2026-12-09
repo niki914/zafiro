@@ -88,10 +88,6 @@ class LoadSkillBuiltin : TextResultBuiltinTool() {
         return (this[key] as? JsonPrimitive)?.contentOrNull
     }
 
-    /**
-     * 双限制（2000 行 / 50KB）head 截断（对齐 ToolOutputTruncator），截断时
-     * 在内容尾部附绝对路径提示，模型可用 terminal 自取全量。
-     */
     private fun truncateSkillContent(content: String, absolutePath: String): String {
         val truncation = ToolOutputTruncator.truncateHead(content)
         if (!truncation.truncated) return content

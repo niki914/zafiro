@@ -2,10 +2,6 @@ package com.niki914.zafiro.api.telemetry
 
 import com.niki914.zafiro.service.findService
 
-/**
- * 业务侧唯一入口。
- * 取实现走 [findService]；未登记时为 null（静默无操作）。
- */
 object Metrics {
     private fun telemetry(): Telemetry? = findService<Telemetry>()
 
@@ -32,10 +28,6 @@ object Metrics {
     }
 }
 
-/**
- * 标签清洗：将任意输入转换为合法的蛇形标签（^[a-z][a-z0-9_]*$，<= 40 字符）。
- * 连字符 `-` 和空白字符统一转换为 `_`，去除其他无效字符，截断至上限。
- */
 fun sanitizeLabel(raw: String): String {
     if (raw.isBlank()) return "unknown"
     val replaced = buildString {
@@ -43,7 +35,7 @@ fun sanitizeLabel(raw: String): String {
             when {
                 ch in 'a'..'z' || ch in '0'..'9' -> append(ch)
                 ch == '-' || ch.isWhitespace() || ch == '_' -> append('_')
-                else -> { /* 去除其他无效字符 */ }
+                else -> Unit
             }
         }
     }

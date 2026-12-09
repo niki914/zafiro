@@ -33,10 +33,7 @@ class SkillFileRepository(
         cache = null
     }
 
-    /**
-     * 计算 skills 目录树的轻量时间戳签名。
-     * 仅做 stat 系统调用，不读文件内容与解析 frontmatter。
-     */
+    // WHY: uses stat mtimes only without reading files or parsing frontmatter.
     fun calculateMtimeSignature(): Long {
         var sig = tryOrDefault(0L) { skillsRoot.lastModified() }
         val statusFile = File(skillsRoot, STATUS_FILE_NAME)

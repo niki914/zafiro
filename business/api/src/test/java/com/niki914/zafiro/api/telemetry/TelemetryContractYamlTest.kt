@@ -1,4 +1,4 @@
-// 保护：contract.yaml 与 TelemetryContract 分叉时，两端上限、渠道或画像长度不一致，上报会被拒或按错误上限截断
+// WHY: guards against drift between contract.yaml and TelemetryContract that would cause telemetry rejections or mismatched truncation.
 package com.niki914.zafiro.api.telemetry
 
 import org.junit.Assert.assertEquals

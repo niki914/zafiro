@@ -13,8 +13,7 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.concurrent.atomic.AtomicReference
 
-// 保护：MCP 引擎的 accept 循环跑在独立 CoroutineScope 里，端口被占用时必须只落成 Error 状态，
-// 不能逃逸成未捕获异常——release 下那会被 CrashRecorder 直接杀进程。
+// WHY: accept loop runs on an independent CoroutineScope where an uncaught bind failure kills the release process via CrashRecorder.
 class McpServiceBindFailureTest {
 
     @get:Rule
@@ -32,7 +31,7 @@ class McpServiceBindFailureTest {
         }
         try {
             runBlocking { service.start() }
-            // 未捕获异常在引擎的调度线程上异步送达，留一小段观察窗口
+            // WHY: uncaught exceptions from the engine dispatcher arrive asynchronously, so wait briefly before asserting.
             Thread.sleep(500)
 
             assertNull("bind failure leaked to the uncaught exception handler", escaped.get())

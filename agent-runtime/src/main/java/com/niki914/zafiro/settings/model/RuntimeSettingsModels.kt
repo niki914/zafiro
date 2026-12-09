@@ -1,17 +1,9 @@
 package com.niki914.zafiro.settings.model
 
-/**
- * 单次输出上限默认值（max_output_tokens / max_tokens）。
- * 旧默认是 okia 骨架里的 4096，会把长回答和带大参数的工具调用从中间切断
- * （截断的工具调用无法执行，是「工具块一直转圈」的根因）。
- */
+// WHY: 128k prevents truncating long replies or large tool-call arguments mid-JSON.
 const val DEFAULT_MAX_TOKENS: Int = 128_000
 
-/**
- * 上下文窗口默认值（环的分母）。配置里留空时用它。
- * 注意：默认值大于模型真实窗口时，环会显示偏小的占用，压缩门（0.85）迟迟不触发——
- * 所以真实窗口应当填进配置。
- */
+// WHY: acts as the ring denominator when unset; oversized values delay compaction triggers.
 const val DEFAULT_CONTEXT_WINDOW_TOKENS: Long = 1_000_000L
 
 data class RuntimeLlmConfig(
@@ -19,30 +11,24 @@ data class RuntimeLlmConfig(
     val endpoint: String = "",
     val apiKey: String = "",
     val model: String = "",
-    /** LlmProtocol.wireId，如 "openai-responses"。空串回落默认协议。 */
     val protocol: String = "",
-    /** 视觉模型开关（图片输入支持），默认关。 */
     val supportsImages: Boolean = false,
     val prompt: String = "",
     val proxy: String = "",
     val memoryPrompt: String = "",
     val memories: List<String> = emptyList(),
     val takeoverKeywords: List<String> = emptyList(),
-    /** 流式空闲超时秒数；null = 不超时（Long.MAX_VALUE）。 */
+    // WHY: null disables idle timeout (maps to Long.MAX_VALUE).
     val idleTimeoutSeconds: Long? = 60L,
-    /** 传输层自动重试次数。 */
     val retryMaxAttempts: Int = 3,
-    /** 单次输出上限（max_output_tokens / max_tokens）。 */
     val maxTokens: Int = DEFAULT_MAX_TOKENS,
-    /** 上下文窗口（分母）；≤0 由 gateway 落 [DEFAULT_CONTEXT_WINDOW_TOKENS]。 */
+    // WHY: values <= 0 fall back to DEFAULT_CONTEXT_WINDOW_TOKENS in gateway.
     val contextWindowTokens: Long = DEFAULT_CONTEXT_WINDOW_TOKENS,
-    /** ThinkingLevel.wireValue；空串 = 不发送思考字段（Provider 默认行为）。 */
+    // WHY: empty string omits the thinking field so the provider default applies.
     val thinkingLevel: String = "",
-    /** 复读检测灵敏度档位；见 [RepetitionSensitivity]。 */
     val repetitionSensitivity: RepetitionSensitivity = RepetitionSensitivity.DEFAULT,
-    /** 上下文自动压缩阈值百分比（例如 70 表示 70%，0 表示关闭）。 */
+    // WHY: percentage (e.g. 70 = 70%); 0 disables auto-compaction.
     val compactionThresholdPercent: Int = 70,
-    /** 环境与时态上下文注入配置。 */
     val envContext: RuntimeEnvContextConfig = RuntimeEnvContextConfig(),
 )
 
@@ -114,10 +100,7 @@ data class RuntimeMcpServer(
     val headers: Map<String, String> = emptyMap(),
 )
 
-/**
- * 持久化 Python 工具（由 custom_py_tools 创建）条目。
- * code 是工具本体；description/schemaJson 是反射结果的缓存，代码变更后重算覆盖。
- */
+// WHY: description and schemaJson cache reflection output and are recomputed when code changes.
 data class RuntimeCustomPyTool(
     val name: String,
     val code: String,
@@ -144,7 +127,7 @@ enum class RuntimeExecutionRuleEnabledMode {
     LOCKED_ONLY,
     DISABLED,
 
-    /** 命中后挂起等待用户确认；无确认渠道（宿主路径）时拒绝。 */
+    // WHY: suspends for user confirmation; host paths without a confirmation UI reject.
     CONFIRM,
 }
 
@@ -206,7 +189,7 @@ data class RuntimeTakeoverRuleValidation(
     val message: String,
 )
 
-/** 工具校验错误的来源：Code = 用户代码/配置问题，Internal = 应用内部问题。UI 据此选择提示文案。 */
+// WHY: distinguishes user code/config errors from internal errors for UI messaging.
 enum class RuntimeToolValidationOrigin {
     Code,
     Internal,
@@ -218,11 +201,7 @@ data class RuntimeToolValidation(
     val origin: RuntimeToolValidationOrigin = RuntimeToolValidationOrigin.Code,
 )
 
-/**
- * Zafiro 把自己作为 MCP 服务对外暴露的配置。
- * 默认关闭服务，且仅在白名单内的安全工具默认开放；高危工具（terminal/python）默认关闭。
- * [keepScreenOn] 只影响服务 Running 时的 CPU 防休眠，MCP 调用不要求屏幕常亮。
- */
+// WHY: keepScreenOn only holds a CPU wake lock while Running; MCP calls do not require the screen on.
 data class RuntimeMcpServiceConfig(
     val enabled: Boolean = false,
     val port: Int = DEFAULT_PORT,

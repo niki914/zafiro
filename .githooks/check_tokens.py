@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""兼容入口：单文件 Token 上限检查。
-
-转发至 cli.py，并保留原有纯函数接口以兼容历史导入与单测。
-"""
-
 from __future__ import annotations
 
 import sys

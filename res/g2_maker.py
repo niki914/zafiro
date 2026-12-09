@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""
-G2 Continuity Image Corner Clipper / Maker
-Based on Kyant0/Capsule G2 continuous rounded rectangle algorithm.
-
-Outputs an image (PNG with RGBA transparency or JPEG with solid background)
-with G2 continuous rounded corners.
-"""
 
 import argparse
 import math
@@ -142,7 +135,6 @@ class G2ContinuityProfile:
                 end_curvature=self.bezier_curvature_scale
             )
 
-# Default Profiles from Kyant0/Capsule
 ProfileRoundedRectangle = G2ContinuityProfile(
     extended_fraction=0.5286651,
     arc_fraction=5.0 / 9.0,
@@ -217,16 +209,12 @@ def generate_g2_path(
     capsule_profile: G2ContinuityProfile = ProfileCapsule,
     steps_per_curve: int = 40
 ) -> List[Tuple[float, float]]:
-    """
-    Implements Kyant0/Capsule G2Continuity createRoundedRectanglePathSegments.
-    """
     max_radius = min(width, height) * 0.5
     top_left = coerce_in(top_left, 0.0, max_radius)
     top_right = coerce_in(top_right, 0.0, max_radius)
     bottom_right = coerce_in(bottom_right, 0.0, max_radius)
     bottom_left = coerce_in(bottom_left, 0.0, max_radius)
 
-    # Check capsule condition
     is_capsule = (
         (top_left + top_right == width or top_left + bottom_left == height) and
         (top_left == top_right and bottom_right == bottom_left and top_left == bottom_right)
@@ -236,7 +224,6 @@ def generate_g2_path(
 
     if is_capsule:
         if width > height:
-            # Horizontal Capsule
             radius = height * 0.5
             center_x = width * 0.5
             ratio_h = coerce_in(((center_x / radius - 1.0) / capsule_profile.extended_fraction), 0.0, 1.0)
@@ -304,7 +291,6 @@ def generate_g2_path(
             return collector.points
 
         elif width < height:
-            # Vertical Capsule
             radius = width * 0.5
             center_y = height * 0.5
             ratio_v = coerce_in(((center_y / radius - 1.0) / capsule_profile.extended_fraction), 0.0, 1.0)
@@ -368,13 +354,11 @@ def generate_g2_path(
             )
             return collector.points
         else:
-            # Circle
             radius = width * 0.5
             collector.move_to(radius * 2, radius)
             collector.arc_to(Point(radius, radius), radius, 0.0, 2 * math.pi)
             return collector.points
 
-    # Standard Rounded Rectangle
     center_x = width * 0.5
     center_y = height * 0.5
 
@@ -455,15 +439,12 @@ def generate_g2_path(
     y = top_left
     collector.move_to(x, y - offset_tl_v)
 
-    # TL
     if top_left > 0.0:
-        # TLV
         collector.cubic_to(
             x + bezier_tl_v.p1.y * top_left, y - bezier_tl_v.p1.x * top_left,
             x + bezier_tl_v.p2.y * top_left, y - bezier_tl_v.p2.x * top_left,
             x + bezier_tl_v.p3.y * top_left, y - bezier_tl_v.p3.x * top_left
         )
-        # TLC
         collector.arc_to_with_scaled_radius(
             center=Point(top_left, top_left),
             radius=top_left,
@@ -471,7 +452,6 @@ def generate_g2_path(
             start_angle=math.pi + math.pi * 0.5 * (1.0 - arc_frac_tl) * 0.5,
             sweep_angle=math.pi * 0.5 * arc_frac_tl
         )
-        # TLH
         x = top_left
         y = 0.0
         collector.cubic_to(
@@ -480,20 +460,16 @@ def generate_g2_path(
             x - coerce_at_least(bezier_tl_h.p0.x * top_left, offset_tl_h), y + bezier_tl_h.p0.y * top_left
         )
 
-    # TI
     x = width - top_right
     y = 0.0
     collector.line_to(x + offset_tr_h, y)
 
-    # TR
     if top_right > 0.0:
-        # TRH
         collector.cubic_to(
             x + bezier_tr_h.p1.x * top_right, y + bezier_tr_h.p1.y * top_right,
             x + bezier_tr_h.p2.x * top_right, y + bezier_tr_h.p2.y * top_right,
             x + bezier_tr_h.p3.x * top_right, y + bezier_tr_h.p3.y * top_right
         )
-        # TRC
         collector.arc_to_with_scaled_radius(
             center=Point(width - top_right, top_right),
             radius=top_right,
@@ -501,7 +477,6 @@ def generate_g2_path(
             start_angle=-math.pi * 0.5 + math.pi * 0.5 * (1.0 - arc_frac_tr) * 0.5,
             sweep_angle=math.pi * 0.5 * arc_frac_tr
         )
-        # TRV
         x = width
         y = top_right
         collector.cubic_to(
@@ -510,20 +485,16 @@ def generate_g2_path(
             x - bezier_tr_v.p0.y * top_right, y - coerce_at_least(bezier_tr_v.p0.x * top_right, offset_tr_v)
         )
 
-    # RI
     x = width
     y = height - bottom_right
     collector.line_to(x, y + offset_br_v)
 
-    # BR
     if bottom_right > 0.0:
-        # BRV
         collector.cubic_to(
             x - bezier_br_v.p1.y * bottom_right, y + bezier_br_v.p1.x * bottom_right,
             x - bezier_br_v.p2.y * bottom_right, y + bezier_br_v.p2.x * bottom_right,
             x - bezier_br_v.p3.y * bottom_right, y + bezier_br_v.p3.x * bottom_right
         )
-        # BRC
         collector.arc_to_with_scaled_radius(
             center=Point(width - bottom_right, height - bottom_right),
             radius=bottom_right,
@@ -531,7 +502,6 @@ def generate_g2_path(
             start_angle=0.0 + math.pi * 0.5 * (1.0 - arc_frac_br) * 0.5,
             sweep_angle=math.pi * 0.5 * arc_frac_br
         )
-        # BRH
         x = width - bottom_right
         y = height
         collector.cubic_to(
@@ -540,20 +510,16 @@ def generate_g2_path(
             x + coerce_at_least(bezier_br_h.p0.x * bottom_right, offset_br_h), y - bezier_br_h.p0.y * bottom_right
         )
 
-    # BI
     x = bottom_left
     y = height
     collector.line_to(x - offset_bl_h, y)
 
-    # BL
     if bottom_left > 0.0:
-        # BLH
         collector.cubic_to(
             x - bezier_bl_h.p1.x * bottom_left, y - bezier_bl_h.p1.y * bottom_left,
             x - bezier_bl_h.p2.x * bottom_left, y - bezier_bl_h.p2.y * bottom_left,
             x - bezier_bl_h.p3.x * bottom_left, y - bezier_bl_h.p3.y * bottom_left
         )
-        # BLC
         collector.arc_to_with_scaled_radius(
             center=Point(bottom_left, height - bottom_left),
             radius=bottom_left,
@@ -561,7 +527,6 @@ def generate_g2_path(
             start_angle=math.pi * 0.5 + math.pi * 0.5 * (1.0 - arc_frac_bl) * 0.5,
             sweep_angle=math.pi * 0.5 * arc_frac_bl
         )
-        # BLV
         x = 0.0
         y = height - bottom_left
         collector.cubic_to(
@@ -580,13 +545,8 @@ def apply_g2_corners(
     bottom_left: float,
     scale_factor: int = 4
 ) -> Image.Image:
-    """
-    Clips image to G2 rounded rectangle with 4 corner radii.
-    Uses 4x supersampling for high-quality antialiasing.
-    """
     w, h = image.size
 
-    # Render high-resolution mask
     mask_w, mask_h = w * scale_factor, h * scale_factor
     scaled_points = generate_g2_path(
         width=mask_w,
@@ -602,14 +562,11 @@ def apply_g2_corners(
     draw = ImageDraw.Draw(mask)
     draw.polygon(scaled_points, fill=255)
 
-    # Downsample mask with high quality filter (LANCZOS or BICUBIC)
     mask = mask.resize((w, h), Image.Resampling.LANCZOS)
 
-    # Apply mask to image
     rgba_image = image.convert('RGBA')
     r, g, b, orig_a = rgba_image.split()
 
-    # Blend with original alpha channel if present
     final_a = Image.new('L', (w, h))
     final_a.paste(mask)
     if 'A' in image.getbands():
@@ -620,12 +577,6 @@ def apply_g2_corners(
     return rgba_image
 
 def parse_radii(radii_str: str) -> Tuple[float, float, float, float]:
-    """
-    Parses corner radii string:
-    - 1 value: r (all 4 corners)
-    - 2 values: top, bottom
-    - 4 values: tl, tr, br, bl (CSS order)
-    """
     parts = [float(p.strip()) for p in radii_str.replace(',', ' ').split()]
     if len(parts) == 1:
         return parts[0], parts[0], parts[0], parts[0]
@@ -656,7 +607,6 @@ def main():
 
     args = parser.parse_args()
 
-    # Determine radii
     tl = tr = br = bl = 0.0
     if args.radius is not None:
         tl, tr, br, bl = parse_radii(args.radius)
@@ -688,7 +638,6 @@ def main():
     print(f"Processing '{args.input}' ({img.width}x{img.height}) with G2 radii: TL={tl}, TR={tr}, BR={br}, BL={bl}...")
     result = apply_g2_corners(img, tl, tr, br, bl, scale_factor=args.scale)
 
-    # Output path
     if args.output:
         out_path = args.output
     else:
@@ -696,18 +645,15 @@ def main():
         base, _ = os.path.splitext(args.input)
         out_path = f"{base}_g2.png"
 
-    # Determine output extension and format
     is_jpeg = out_path.lower().endswith(('.jpg', '.jpeg'))
     
     if is_jpeg and not args.bg:
-        # JPEG cannot store alpha channel: default to white or warn
         print("Note: JPEG does not support transparency. Auto-compositing onto white background (use --bg <color> to customize, or save as .png).", file=sys.stderr)
         bg_color = (255, 255, 255)
         bg_img = Image.new('RGB', result.size, bg_color)
         bg_img.paste(result, mask=result.split()[3])
         bg_img.save(out_path, quality=95)
     elif args.bg:
-        # Composite over custom background
         bg_img = Image.new('RGB', result.size, args.bg)
         bg_img.paste(result, mask=result.split()[3])
         bg_img.save(out_path, quality=95 if is_jpeg else None)

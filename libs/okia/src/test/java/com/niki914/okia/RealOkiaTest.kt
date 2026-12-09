@@ -47,8 +47,6 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class RealOkiaTest {
 
-    // ── fixtures ───────────────────────────────────────────────────────────
-
     private fun user(text: String) = Message.User(listOf(ContentBlock.Text(text)))
 
     private fun textOf(message: AssistantMessage): String =
@@ -89,15 +87,9 @@ class RealOkiaTest {
     private fun testScope(scheduler: kotlinx.coroutines.test.TestCoroutineScheduler): CoroutineScope =
         CoroutineScope(SupervisorJob() + StandardTestDispatcher(scheduler))
 
-    // ── 初始状态 ───────────────────────────────────────────────────────────
-
-    // ── send 正常路径 ──────────────────────────────────────────────────────
-
     @Test
     fun sendOnEventExceptionFailsWithHookFailedWithoutRetry() = runTest {
-        // 业务 onEvent 在 TextDelta 抛异常（完整链路，经 RealOkia.handleEvent
-        // 包装为 CallbackException）：分类为 HookFailed（不可重试）——不伪装成
-        // Transport；即使配置回合层重试也不重发请求（问题 1）
+        // WHY: user onEvent exceptions wrap as CallbackException -> HookFailed (non-retryable), so turnRetryPolicy must not resend.
         val engine = FakeHttpEngine()
         val okia = openOkia(
             FakeProtocolMapper(
@@ -121,7 +113,7 @@ class RealOkiaTest {
 
         val failed = result as TurnResult.Failed
         assertEquals(LLMErrorCode.HookFailed, failed.error.code)
-        assertEquals(1, engine.streamedRequests.size) // 不重发
+        assertEquals(1, engine.streamedRequests.size)
         okia.close()
     }
 
@@ -200,7 +192,7 @@ class RealOkiaTest {
         events.emit(ProtocolEvent.TextDelta("hel"))
         runCurrent()
         assertEquals("hel", textOf(okia.conversation.value.live!!))
-        assertEquals(1, okia.conversation.value.history.size) // 流式期间 history 不提前更新
+        assertEquals(1, okia.conversation.value.history.size)
 
         events.emit(ProtocolEvent.TextDelta("lo"))
         runCurrent()
@@ -214,8 +206,6 @@ class RealOkiaTest {
         sendJob.join()
         okia.close()
     }
-
-    // ── send 失败路径 ──────────────────────────────────────────────────────
 
     @Test
     fun sendFailedWithoutPartialKeepsUserOnly() = runTest {
@@ -253,26 +243,20 @@ class RealOkiaTest {
         okia.close()
     }
 
-    // ── 并发契约 ───────────────────────────────────────────────────────────
-
     @Test
     fun concurrentSendsReserveExactlyOneActiveTurn() = runBlocking {
-        // 回归守卫（T2 竞态）：check 与回合状态预留必须在同一临界区——多线程并发
-        // send 恰好一个成功、其余抛 IllegalStateException。此前实现 check 通过后
-        // 释放锁、append 完成才设置 activeTurn，多个 send 可同时通过（真实线程
-        // 交错复现：双 loop、双 User 消息、turnStartEntryId 被覆盖）。
+        // WHY: check and active-turn reservation share one critical section so only one concurrent send enters the loop.
         val gate = CompletableDeferred<Unit>()
         val loop = FakeAgentLoop { _, _ ->
             gate.await()
             TurnResult.Completed(CompletionReason.Stop)
         }
+        // WHY: Dispatchers.Default enables real thread interleaving across the 24 concurrent sends.
         val okia = openOkia(
             FakeProtocolMapper(listOf(completed())),
             loop = loop
-            // 默认 scope = Dispatchers.Default（真实线程池，允许并发交错）
         )
-        // 屏障：全部 24 个 send 实际发起后，等待 23 个败者（抛异常）落定——
-        // 胜者此时必然仍阻塞在 gate（回合还活跃），再放行 gate。不依赖时间窗口。
+        // WHY: barrier waits until all 24 sends start and the 23 losers fail before releasing the winner at gate.
         val allStarted = java.util.concurrent.CountDownLatch(24)
         val attempts = (1..24).map { n ->
             async(Dispatchers.Default) {
@@ -299,9 +283,7 @@ class RealOkiaTest {
 
     @Test
     fun mutationAttemptsInsideTurnAbortedCallbackAreRejected() = runTest {
-        // 回归守卫（T2）：Aborted 终态事件派发期间门面仍处于活跃回合——回调内的
-        // rewind 不得通过（此前 activeTurn 在事件派发前已被 job finally 清空，
-        // 回调内可插入 mutation，且其 live=null 会冲掉下一回合的 live）。
+        // WHY: activeTurn remains set while TurnAborted callbacks execute, so re-entrant mutations inside the callback fail.
         val events = MutableSharedFlow<ProtocolEvent>(extraBufferCapacity = 16)
         val okia = openOkia(FakeProtocolMapper(events), scope = testScope(testScheduler))
         var rewindResult: Result<Unit>? = null
@@ -357,7 +339,7 @@ class RealOkiaTest {
         )
 
         first.cancel()
-        runCurrent() // 让 turn job 清理 activeTurn
+        runCurrent()
         okia.close()
     }
 
@@ -372,8 +354,6 @@ class RealOkiaTest {
         assertEquals(4, okia.conversation.value.history.size)
         okia.close()
     }
-
-    // ── stop 契约 ──────────────────────────────────────────────────────────
 
     @Test
     fun stopAbortsAndCommitsPartial() = runTest {
@@ -393,12 +373,6 @@ class RealOkiaTest {
         assertNull(okia.conversation.value.live)
         okia.close()
     }
-
-    // （stop 无活跃回合 / stop 后立刻再 send / 外部取消传播：由 RealOkiaStopTest
-    //  的 stopWithNoActiveTurnIsNoOp、stopThenSendStartsFreshTurn、
-    //  externalCancellationTriggersBeforeStopAndRethrows 覆盖，此处不重复）
-
-    // ── 会话操作 ───────────────────────────────────────────────────────────
 
     @Test
     fun rewindMovesLeafAndValidatesEntry() = runTest {
@@ -531,7 +505,7 @@ class RealOkiaTest {
         assertEquals("hi", request.input)
         assertEquals("override-model", request.snapshot.model)
         assertEquals("sys", request.snapshot.systemPrompt)
-        assertEquals(listOf(user("hi")), request.history) // history 已含当前输入
+        assertEquals(listOf(user("hi")), request.history)
         okia.close()
     }
 }

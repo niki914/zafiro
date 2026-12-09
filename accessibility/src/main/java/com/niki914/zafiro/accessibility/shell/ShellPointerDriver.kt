@@ -11,12 +11,6 @@ import com.niki914.zafiro.accessibility.driver.SystemAccessibilityDriver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/**
- * 终端底层输入驱动，封装带有显式 displayId（`-d <id>`）的输入命令。
- *
- * 当无障碍手势或节点动作失效时，作为通用的物理注入兜底通道。
- * 注入通道按 Su (Root) -> Shizuku -> User -> Runtime.exec 顺序兜底。
- */
 class ShellPointerDriver(
     private val executor: suspend (String) -> Boolean = ::defaultShellExec,
 ) {

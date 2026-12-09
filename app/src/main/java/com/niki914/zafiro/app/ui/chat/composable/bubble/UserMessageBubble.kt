@@ -42,25 +42,14 @@ import com.niki914.zafiro.app.R
 import com.niki914.zafiro.app.ui.viewer.LocalViewerOpener
 import com.niki914.zafiro.app.ui.viewer.ViewerContent
 
-/** User 气泡在连续用户消息组内的位置（渲染层分组：组边界 = 相邻 UserBubble 之间存在任何内容，见 userBubblePosition）。 */
 enum class UserBubblePosition {
-    /** 独立单条：结束边上圆角、结束边下直角 + 尾巴 */
     Single,
-
-    /** 组首：结束边上圆角、结束边下小圆角 */
     GroupFirst,
-
-    /** 组中：结束边上下都是小圆角 */
     GroupMid,
-
-    /** 组末：结束边上小圆角、结束边下直角 + 尾巴 */
     GroupLast,
 }
 
-/** 接缝侧小圆角（组内 User 气泡相接角与尾巴底角共用）。 */
 private val UserBubbleInnerCorner = 2.dp
-
-/** User 气泡普通角半径（与 UserMessageBubble 的 G2FieldShape 角一致）。 */
 internal val UserBubbleCornerRadius = 24.dp
 
 @Composable
@@ -72,11 +61,10 @@ fun UserMessageBubble(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val bubbleBg = colorScheme.primary.copy(alpha = 0.18f)
-    // 真实合成底色：若 bubbleBg 带 alpha，与当前窗口 background 真实混合，绝不使用带有黑色的高透明度脏斑
+    // WHY: composite bubbleBg over background so the overflow fade gradient has an opaque stop matching the rendered bubble.
     val actualBubbleBg = remember(bubbleBg, colorScheme.background) {
         bubbleBg.compositeOver(colorScheme.background)
     }
-    // 接缝侧（结束边）小圆角与命令工具结果体分割侧一致（2dp）；带尾巴的角保持直角
     val bubbleShape = when (position) {
         UserBubblePosition.Single -> G2FieldShape(
             topStart = 24.dp,
@@ -174,7 +162,6 @@ fun UserMessageBubble(
                 val transparentBg = actualBubbleBg.copy(alpha = 0f)
                 val mirrorFade = LocalLayoutDirection.current == LayoutDirection.Rtl
 
-                // 底部整行渐变：靠结束边的一侧变实，最后一行隐入气泡底色。
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -191,7 +178,6 @@ fun UserMessageBubble(
                         )
                 )
 
-                // 结束边的「查看」：靠近正文的一侧淡出，贴边的一侧与气泡底色接上。
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
@@ -221,10 +207,7 @@ fun UserMessageBubble(
     }
 }
 
-/**
- * 结束边的尾巴：沿气泡结束缘向外突的小竖条。
- * 路径按物理右侧书写。从右往左时绕气泡中心水平镜像，仍不叠入主体。
- */
+// WHY: tail path is authored for physical right and mirrored horizontally around bubble center in RTL.
 private fun DrawScope.drawUserBubbleTail(color: Color) {
     val w = size.width
     val h = size.height

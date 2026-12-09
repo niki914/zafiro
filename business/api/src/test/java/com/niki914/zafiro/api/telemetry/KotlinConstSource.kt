@@ -1,9 +1,6 @@
 package com.niki914.zafiro.api.telemetry
 
-/**
- * 用和服务端核对脚本相同的方式读 Kotlin 字面量：先去掉注释，再按行匹配声明。
- * 读不懂的行跳过。同名第二次不覆盖第一次。
- */
+// WHY: mirrors the server check script's line-based literal parser (strips comments, skips unparseable lines, first definition wins).
 internal class RawLiteral(val raw: String)
 
 internal data class ParsedKotlin(

@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-"""在连接的 Android 设备上按关键字搜索已安装应用的包名。
-
-用法：python3 search_app.py <keyword> [--limit N] [--serial SERIAL]
-"""
 
 from __future__ import annotations
 

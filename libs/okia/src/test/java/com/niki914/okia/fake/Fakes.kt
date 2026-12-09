@@ -32,13 +32,7 @@ import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
 
-/**
- * 协议边界 fake：每次 parseStream 调用返回下一轮事件（多轮工具循环用）。
- * 轮次模型对齐真实协议：每次请求是独立的新响应，从对应轮次从头发射；
- * 超出轮次数时重复最后一段（防御，测试不应触发）。
- * 单 List 构造 = 单轮（兼容 T2/T5）；Flow 构造 = 每次返回同一流
- * （无限热流场景，如取消测试的 SharedFlow）。
- */
+// WHY: parseStream advances roundIndex per call (clamping at rounds.lastIndex); single-list ctor is 1-round, Flow ctor replays sharedFlow.
 class FakeProtocolMapper(
     private val rounds: List<List<ProtocolEvent>>,
     private val sharedFlow: Flow<ProtocolEvent>? = null
@@ -50,21 +44,16 @@ class FakeProtocolMapper(
     val builtRequests = mutableListOf<HttpRequest>()
     val builtHistories = mutableListOf<List<Message>>()
 
-    // G5 快照测试：每次 buildRequest 收到的请求快照（断言工具描述现取）
     val builtSnapshots = mutableListOf<RequestSnapshot>()
 
-    // G5 快照测试：每次 buildRequest 前执行（模拟段间注册表变化）
     var beforeBuild: (suspend () -> Unit)? = null
     var buildRequestError: Throwable? = null
 
-    // 流中断模拟（T7 段首重试测试）：指定轮次（0 起）的流收集在发出
-    // interruptAfterEvents 个事件后抛 interruptError（模拟 socket 中途断开，
-    // Transport 级）；该轮永不成功，重试用下一轮事件。
+    // WHY: interruptRound simulates a mid-stream transport failure that never succeeds even if all events in that round are emitted.
     var interruptRound: Int? = null
     var interruptAfterEvents: Int = Int.MAX_VALUE
     var interruptError: Throwable = java.io.IOException("stream interrupted")
 
-    // parseStream 被调用的次数（T3 前置校验断言：非 2xx / HTML 不进入解析）
     var parseStreamCalls = 0
     private var roundIndex = 0
 
@@ -99,7 +88,7 @@ class FakeProtocolMapper(
                     emit(event)
                     emitted++
                 }
-                throw interruptError // 该轮全部发完也中断（永不成功）
+                throw interruptError
             }
         }
         return rounds[index].asFlow()
@@ -119,7 +108,6 @@ class FakeProtocolMapper(
     )
 }
 
-/** 传输 fake：默认 200 + 空行流；可注入 streamError / 自定义响应。 */
 class FakeHttpEngine : HttpEngine {
     var streamError: Throwable? = null
     var streamResult: () -> StreamResponse = { StreamResponse.Ok(200, emptyMap(), emptyFlow()) }
@@ -137,7 +125,6 @@ class FakeHttpEngine : HttpEngine {
     override fun close(): Unit = Unit
 }
 
-/** 回合驱动 fake：行为可注入（默认直接完成）。 */
 class FakeAgentLoop(
     var behavior: suspend (LoopRequest, suspend (TurnEvent) -> Unit) -> TurnResult =
         { _, _ -> TurnResult.Completed(CompletionReason.Stop) }
@@ -149,7 +136,6 @@ class FakeAgentLoop(
         behavior(request, onEvent)
 }
 
-/** MCP 客户端 stub：T2 门面不消费，仅满足依赖装配。 */
 object StubMcpClient : McpClient {
     override suspend fun discoverTools(server: McpServer): List<McpDiscoveredTool> = emptyList()
     override suspend fun callTool(
@@ -161,10 +147,6 @@ object StubMcpClient : McpClient {
         McpCallResult(false, emptyList())
 }
 
-/**
- * 可编程工具 executor：记录调用、可注入 outcome / 延迟 / 异常。
- * 断言执行参数（改写验证）与执行次数（阻断 / 短路验证）都落在这个记录上。
- */
 class RecordingToolExecutor : ToolExecutor {
     val calls = mutableListOf<ToolCallContext>()
     var outcome: ToolCallOutcome = ToolCallOutcome.Success("ok")
@@ -183,6 +165,5 @@ class RecordingToolExecutor : ToolExecutor {
     override fun onInterrupt(call: ToolCallContext): ToolCallOutcome = ToolCallOutcome.Interrupted()
 }
 
-/** 本地工具描述快捷构造。 */
 fun localTool(name: String = "tool", description: String = "desc"): ToolDescriptor =
     ToolDescriptor(name, description, null, ToolKind.Local)

@@ -78,13 +78,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
-/**
- * 融入 Material 3 主题色与流体玻璃质感的高级滑块组件。
- *
- * 采用双层 Backdrop 融合体系：
- * - 轨道图层注册 `trackBackdrop`
- * - 滑块 Thumb 复合外部 `backdrop` 与 `trackBackdrop`，呈现放大镜式折射与按压形变
- */
 @Composable
 fun LiquidSlider(
     value: () -> Float,
@@ -191,7 +184,6 @@ fun LiquidSlider(
                 }
         }
 
-        // 底层轨道：包含背景槽与激活槽
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
@@ -222,14 +214,12 @@ fun LiquidSlider(
             val trackHeight = size.height
             val trackCornerRadius = CornerRadius(trackHeight / 2f, trackHeight / 2f)
 
-            // 1. 底层底槽 (SurfaceContainerHighest)
             drawRoundRect(
                 color = trackColor,
                 size = size,
                 cornerRadius = trackCornerRadius,
             )
 
-            // 2. 激活槽：填充 Material 主题色 (Primary)
             val progressFraction = dampedDragAnimation.progress.coerceIn(0f, 1f)
             val activeWidth = size.width * progressFraction
             if (activeWidth > 0f) {
@@ -250,7 +240,6 @@ fun LiquidSlider(
             }
         }
 
-        // 滑块 Thumb：40dp x 24dp 胶囊流体玻璃体
         val thumbShape = RoundedCornerShape(12.dp)
         Box(
             modifier = Modifier
@@ -333,9 +322,6 @@ fun LiquidSlider(
     backdrop = backdrop,
 )
 
-/**
- * 物理阻尼与弹性形变手势控制器
- */
 internal class DampedDragAnimation(
     private val animationScope: CoroutineScope,
     val initialValue: Float,
@@ -487,9 +473,6 @@ internal class DampedDragAnimation(
     }
 }
 
-/**
- * 触摸拖拽手势检测器
- */
 private suspend fun PointerInputScope.inspectDragGestures(
     onDragStart: (down: PointerInputChange) -> Unit = {},
     onDragEnd: (change: PointerInputChange) -> Unit = {},

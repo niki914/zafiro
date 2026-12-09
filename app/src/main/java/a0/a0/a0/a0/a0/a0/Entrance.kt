@@ -33,7 +33,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
-// 仅在锁屏时生效
 class Entrance : IXposed() {
     companion object {
         private const val LOG_TAG = "niki914_zafiro_Entrance"
@@ -44,15 +43,13 @@ class Entrance : IXposed() {
         Target.filter(*XValues.appList.toTypedArray())
 
     override fun onLoad(params: XC_LoadPackage.LoadPackageParam) {
-        // 宿主进程（Xposed 注入）不会执行 App.onCreate，必须在此注册 debug 门控
+        // WHY: Xposed-injected host processes skip App.onCreate, so debug logging gate must be registered here.
         Logger.setDebugProvider { BuildConfig.DEBUG }
         Logger.i(
             LOG_TAG,
             "onLoad process=${params.processName} package=${params.packageName}"
         )
         HookSideLoader.load(scope, ContextHook(), params)
-//        HookSideLoader.load(scope, ActivityHook(), params)
-//        HookSideLoader.load(scope, FloatWindowHook(), params)
         scope.launch(Dispatchers.IO) {
             val ctx = ContextProvider.await()
             val client = AgentRuntimeClient(ctx)
@@ -61,11 +58,9 @@ class Entrance : IXposed() {
 
             HookLocalSettings.update(ctx, client)
 
-            // 配置从 res/raw/legacy_xposed_hooks/ 加载，注入 BaseConfigProvider。
-            // TODO 未来恢复远程配置源时，改回 XRepo.web.await()。
             val config = loadConfigFromRaw(ctx, params.packageName)
             if (config != null) {
-                // 注入嵌套的 config 对象（含 actions），而非整个顶层 JSON。
+                // WHY: BaseConfigProvider expects the nested "config" object rather than the top-level wrapper.
                 val nestedConfig = config["config"] as? JsonObject
                 if (nestedConfig != null) {
                     BaseConfigProvider.config = nestedConfig
@@ -80,13 +75,8 @@ class Entrance : IXposed() {
         }
     }
 
-    /**
-     * 从 res/raw/legacy_xposed_hooks/ 加载配置。
-     * 按 package 找到 versions.json，选最近版本，再读对应 config.json。
-     */
     private fun loadConfigFromRaw(context: Context, targetPkg: String): JsonObject? {
-        // 宿主进程的 resources 是宿主包的资源表，读不到 Zafiro 的 raw 资源。
-        // 必须用 Zafiro 自己的包上下文（createPackageContext）去读 R.raw.*。
+        // WHY: host process resources cannot resolve Zafiro R.raw.* IDs, so load them via Zafiro's package context.
         val moduleContext = context.createPackageContext(BuildConfig.APPLICATION_ID, 0)
         val versionsRawId = versionsRawIdFor(targetPkg) ?: run {
             Logger.w(LOG_TAG, "no raw config for package=$targetPkg")
@@ -169,7 +159,6 @@ class Entrance : IXposed() {
         params: XC_LoadPackage.LoadPackageParam,
         client: AgentRuntimeClient
     ) {
-        // 根据 targetPkg 进行映射和 Hook 路由
         val hostApp = HostApp.fromPackageName(params.packageName)
         val hookInstance: Hook? = when (hostApp) {
             HostApp.Breeno -> BreenoHook(scope, client)

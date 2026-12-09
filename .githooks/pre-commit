@@ -1,5 +1,4 @@
 #!/bin/sh
-# 提交前坏味道与规范检查。规则、分类与放行方式见同目录 README.md。
 root=$(git rev-parse --show-toplevel) || exit 0
 
 if ! command -v python3 >/dev/null 2>&1; then

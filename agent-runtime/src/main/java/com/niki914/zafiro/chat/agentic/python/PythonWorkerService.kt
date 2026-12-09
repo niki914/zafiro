@@ -11,24 +11,7 @@ import com.chaquo.python.android.AndroidPlatform
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-/**
- * Runs Chaquopy in the dedicated `:python` process (declared in
- * `agent-runtime/src/main/AndroidManifest.xml`).
- *
- * Timeout model (see [IPythonWorkerService]):
- * - Normal timeout: `runtime.exec_code` joins its worker thread for
- *   `timeoutMs` and returns a `TimeoutError` text — no process kill, the
- *   interpreter stays healthy and reusable.
- * - Hard-stuck interpreter (native code holding the GIL): the Binder call
- *   never returns; the client's `withTimeout` fires and it invokes [kill],
- *   which destroys this process — the only reliable way to reclaim a stuck
- *   Python interpreter.
- *
- * Python is initialized on a dedicated [HandlerThread] so the interpreter's
- * "main thread" is stable for the process lifetime. Binder threads may call
- * `callAttr` from anywhere (GIL serializes entry), same as the previous
- * in-process implementation.
- */
+// WHY: runs Chaquopy in the isolated :python process on a dedicated HandlerThread so the interpreter main thread stays stable and GIL deadlocks can be reclaimed by killing the process.
 class PythonWorkerService : Service() {
 
     private val pythonThread = HandlerThread("python-main").apply { start() }
@@ -45,8 +28,7 @@ class PythonWorkerService : Service() {
                 if (!Python.isStarted()) {
                     Python.start(AndroidPlatform(applicationContext))
                 }
-                // runtime.py 从这里拿传输文件目录（cacheDir/py_output）；
-                // 不设则缺省 /tmp，Android 上不可写 → 写盘降级全量走 inline
+                // WHY: runtime.py writes output files under ZAFIRO_CACHE_DIR because /tmp is not writable on Android.
                 Python.getInstance()
                     .getModule("os")
                     .get("environ")!!
@@ -87,7 +69,6 @@ class PythonWorkerService : Service() {
                 code ?: "",
                 timeoutMs / 1000.0
             )
-            // runtime.exec_code 返回 {status, file_path, inline_text}
             val status = when (result.callAttr("get", "status").toString()) {
                 "timeout" -> PyExecResult.Status.TIMEOUT
                 "exec_error" -> PyExecResult.Status.EXEC_ERROR
@@ -105,8 +86,7 @@ class PythonWorkerService : Service() {
         }
 
         override fun kill() {
-            // Never touches the interpreter — always executable while any
-            // Binder thread is free. The process dies, reclaiming everything.
+            // WHY: kills :python directly without acquiring the GIL so stuck native code can always be reclaimed.
             Process.killProcess(Process.myPid())
         }
     }

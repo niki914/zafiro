@@ -1,10 +1,5 @@
 package com.niki914.zafiro.api.screen
 
-/**
- * 一块可看、可点、可换内容的屏。
- *
- * 手机和虚拟屏的实现是 [DisplayScreen]。应用内浏览器的实现是 [BrowserScreen]。
- */
 interface Screen {
     val id: ScreenId
     val kind: ScreenKind
@@ -35,11 +30,7 @@ data class VirtualDisplayContext(
     val appName: String? = null,
 )
 
-/**
- * 屏的目录。进程内通过 `findService<Screens>()` 取得。
- *
- * `phone` 从目录诞生起就在。`open` 不接受手机。`close` 拒绝关掉手机。
- */
+// WHY: phone screen is built-in from startup; open() and close() both reject it.
 interface Screens {
     fun list(callerConversationId: String? = null): List<ScreenInfo>
 

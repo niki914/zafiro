@@ -8,17 +8,6 @@ import kotlinx.coroutines.launch
 import org.luckypray.dexkit.DexKitBridge
 import kotlin.system.measureTimeMillis
 
-/**
- * Orchestrates dual-track hook execution.
- * 编排双轨 hook 执行。
- *
- * Execution model:
- * - Executes synchronous hooks immediately on the main thread.
- * - Spawns a background coroutine to initialize DexKit and executes async hooks.
- * 执行模型：
- * - 在主线程上立即执行同步 hooks。
- * - 启动后台协程初始化 DexKit 并执行异步 hooks。
- */
 class Runtime(
     private val scope: CoroutineScope,
     private val hooks: List<Hook>
@@ -34,7 +23,6 @@ class Runtime(
             "attach package=${params.packageName} sync=${syncHooks.size} dexkit=${dexkitHooks.size}"
         )
 
-        // 1. Execute synchronous hooks immediately on the current (main) thread
         syncHooks.forEach { hook ->
             val startedAtMs = System.currentTimeMillis()
             val ok = hookCatching("Runtime#attach:${hook.name}") { hook.onHook(params) }
@@ -45,7 +33,6 @@ class Runtime(
             )
         }
 
-        // 2. Execute asynchronous hooks requiring DexKit scanning in a background coroutine
         if (dexkitHooks.isNotEmpty()) {
             scope.launch {
                 hookCatching("Runtime#attach:dexkit") {

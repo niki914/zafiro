@@ -11,13 +11,13 @@ import com.niki914.zafiro.repo.BuiltinToolGroupMode
 import com.niki914.zafiro.repo.BuiltinToolGroups
 import com.niki914.zafiro.api.util.runCatchingCancellable
 
-// 一级页组行：组状态由成员派生，永不落盘。
+// WHY: group state is derived from member tools and never persisted directly.
 data class BuiltinToolGroupUiItem(
     val id: String,
     @param:StringRes val titleRes: Int,
     @param:StringRes val summaryRes: Int,
     val mode: BuiltinToolGroupMode,
-    // WHOLE：全开=true、任一关=false；PER_TOOL 无一级页开关，恒 true（不参与渲染判断）
+    // WHY: for WHOLE groups checked=true iff all members are enabled; PER_TOOL has no top-level switch.
     val checked: Boolean,
 )
 
@@ -33,13 +33,11 @@ data class BuiltinToolSettingsUiState(
 sealed interface BuiltinToolSettingsIntent {
     data object Load : BuiltinToolSettingsIntent
 
-    /** 单独工具开关（一级页与二级页共用单工具写入路径） */
     data class ItemEnabledChanged(
         val name: String,
         val value: Boolean,
     ) : BuiltinToolSettingsIntent
 
-    /** WHOLE 组写穿 */
     data class GroupToggled(
         val groupId: String,
         val value: Boolean,

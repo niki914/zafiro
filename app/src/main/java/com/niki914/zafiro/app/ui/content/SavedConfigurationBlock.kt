@@ -16,11 +16,6 @@ import com.niki914.uikit.infra.component.settings.item.SettingTrailingSlot
 import com.niki914.zafiro.app.R
 import com.niki914.zafiro.app.ui.model.SavedConfigSummary
 
-/**
- * Saved Configuration 列表块：
- * ◉ = 当前生效配置（纯指示器，不可点击）；
- * 行点击 = 切换为生效配置；尾随「编辑」= 加载进上方表单编辑；整行左滑 = 删除。
- */
 @Composable
 internal fun SavedConfigurationBlock(
     configs: List<SavedConfigSummary>,
@@ -53,7 +48,6 @@ internal fun SavedConfigurationBlock(
                         ),
                         onClick = { onActivateClick(config.id) },
                         onDismissRequest = { onDeleteRequest(config.id) },
-                        // 生效配置不可删：禁用左滑，点击不受影响
                         swipeEnabled = !config.isActive,
                     )
                 }

@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Count production Kotlin + Python non-blank lines (excluding tests / build / generated)
-# and update the "kotlin-XX.Xk" badge in README.md and README_CN.md.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

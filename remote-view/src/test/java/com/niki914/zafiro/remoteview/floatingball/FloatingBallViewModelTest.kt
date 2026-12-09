@@ -27,7 +27,6 @@ class FloatingBallViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
-    /** 假实现，默认自动展开开启；测试直接改 flow 即可切开关。 */
     private class FakeXSettings(
         override val floatingBallAutoExpand: MutableStateFlow<Boolean> = MutableStateFlow(true),
         override val appLanguageTag: MutableStateFlow<String> = MutableStateFlow(""),
@@ -180,7 +179,6 @@ class FloatingBallViewModelTest {
         assertTrue(state.isStopEnabled)
     }
 
-    // 保护：预览不得被上游 500 字喂满；超长正文必须截到 100 字，否则每次重组都要排版 5 倍文本
     @Test
     fun updateAgentStatus_clampsPreviewToTokenLimit() = runTest {
         val viewModel = FloatingBallViewModel()
@@ -190,11 +188,9 @@ class FloatingBallViewModelTest {
         assertEquals(FloatingBallTokens.previewMaxChars, viewModel.uiStateFlow.value.preview?.length)
     }
 
-    // 保护：截断不得切断代理对，否则 emoji 会渲染成半个字；第 100 个位置正好是 emoji 高代理时只取到第 99 个
     @Test
     fun updateAgentStatus_clampNeverSplitsSurrogatePair() = runTest {
         val viewModel = FloatingBallViewModel()
-        // 前 99 字占位，第 100/101 位是一对代理对，截到 100 时不能把它劈开
         val emoji = "\uD83D\uDE00"
         viewModel.sendIntent(FloatingBallIntent.UpdateAgentStatus("a".repeat(99) + emoji + "tail", true))
         advanceUntilIdle()
@@ -204,7 +200,6 @@ class FloatingBallViewModelTest {
         assertFalse(Character.isHighSurrogate(preview.last()))
     }
 
-    // 保护：到字数上限后上游仍每 250ms 推同一段恒值，状态必须不再发射新值，否则持续白费一次重组
     @Test
     fun updateAgentStatus_identicalPreviewDoesNotReemitState() = runTest {
         val viewModel = FloatingBallViewModel()
@@ -219,7 +214,6 @@ class FloatingBallViewModelTest {
         advanceUntilIdle()
         collector.cancel()
 
-        // 重发同一段恒值不产生新发射，只要初始值
         assertEquals(listOf(FloatingBallTokens.previewMaxChars.let { "字".repeat(it) }), emissions)
     }
 
@@ -228,7 +222,7 @@ class FloatingBallViewModelTest {
         val viewModel = FloatingBallViewModel()
         assertEquals(FloatingBallState.Collapsed, viewModel.uiStateFlow.value.ballState)
 
-        // 先进入运行中，再拿到结局，才算是「结局到达」
+        // WHY: outcomeArrived requires an active running transition (isRunning true -> false with outcome).
         viewModel.sendIntent(FloatingBallIntent.UpdateAgentStatus("跑", true))
         advanceUntilIdle()
 
@@ -260,7 +254,6 @@ class FloatingBallViewModelTest {
         )
         advanceUntilIdle()
 
-        // 状态照旧更新（小球靠颜色提示），但不展开
         assertEquals(TurnOutcome.Failed, viewModel.uiStateFlow.value.lastOutcome)
         assertEquals(FloatingBallState.Collapsed, viewModel.uiStateFlow.value.ballState)
     }

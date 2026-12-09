@@ -10,12 +10,8 @@ sealed interface ProviderSpec {
     val brandName: String
     val officialEndpoint: String
     val exampleModelId: String
-
-    /** 新建配置时可选的预填模型；null 表示继续要求用户选择或手填。 */
     val initialModelId: String? get() = null
     val allowsCustomEndpointInNewConfig: Boolean
-
-    /** 新建配置时预填的协议（LlmProtocol.wireId）。 */
     val defaultProtocol: String
 
     @get:StringRes
@@ -36,7 +32,6 @@ data class ProviderButtonTokens(
     @ColorRes val lightContainerColorRes: Int? = null,
     @ColorRes val darkContentColorRes: Int? = null,
     @ColorRes val lightContentColorRes: Int? = null,
-    /** 非空时优先于 contentColor 作为图标 tint 色（如 OpenRouter 品牌色图标 + 黑白文字）。 */
     @ColorRes val darkIconColorRes: Int? = null,
     @ColorRes val lightIconColorRes: Int? = null,
 )
@@ -91,7 +86,7 @@ private data object DeepSeekSpec : ProviderSpec {
     override val exampleModelId: String = "deepseek-v4-pro"
     override val allowsCustomEndpointInNewConfig: Boolean = false
 
-    // DeepSeek 官方 /responses 网关兼容 OpenAI Responses 协议（实测可用，2026-02）
+    // WHY: DeepSeek's /responses gateway implements the OpenAI Responses wire protocol.
     override val defaultProtocol: String = "openai-responses"
     override val iconRes: Int = R.drawable.deepseek
     override val tintIcon: Boolean = true
@@ -153,9 +148,7 @@ private data object GoogleSpec : ProviderSpec {
     override val exampleModelId: String = "gemini-3.5-flash"
     override val allowsCustomEndpointInNewConfig: Boolean = true
 
-    // Google 品牌走官方 OpenAI 兼容端点，如实展示 google-openai 协议
-    // （不提供 gemini-native；google-openai 与 openai-chat-completions 同壳，
-    //  差异是工具调用签名回带，故 Google 必须预填 google-openai）
+    // WHY: Google's OpenAI-compatible endpoint requires google-openai (not openai-chat-completions) to round-trip tool-call signatures.
     override val defaultProtocol: String = "google-openai"
     override val iconRes: Int = R.drawable.gemini
     override val tintIcon: Boolean = false

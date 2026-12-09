@@ -13,10 +13,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * T3 事件聚合测试：事件语义与 W3C SSE 标准一致。
- * 输入是行切分后的 SseLine 流（\r\n 已由 SseLineParser 归一化）。
- */
 class SseEventParserTest {
 
     private val parser = SseEventParser()
@@ -29,8 +25,6 @@ class SseEventParserTest {
 
     private suspend fun parse(vararg text: SseLine): List<SseEvent> =
         parser.parse(text.toList().asFlow()).toList()
-
-    // ── data 聚合 ────────────────────────────────────────────────────────
 
     @Test
     fun singleEventSingleLine() = runTest {
@@ -55,13 +49,12 @@ class SseEventParserTest {
 
     @Test
     fun emptyDataEventDropped() = runTest {
-        // W3C：data 缓冲为空字符串的事件不 dispatch
         assertEquals(emptyList<SseEvent>(), parse(line("data:"), blank()))
     }
 
     @Test
     fun whitespaceDataKept() = runTest {
-        // "data:  x" 移除一个前导空格 → " x"；纯空白值非空字符串，保留
+        // WHY: W3C SSE strips one leading space after ":" and retains non-empty whitespace values.
         assertEquals(listOf(SseEvent(" x")), parse(line("data:  x"), blank()))
         assertEquals(listOf(SseEvent(" ")), parse(line("data:  "), blank()))
     }
@@ -76,7 +69,6 @@ class SseEventParserTest {
 
     @Test
     fun commentLinesSkipped() = runTest {
-        // keep-alive 注释行不产生事件（在行流中保留供 idle 检测）
         assertEquals(
             listOf(SseEvent("a")),
             parse(comment(), line(": keep-alive"), line("data: a"), blank())
@@ -91,11 +83,8 @@ class SseEventParserTest {
         )
     }
 
-    // ── 事件边界 / EOF ───────────────────────────────────────────────────
-
     @Test
     fun eofFlushPendingEvent() = runTest {
-        // 无尾空行：挂起事件在流结束时 dispatch（pi codex 版漏掉的 case）
         assertEquals(listOf(SseEvent("a\nb")), parse(line("data: a"), line("data: b")))
     }
 
@@ -103,8 +92,6 @@ class SseEventParserTest {
     fun eofWithOnlyCommentProducesNothing() = runTest {
         assertEquals(emptyList<SseEvent>(), parse(comment()))
     }
-
-    // ── event 字段 ───────────────────────────────────────────────────────
 
     @Test
     fun eventFieldPassedThrough() = runTest {
@@ -116,13 +103,11 @@ class SseEventParserTest {
 
     @Test
     fun eventWithoutDataDropped() = runTest {
-        // 只有 event 无 data：data 缓冲为空，丢弃
         assertEquals(emptyList<SseEvent>(), parse(line("event: ping"), blank()))
     }
 
     @Test
     fun eventTypeResetBetweenEvents() = runTest {
-        // event 字段不跨事件泄漏
         assertEquals(
             listOf(SseEvent("a", "x"), SseEvent("b", null)),
             parse(line("event: x"), line("data: a"), blank(), line("data: b"), blank())
@@ -131,7 +116,6 @@ class SseEventParserTest {
 
     @Test
     fun fieldOrderIndependent() = runTest {
-        // data 在 event 前
         assertEquals(
             listOf(SseEvent("a", "x")),
             parse(line("data: a"), line("event: x"), blank())
@@ -145,8 +129,6 @@ class SseEventParserTest {
             parse(line("event:"), line("data: a"), blank())
         )
     }
-
-    // ── 字段细节 ─────────────────────────────────────────────────────────
 
     @Test
     fun lineWithoutColonIgnored() = runTest {
@@ -171,14 +153,12 @@ class SseEventParserTest {
 
     @Test
     fun dataValueWithTrailingBlankDataLine() = runTest {
-        // "data: a" + "data:"（空值）→ "a" + "\n" + "" = "a\n"（W3C 拼接规则）
+        // WHY: W3C SSE appends "\n" before each data line, so a trailing "data:" preserves a trailing newline.
         assertEquals(
             listOf(SseEvent("a\n")),
             parse(line("data: a"), line("data:"), blank())
         )
     }
-
-    // ── 流语义 ───────────────────────────────────────────────────────────
 
     @Test
     fun coldFlowIsolation() = runTest {

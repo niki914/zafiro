@@ -95,18 +95,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/**
- * 虚拟屏小窗与大窗展开层（双 Window / 零系统级 Resize 架构）。
- *
- * 核心特征：
- * - **两级窗口分离架构**：
- *   - [Mini Window]：终生固定尺寸 (100dp x 220dp)，专职小窗常态、拖动吸边；
- *   - [Expanded Window]：展开时按需挂载透明窗口，形变在 Compose 内部完成；
- * - **唯一阶段来源 ([VirtualDisplayStage])**：
- *   小窗、大窗与主对话页卡片共享同一阶段流，避免选择器与运行态撕裂；
- * - **对称模糊形变**：
- *   运行态采用静图 + 实时画面模糊切换；选择器态与小窗待命图标之间采用对称模糊 + 交叉淡入淡出衔接。
- */
+// WHY: mini (100x220dp) and expanded windows never resize; Compose morphs internally to avoid SurfaceFlinger resize artifacts.
 internal data class OverlayBinding(
     val screenId: String = "",
     val frames: StateFlow<Bitmap?>,
@@ -296,7 +285,7 @@ internal object VirtualDisplayCard {
 
         val miniX = miniLayout.ballX
         val miniY = miniLayout.ballY
-        // 刚挂上的小窗还没测量，用窗口参数里的固定尺寸，避免展开起点变成 0。
+        // WHY: newly attached mini window may not be measured yet; fall back to LayoutParams size so morph origin is non-zero.
         val miniW = miniLayout.width.takeIf { it > 0 } ?: miniLayout.layoutParams?.width ?: 0
         val miniH = miniLayout.height.takeIf { it > 0 } ?: miniLayout.layoutParams?.height ?: 0
         val dockSide = miniLayout.getDockSide()
@@ -466,9 +455,6 @@ internal object VirtualDisplayCard {
     }
 }
 
-/**
- * 小窗选择器态的待命图标视图，同时供大窗展开/收起交接帧复用以保证零闪烁。
- */
 @Composable
 private fun AppPickerStandbyGlyph(
     modifier: Modifier = Modifier,
@@ -490,9 +476,6 @@ private fun AppPickerStandbyGlyph(
     }
 }
 
-/**
- * 小窗常态渲染（Mini PIP 卡片）。
- */
 @Composable
 private fun MiniPreviewCard(
     frames: StateFlow<Bitmap?>,
@@ -603,9 +586,6 @@ private fun MiniPreviewCard(
     }
 }
 
-/**
- * 大窗展开态核心视图（独立卡片 Window 内部流体连续膨胀，零外部遮罩，事件完全穿透）。
- */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun ExpandedCardOverlay(
@@ -915,11 +895,7 @@ private const val MORPH_BLUR_HOLD = 20f
 private const val EXPAND_LIVE_FROM = 0.86f
 private const val COLLAPSE_LIVE_UNTIL = 0.88f
 
-/**
- * 形变期间盖住画面的模糊。
- * 展开：中段保持模糊，实时画面在模糊退尽前接上，最后一段才对焦。
- * 收起：先在实时画面上模糊，再换成静图缩小。
- */
+// WHY: holds blur across mid-morph so the live/still frame handoff stays seamless on expand and collapse.
 private fun morphBlurRadius(progress: Float, closing: Boolean): Float {
     val p = progress.coerceIn(0f, 1f)
     val radius = if (closing) {

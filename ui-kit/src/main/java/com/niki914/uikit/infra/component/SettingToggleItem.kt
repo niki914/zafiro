@@ -8,10 +8,6 @@ import com.niki914.uikit.infra.component.settings.item.SettingsTokens
 import com.niki914.uikit.infra.component.settings.item.SettingTrailingSlot
 import com.niki914.uikit.infra.shape.G2CardShape
 
-/**
- * 组内开关子项：保持整行切换和透明 item 语义，由外层容器提供卡片边界。
- * 现已全面统一接入 [SettingCardItem] 与 [SettingTrailingSlot.Toggle]。
- */
 @Composable
 fun SettingToggleItem(
     title: String,

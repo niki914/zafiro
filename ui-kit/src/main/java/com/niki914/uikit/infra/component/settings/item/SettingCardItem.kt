@@ -74,14 +74,6 @@ private enum class SettingHeaderSlotId {
     Action,
 }
 
-/**
- * 新一代统一设置项核心底座 (SettingCardItem)：
- * 1. 严格划分为「可展开」与「不可展开」两大类；
- * 2. 统一头部行 (Header Row)，高度完全由 Center 标题/副标题自适应驱动 (最多4行)；
- * 3. 无论行高多少，右侧操作控件 (箭头/开关) 与左侧图标绝对垂直居中；
- * 4. Preview 严格受限于有效宽度的 20% ([SettingsTokens.MaxPreviewWidthRatio])；
- * 5. 单次度量优先保证两端靶心，Center 弹性占用剩余宽度，完全移除 BoxWithConstraints 与 Subcomposition。
- */
 @Composable
 fun SettingCardItem(
     title: String,
@@ -104,7 +96,6 @@ fun SettingCardItem(
 ) {
     val isExpandable = expandableSlot !is SettingExpandableSlot.None
 
-    // Preview 槽位智能自适应：展开滑块场景默认刚性锁定 20% 宽度防抖；常规静态场景默认弹性自适应
     val effectiveTrailingSlot = remember(trailingSlot, isExpandable) {
         if (trailingSlot is SettingTrailingSlot.Preview && trailingSlot.lockWidth == null) {
             trailingSlot.copy(lockWidth = isExpandable)
@@ -143,7 +134,6 @@ fun SettingCardItem(
     var trailingActionBounds by remember { mutableStateOf<Rect?>(null) }
 
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    // 箭头旋转动画：展开时旋转至朝下（LTR 顺时针 90°，RTL 逆时针 90°）
     val animatedChevronRotation by animateFloatAsState(
         targetValue = if (isExpanded) {
             if (isRtl) -90f else 90f
@@ -165,7 +155,6 @@ fun SettingCardItem(
     }
 
     Column(modifier = cardModifier) {
-        // ── 顶部统一头部行 ──
         SettingsItemSurface(
             enabled = enabled,
             contentPadding = SettingsTokens.ContentPadding,
@@ -191,7 +180,6 @@ fun SettingCardItem(
             )
         }
 
-        // ── 下方展开插槽 (与头部度量完全解耦) ──
         if (isExpandable) {
             AnimatedVisibility(
                 visible = isExpanded,
@@ -215,10 +203,6 @@ fun SettingCardItem(
     }
 }
 
-/**
- * 头部单次度量自适应 Layout：
- * 消除 BoxWithConstraints，用原生单次 MeasurePass 贯彻优先级分配与绝对居中。
- */
 @Composable
 internal fun SettingHeaderRowLayout(
     leadingSlot: SettingLeadingSlot,
@@ -282,12 +266,10 @@ internal fun SettingHeaderRowLayout(
 
     Layout(
         content = {
-            // 1. Leading Slot
             Box(modifier = Modifier.layoutId(SettingHeaderSlotId.Leading)) {
                 SettingLeadingSlotContent(leadingSlot = leadingSlot, enabled = enabled)
             }
 
-            // 2. Center Content Slot
             Box(modifier = Modifier.layoutId(SettingHeaderSlotId.Center)) {
                 SettingCenterContent(
                     title = title,
@@ -298,7 +280,6 @@ internal fun SettingHeaderRowLayout(
                 )
             }
 
-            // 3. Trailing Preview Slot (限额 20%，End-to-End 右对齐向左生长)
             Box(
                 modifier = Modifier
                     .layoutId(SettingHeaderSlotId.Preview)
@@ -313,7 +294,6 @@ internal fun SettingHeaderRowLayout(
                 )
             }
 
-            // 4. Trailing Action Slot (箭头或开关，固定尺寸，刚性优先)
             Box(
                 modifier = Modifier
                     .layoutId(SettingHeaderSlotId.Action)
@@ -338,14 +318,12 @@ internal fun SettingHeaderRowLayout(
     ) { measurables, constraints ->
         val effectiveWidth = constraints.maxWidth
 
-        // ── 步骤 1：度量 Trailing Action (箭头 / 开关，刚性优先) ──
         val actionMeasurable = measurables.first { it.layoutId == SettingHeaderSlotId.Action }
         val actionPlaceable = actionMeasurable.measure(
             constraints.copy(minWidth = 0, minHeight = 0)
         )
         val actionWidth = actionPlaceable.width
 
-        // ── 步骤 2：度量 Trailing Preview (ActionText 保证至少 minTargetWidthPx，常规 Preview clamp 在有效宽度的 20% 以内；无 Action 时自动吸收闲置的箭头预算) ──
         val previewMeasurable = measurables.first { it.layoutId == SettingHeaderSlotId.Preview }
         val maxPreviewWidthRatio = (effectiveWidth * SettingsTokens.MaxPreviewWidthRatio).roundToInt()
         val minTargetWidthPx = with(this) { 64.dp.roundToPx() }
@@ -369,14 +347,12 @@ internal fun SettingHeaderRowLayout(
         )
         val previewWidth = previewPlaceable.width
 
-        // ── 步骤 3：度量 Leading Slot (刚性优先) ──
         val leadingMeasurable = measurables.first { it.layoutId == SettingHeaderSlotId.Leading }
         val leadingPlaceable = leadingMeasurable.measure(
             constraints.copy(minWidth = 0, minHeight = 0)
         )
         val leadingWidth = leadingPlaceable.width
 
-        // ── 步骤 4：计算剩余宽度，赋予 Center Slot 弹性度量 ──
         val leadingGutter = if (leadingWidth > 0) gutterPx else 0
         val trailingGap = if (previewWidth > 0 && actionWidth > 0) with(this) { 8.dp.roundToPx() } else 0
         val trailingTotalWidth = previewWidth + trailingGap + actionWidth
@@ -395,7 +371,6 @@ internal fun SettingHeaderRowLayout(
             )
         )
 
-        // ── 步骤 5：整行总高度由各部分真实内容最大高度确定 (纯 wrap_content 自适应) ──
         val rowHeight = maxOf(
             centerPlaceable.height,
             leadingPlaceable.height,
@@ -403,22 +378,18 @@ internal fun SettingHeaderRowLayout(
             actionPlaceable.height,
         )
 
-        // ── 步骤 6：布局排版 (两端绝对垂直居中) ──
         layout(effectiveWidth, rowHeight) {
             var currentX = 0
 
-            // 放置 Leading (绝对居中)
             if (leadingWidth > 0) {
                 val leadingY = (rowHeight - leadingPlaceable.height) / 2
                 leadingPlaceable.placeRelative(currentX, leadingY)
                 currentX += leadingWidth + leadingGutter
             }
 
-            // 放置 Center (绝对居中)
             val centerY = (rowHeight - centerPlaceable.height) / 2
             centerPlaceable.placeRelative(currentX, centerY)
 
-            // 放置 Trailing Group (绝对居中)
             if (actionWidth > 0) {
                 val actionX = effectiveWidth - actionWidth
                 val actionY = (rowHeight - actionPlaceable.height) / 2
@@ -434,7 +405,6 @@ internal fun SettingHeaderRowLayout(
     }
 }
 
-/** 左侧插槽内容渲染 */
 @Composable
 private fun SettingLeadingSlotContent(
     leadingSlot: SettingLeadingSlot,
@@ -514,7 +484,6 @@ private fun SettingLeadingSlotContent(
     }
 }
 
-/** 中间文本内容渲染 */
 @Composable
 private fun SettingCenterContent(
     title: String,
@@ -550,7 +519,6 @@ private fun SettingCenterContent(
     }
 }
 
-/** 右侧 Preview 状态渲染 (受 20% 约束，End-to-End 右对齐向左生长) */
 @Composable
 private fun SettingTrailingPreviewContent(
     trailingSlot: SettingTrailingSlot,
@@ -590,7 +558,6 @@ private fun SettingTrailingPreviewContent(
     }
 }
 
-/** 右侧 Action 操作靶心渲染 (箭头、开关) */
 @Composable
 private fun SettingTrailingActionContent(
     trailingSlot: SettingTrailingSlot,
@@ -659,7 +626,6 @@ private fun SettingTrailingActionContent(
     }
 }
 
-/** 展开插槽内容渲染 (Slider 等) */
 @Composable
 private fun SettingExpandableSlotContent(
     expandableSlot: SettingExpandableSlot,
@@ -680,7 +646,6 @@ private fun SettingExpandableSlotContent(
                     ),
                 verticalAlignment = if (isLiquid && expandableSlot.steps > 0) Alignment.Top else Alignment.CenterVertically,
             ) {
-                // 左侧极值文字
                 if (!expandableSlot.startLabel.isNullOrBlank()) {
                     Box(
                         modifier = if (isLiquid && expandableSlot.steps > 0) Modifier.height(44.dp) else Modifier,
@@ -698,7 +663,6 @@ private fun SettingExpandableSlotContent(
                     }
                 }
 
-                // 滑块轨道
                 ZafiroSlider(
                     value = expandableSlot.value,
                     onValueChange = expandableSlot.onValueChange,
@@ -712,7 +676,6 @@ private fun SettingExpandableSlotContent(
                         .padding(horizontal = 4.dp),
                 )
 
-                // 右侧极值文字
                 if (!expandableSlot.endLabel.isNullOrBlank()) {
                     Box(
                         modifier = if (isLiquid && expandableSlot.steps > 0) Modifier.height(44.dp) else Modifier,

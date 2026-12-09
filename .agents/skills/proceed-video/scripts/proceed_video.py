@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""
-proceed_video.py
-----------------
-UI 交互动效视频分析处理工具：
-1. 生成 4x4（可自定义行/列）网格切片图（Filmstrip Grid），用于横向对比各帧的加速度与物理回弹
-2. 生成左右对比残影图（Side-by-Side Ghosting）：
-   - 左侧：清晰静态基准帧（真实原貌）
-   - 右侧：高连贯性、越早越淡、边缘清晰的历史残影图（展现运动轨迹与物理曲线）
-"""
 
 import os
 import sys
@@ -53,9 +43,6 @@ def extract_frames(video_path, tmp_dir, fps=30, start=None, duration=None):
     return frames
 
 def detect_motion_window(frame_paths, fps=30, threshold=2.0):
-    """
-    通过帧差分自动定位动效发生的起止核心时间窗口
-    """
     if len(frame_paths) < 2:
         return 0.0, 1.0
 
@@ -66,7 +53,6 @@ def detect_motion_window(frame_paths, fps=30, threshold=2.0):
         d = np.mean(np.abs(curr_arr - base_arr))
         diffs.append((i, d))
 
-    # 寻找运动活跃区间
     active_indices = [idx for idx, d in diffs if d > threshold]
     if not active_indices:
         return 0.0, len(frame_paths) / fps
@@ -83,7 +69,6 @@ def create_grid(frame_paths, output_path, rows=4, cols=4, title="Filmstrip Grid"
     if len(frame_paths) == 0:
         raise ValueError("No frames available to create grid")
 
-    # 均匀采样
     indices = np.linspace(0, len(frame_paths) - 1, total_needed, dtype=int)
     sampled = [frame_paths[i] for i in indices]
 
@@ -114,15 +99,9 @@ def create_grid(frame_paths, output_path, rows=4, cols=4, title="Filmstrip Grid"
     return output_path
 
 def create_ghost_sbs(frame_paths, output_path, num_steps=8, title="Side-by-Side: Clean vs Ghosting Trail"):
-    """
-    生成高保真左右对比残影图：
-    - 左边：完全清晰的静态基准帧（终帧）
-    - 右边：历史轨迹分层叠加，越早越淡，保留清晰结构与边界，背景不污染
-    """
     if len(frame_paths) < 2:
         raise ValueError("At least 2 frames required for ghosting image")
 
-    # 均匀选取步长
     indices = np.linspace(0, len(frame_paths) - 1, min(num_steps, len(frame_paths)), dtype=int)
     frames_rgb = [np.array(Image.open(frame_paths[i]).convert("RGB"), dtype=np.float32) for i in indices]
     clean_final = Image.open(frame_paths[indices[-1]]).convert("RGB")
@@ -131,34 +110,26 @@ def create_ghost_sbs(frame_paths, output_path, num_steps=8, title="Side-by-Side:
     base_frame = frames_rgb[0]
     final_frame = frames_rgb[-1]
 
-    # 计算历史图层的不透明度（越早越淡，线性递增）
     alphas = np.linspace(0.15, 0.85, len(frames_rgb) - 1)
 
-    # 以最终帧为底，保证画面主体和背景 100% 清晰
     canvas = final_frame.copy()
 
-    # 提取最终帧的运动区域蒙版
     final_diff = np.max(np.abs(final_frame - base_frame), axis=2)
     final_mask = (final_diff > 16)
 
-    # 从早到晚逐层绘制历史残影
     for idx, (f_arr, a) in enumerate(zip(frames_rgb[:-1], alphas)):
         diff_from_base = np.max(np.abs(f_arr - base_frame), axis=2)
         diff_from_final = np.max(np.abs(f_arr - final_frame), axis=2)
         
-        # 只提取有运动且与终帧不同的区域
         motion_mask = (diff_from_base > 16) & (diff_from_final > 12)
         
-        # 外部未覆盖区域：直接按透明度 a 融合
         outer_region = motion_mask & (~final_mask)
         canvas[outer_region] = canvas[outer_region] * (1.0 - a) + f_arr[outer_region] * a
         
-        # 内部重叠区域：提取边缘轮廓进行线框投影，保证内部位移阶梯清晰可见
         m_im = Image.fromarray((motion_mask.astype(np.uint8) * 255))
         edge_im = m_im.filter(ImageFilter.FIND_EDGES)
         edge_mask = (np.array(edge_im) > 40) & final_mask
         
-        # 用微暗色线条印刻位移边界
         stroke_color = np.array([45.0, 45.0, 45.0])
         canvas[edge_mask] = canvas[edge_mask] * (1.0 - a * 0.7) + stroke_color * (a * 0.7)
 
@@ -175,7 +146,6 @@ def create_ghost_sbs(frame_paths, output_path, num_steps=8, title="Side-by-Side:
     sbs.paste(clean_final, (pad, top_bar))
     sbs.paste(ghost_img, (w + pad * 2, top_bar))
 
-    # 标签
     draw.rectangle([(pad + 6, top_bar + 6), (pad + 170, top_bar + 26)], fill=(0, 0, 0, 200))
     draw.text((pad + 10, top_bar + 8), "Normal Clean Frame", fill=(255, 255, 255))
     draw.rectangle([(w + pad * 2 + 6, top_bar + 6), (w + pad * 2 + 250, top_bar + 26)], fill=(0, 0, 0, 200))
@@ -204,7 +174,6 @@ def main():
     os.makedirs(args.output_dir, exist_ok=True)
 
     with tempfile.TemporaryDirectory() as tmp_dir:
-        # 如果未指定起止时间，先粗提取一次全视频以检测运动区间
         if args.start is None or args.duration is None:
             print("Detecting motion window...")
             preview_frames = extract_frames(args.video, tmp_dir, fps=15)
@@ -216,7 +185,6 @@ def main():
             start = args.start
             duration = args.duration
 
-        # 针对目标动效区间进行高帧率提取
         anim_tmp = os.path.join(tmp_dir, "anim_frames")
         os.makedirs(anim_tmp, exist_ok=True)
         frames = extract_frames(args.video, anim_tmp, fps=args.fps, start=start, duration=duration)
@@ -225,13 +193,11 @@ def main():
             print("Error: 未能在指定区间提取到任何视频帧", file=sys.stderr)
             sys.exit(1)
 
-        # 产物 1: 网格切片图
         grid_out = os.path.join(args.output_dir, "grid_slice.png")
         create_grid(frames, grid_out, rows=args.rows, cols=args.cols,
                     title=f"Filmstrip Grid ({args.rows}x{args.cols} @ {args.fps}fps, {start:.2f}s~{start+duration:.2f}s)")
         print(f"Generated Grid Slice: {grid_out}")
 
-        # 产物 2: 左右对比残影图
         ghost_out = os.path.join(args.output_dir, "ghost_sbs.png")
         create_ghost_sbs(frames, ghost_out, num_steps=args.steps,
                          title=f"Side-by-Side: Clean vs Ghosting Trail ({args.steps} Steps)")

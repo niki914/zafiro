@@ -42,7 +42,6 @@ class ZafiroAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() {
-        // no-op
     }
 
     override fun onDestroy() {

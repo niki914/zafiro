@@ -1,10 +1,3 @@
-"""多语言资源 (strings.xml) 键值对齐与 UI 文案话痨标点检查。
-
-只依赖 Python 标准库。
-- 国际化规范 (strings-alignment)：以 values/strings.xml 为基准，所有支持语种严格对齐键集合，防止漏翻与多余键；
-- UI 文案规范 (verbose-ui)：检测中文 UI 文案中的分号与解释性括号，杜绝话痨风格。
-"""
-
 from __future__ import annotations
 
 import re
@@ -33,9 +26,9 @@ KNOWN_LOCALES = (
 )
 
 RE_ALLOWED_PARENS = re.compile(
-    r"\(\s*%\d*\$?[a-zA-Z]\s*\)"          # e.g. (%1$s), (%s), (%d)
-    r"|（\s*%\d*\$?[a-zA-Z]\s*）"        # fullwidth: （%1$s）
-    r"|\b[a-zA-Z_][a-zA-Z0-9_]*\([^)]*\)"  # code notation: main(), main(query: str)
+    r"\(\s*%\d*\$?[a-zA-Z]\s*\)"
+    r"|（\s*%\d*\$?[a-zA-Z]\s*）"
+    r"|\b[a-zA-Z_][a-zA-Z0-9_]*\([^)]*\)"
 )
 
 ALIGNMENT_RULE = Rule(
@@ -110,7 +103,6 @@ class ModuleReport:
 
 
 def parse_strings_xml(content: str) -> tuple[ParsedStrings | None, str | None]:
-    """解析 strings.xml 内容为 ParsedStrings。返回 (parsed, error_message)。"""
     try:
         root = ET.fromstring(content)
     except ET.ParseError as e:
@@ -148,7 +140,6 @@ def parse_strings_xml(content: str) -> tuple[ParsedStrings | None, str | None]:
 
 
 def is_key_ignored(raw_content: str, key: str) -> bool:
-    """检查条目是否带有行级/条目级豁免注释。"""
     pattern = (
         r"<!--[^\n]*?githooks:ignore[^\n]*?(?:all|verbose-ui)[^\n]*?-->"
         r"\s*<(?:string|plurals|string-array)[^>]*name=[\"']"
@@ -159,16 +150,13 @@ def is_key_ignored(raw_content: str, key: str) -> bool:
 
 
 def check_verbose_ui(content: str, path: str) -> list[VerboseUiWarning]:
-    """检查中文 strings.xml 是否存在话痨违规（分号或解释性括号）。"""
     m = STRINGS_PATTERN.match(path)
     if not m:
         return []
     suffix = m.group(2)
-    # 仅检测中文语言包（默认 values/strings.xml 与 values-b+zh*）
     if suffix != "" and not ("zh" in suffix):
         return []
 
-    # 文件级豁免：<!-- githooks:ignore-file verbose-ui --> 或 all
     if re.search(r"<!--.*?githooks:ignore-file\s+(?:all|verbose-ui).*?-->", content):
         return []
 
@@ -216,7 +204,6 @@ def check_verbose_ui(content: str, path: str) -> list[VerboseUiWarning]:
 
 
 def discover_locales_from_fs(root: str, res_dir: str = APP_MAIN_RES_DIR) -> set[str]:
-    """通过扫描文件系统获取指定 res 目录下的所有 locale 目录名（如 'values', 'values-en'）。"""
     res_path = Path(root, res_dir)
     locales: set[str] = set()
     if res_path.is_dir():
@@ -237,12 +224,6 @@ def get_effective_locales(
     extra_paths: set[str] | None = None,
     base_known: tuple[str, ...] = KNOWN_LOCALES,
 ) -> tuple[set[str], set[str]]:
-    """合并已知基础语言与动态扫描的语言列表（取并集）。
-
-    返回 (effective_locales, new_discovered_locales)。
-    - effective_locales: 最终参与检查的完整语言目录集合；
-    - new_discovered_locales: 动态发现但未在 base_known 中登记的新增语言集合。
-    """
     discovered: set[str] = set()
     if root:
         discovered.update(discover_locales_from_fs(root, res_dir))
@@ -259,13 +240,6 @@ def get_effective_locales(
 def parse_ui_language_options(
     content: str, path: str = THEME_SETTINGS_PATH
 ) -> tuple[dict[str, str] | None, str | None]:
-    """从 ThemeSettingsContent.kt 解析已注册的语言选项。
-
-    返回 (options_dict, error_message)。
-    options_dict 格式为 {tag: label}。
-    如果解析失败（如文件被重构、函数名变更等），返回 (None, error_message)。
-    """
-    # 1. 提取文件内常量（如 private const val LANGUAGE_TAG_ZH_CN = "zh-CN"）
     constants: dict[str, str] = {}
     const_matches = re.finditer(
         r'\b(?:(?:private|internal|public)\s+)?(?:const\s+)?val\s+([A-Za-z0-9_]+)(?:\s*:\s*String)?\s*=\s*"([^"]*)"',
@@ -274,7 +248,6 @@ def parse_ui_language_options(
     for m in const_matches:
         constants[m.group(1)] = m.group(2)
 
-    # 2. 定位 languageOptions() 函数
     func_marker = "fun languageOptions"
     func_idx = content.find(func_marker)
     if func_idx == -1:
@@ -284,7 +257,6 @@ def parse_ui_language_options(
             f"若语言选项函数已更名、迁移为独立 Provider 或被重构，请同步更新 .githooks/checks/strings_rules.py 中的解析逻辑。",
         )
 
-    # 3. 提取函数体（支持花括号函数体或单表达式函数体）
     body: str | None = None
     open_brace_idx = content.find("{", func_idx)
     assign_idx = content.find("=", func_idx)
@@ -316,12 +288,10 @@ def parse_ui_language_options(
             f"若代码语法结构调整，请同步更新 .githooks/checks/strings_rules.py。",
         )
 
-    # 4. 提取 LanguageOption(...) 调用
     options: dict[str, str] = {}
     option_matches = re.finditer(r"\bLanguageOption\s*\(([^)]+)\)", body)
     for opt in option_matches:
         args_str = opt.group(1).strip()
-        # 提取 tag
         tag: str | None = None
         tag_named = re.search(r'\btag\s*=\s*(?:"([^"]*)"|([A-Za-z0-9_]+))', args_str)
         if tag_named:
@@ -338,7 +308,6 @@ def parse_ui_language_options(
             elif first_arg:
                 tag = first_arg
 
-        # 提取 label
         label: str = ""
         label_named = re.search(
             r'\blabel\s*=\s*(?:"([^"]*)"|stringResource\([^)]+\)|([A-Za-z0-9_]+))',
@@ -376,7 +345,6 @@ def parse_ui_language_options(
 
 
 def locale_to_tags(locale: str) -> set[str]:
-    """根据 values 目录名生成对应的候选 BCP-47 语言 tag 集合。"""
     if locale == "values":
         return {"zh-CN", "zh", ""}
     suffix = locale[len("values-") :] if locale.startswith("values-") else locale
@@ -395,7 +363,6 @@ def locale_to_tags(locale: str) -> set[str]:
 
 
 def tag_matches_locale(tag: str, locale: str) -> bool:
-    """判断 BCP-47 tag 与 Android values 目录名是否匹配。"""
     if not tag:
         return locale == "values"
     candidates = locale_to_tags(locale)
@@ -419,7 +386,6 @@ def check_ui_language_registration(
     theme_settings_path: str = THEME_SETTINGS_PATH,
     app_res_dir: str = APP_MAIN_RES_DIR,
 ) -> list[Finding]:
-    """检查 app/src/main/res 下的语言目录与 ThemeSettingsContent.kt 中的 UI 选项是否双向对齐。"""
     findings: list[Finding] = []
     content = content_provider(theme_settings_path)
     if content is None:
@@ -465,7 +431,6 @@ def check_ui_language_registration(
     assert parsed_options is not None
     registered_tags = set(parsed_options.keys())
 
-    # 1. 检查 app/src/main/res 下每个语言目录是否在 UI 中注册
     for locale in sorted(app_res_locales):
         matched = any(tag_matches_locale(tag, locale) for tag in registered_tags)
         if not matched:
@@ -497,7 +462,6 @@ def check_ui_language_registration(
                 )
             )
 
-    # 2. 检查 UI 中注册的每个 tag 是否在 app/src/main/res 下存在对应资源
     for tag, label in sorted(parsed_options.items()):
         if not tag:
             continue
@@ -524,7 +488,6 @@ def check_ui_language_registration(
 
 
 def discover_locale_files(root: str, res_dir: str, extra_paths: set[str] | None = None) -> dict[str, str]:
-    """发现给定 res 目录下所有语言版本的 strings.xml。返回 {locale_suffix: relative_path}。"""
     res_path = Path(root, res_dir)
     results: dict[str, str] = {}
     all_candidate_paths: set[str] = set()
@@ -557,7 +520,6 @@ def check_res_dir(
     extra_paths: set[str] | None = None,
     expected_locales: set[str] | None = None,
 ) -> ModuleReport | None:
-    """检查单个 res 目录下的各语言 strings.xml 对齐情况与 UI 文案。"""
     locale_map = discover_locale_files(root, res_dir, extra_paths)
     if not locale_map and not expected_locales:
         return None
@@ -648,7 +610,6 @@ def check_res_dir(
             )
         )
 
-    # 检查 expected_locales 中缺失的语言文件
     if expected_locales:
         existing_locales = {f"values{suffix}" for suffix in locale_map.keys()}
         for exp_loc in sorted(expected_locales):
@@ -678,7 +639,6 @@ def check_res_dir(
 
 
 def print_stat_table(reports: list[ModuleReport]) -> int:
-    """输出各模块多语言键值统计大盘。"""
     all_locales: set[str] = set(KNOWN_LOCALES) - {"values"}
     for r in reports:
         for t in r.target_reports:
@@ -731,7 +691,6 @@ def reports_to_check_result(
     new_locales: set[str] | None = None,
     extra_findings: list[Finding] | None = None,
 ) -> CheckResult:
-    """将 ModuleReport 转换为统一的 CheckResult 结构。"""
     findings: list[Finding] = []
     notices: list[str] = []
 
@@ -747,7 +706,6 @@ def reports_to_check_result(
             f"请确认项目支持的语种范围 ({', '.join(KNOWN_LOCALES)})，检查其他模块是否需同步补齐。"
         )
 
-    # 1. verbose-ui 规则 (UI 分类)
     if active_rules is None or VERBOSE_UI_RULE.name in active_rules:
         for r in reports:
             for w in r.verbose_warnings:
@@ -764,7 +722,6 @@ def reports_to_check_result(
                     )
                 )
 
-    # 2. strings-alignment 规则 (I18N 分类)
     if active_rules is None or ALIGNMENT_RULE.name in active_rules:
         for r in reports:
             if r.base_error:
@@ -811,7 +768,6 @@ def reports_to_check_result(
                     )
                 )
 
-    # 3. 额外注入的 findings (如 language-ui-registration)
     if extra_findings:
         for f in extra_findings:
             if active_rules is None or f.rule in active_rules:

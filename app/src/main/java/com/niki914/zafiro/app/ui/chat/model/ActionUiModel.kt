@@ -8,10 +8,6 @@ enum class ActionContainerTone {
     Tertiary,
 }
 
-/**
- * 单个动作项（Thinking / Tool / Error / Retrying）的外壳元数据模型。
- * 供 [StandaloneActionCard] 统一消费。
- */
 data class ActionUiModel(
     val key: String,
     val iconSource: ToolPresentation.IconSource = ToolPresentation.IconSource.Vector(ToolPresentation.Default),

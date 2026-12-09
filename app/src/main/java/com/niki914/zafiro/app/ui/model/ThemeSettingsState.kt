@@ -3,10 +3,6 @@ package com.niki914.zafiro.app.ui.model
 import com.niki914.uikit.base.ComposeMVIViewModel
 import com.niki914.zafiro.repo.XRepo
 
-/**
- * 外观与语言页。主题模式与配色由 [ThemeController] 持有（全局内存快照），本 VM 管理语言与模型选择器风格：
- * 语言需要落盘 + 应用 locales，模型选择器风格落盘驱动首页。
- */
 data class ThemeSettingsUiState(
     val languageTag: String = "",
     val languageDialogVisible: Boolean = false,

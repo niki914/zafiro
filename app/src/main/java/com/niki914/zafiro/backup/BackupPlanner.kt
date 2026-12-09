@@ -41,10 +41,7 @@ internal sealed interface PartitionWrite {
     ) : PartitionWrite
 }
 
-/**
- * 决定一个分区要写成什么样。不碰磁盘。
- * [restore] 为真时按覆盖处理，并且连本地独有的对话也删掉，用来把分区退回快照。
- */
+// WHY: restore=true forces overwrite and deletes local-only conversations to roll back to snapshot.
 internal fun planPartition(
     partition: BackupPartition,
     entries: Map<String, ByteArray>,

@@ -308,7 +308,6 @@ internal fun MaterialMenuSurface(
             val targetWidthPx = cardPlaceable.width.toFloat()
             val targetHeightPx = cardPlaceable.height.toFloat()
 
-            // 竖向位置：优先挂在锚点正下方 4dp 处；如果下方空间不足，则翻转到锚点上方
             val targetTopPx = anchor.bottom + gapPx
             val spaceBelow = constraints.maxHeight - marginPx - targetTopPx
             val spaceAbove = anchor.top - gapPx - statusBarTopPx
@@ -323,7 +322,6 @@ internal fun MaterialMenuSurface(
                 )
             }
 
-            // 横向位置：按 alignment 精准中轴/左/右对齐
             val idealLeftPx = when (alignment) {
                 PopoverAlignment.BottomCenter -> anchor.center.x - targetWidthPx / 2f
                 PopoverAlignment.BottomEnd -> if (isLtr) anchor.right - targetWidthPx else anchor.left
@@ -331,7 +329,6 @@ internal fun MaterialMenuSurface(
             }
             val finalLeftPx = idealLeftPx.coerceIn(marginPx, screenWidthPx - marginPx - targetWidthPx)
 
-            // 缩放中心：严格对齐锚点中心/右侧/左侧
             val pivotX = if (targetWidthPx > 0f) {
                 val anchorFocusX = when (alignment) {
                     PopoverAlignment.BottomCenter -> anchor.center.x

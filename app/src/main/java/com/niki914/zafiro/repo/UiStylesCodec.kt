@@ -11,12 +11,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 
-/**
- * `settings/ui_styles.json`。
- *
- * 只保存覆盖项。缺键、坏文档、非法值都不解释成某种风格，调用方继续用全局 [ThemeStyle]。
- * 不认识的键原样留在表里，避免以后多一个组件时被这次读取丢掉。
- */
+// WHY: unknown keys are preserved on read/write so future component overrides are not dropped.
 internal object UiStylesCodec {
     private val json = Json { ignoreUnknownKeys = true }
 

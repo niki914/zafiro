@@ -11,9 +11,6 @@ import com.niki914.zafiro.chat.agentic.image.IngestResult
 import com.niki914.zafiro.chat.agentic.toImageToolResult
 import com.niki914.zafiro.chat.agentic.toToolError
 
-/**
- * 按 screen 取这一块屏自己的帧，并统一 ingest 写入沙箱图片缓存。
- */
 class ScreenshotBuiltin : BuiltinTool() {
     override val name: String = "screenshot"
     override val defaultEnabled: Boolean = true

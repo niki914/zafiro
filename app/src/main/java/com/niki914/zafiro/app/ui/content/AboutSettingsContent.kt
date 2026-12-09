@@ -66,7 +66,7 @@ fun AboutSettingsContent() {
 
     LaunchedEffect(viewModel, uriHandler) {
         viewModel.uiEffect.collect { effect ->
-            // 单个 effect 抛异常不能杀掉收集协程，否则后续 effect 全部无人接收（表现为点一次后再也点不动）
+            // WHY: isolate per-effect failures so one throwing URI/intent does not cancel the collector coroutine.
             runCatching {
                 when (effect) {
                     is AboutSettingsEffect.OpenUri -> uriHandler.openUri(effect.uri)
@@ -231,7 +231,6 @@ private fun aboutSettingsSpec(
     )
 }
 
-// 用应用内语言设置解析字符串；空 tag 跟随系统默认解析
 private fun Context.localizedString(@StringRes res: Int, tag: String): String {
     if (tag.isBlank()) return resources.getString(res)
     val config = Configuration(resources.configuration)

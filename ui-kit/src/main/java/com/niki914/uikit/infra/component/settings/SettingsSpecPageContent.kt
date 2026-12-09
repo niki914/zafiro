@@ -32,18 +32,10 @@ import com.niki914.uikit.infra.component.settings.item.SettingsTokens
 import com.niki914.uikit.infra.component.settings.item.SettingTrailingSlot
 import com.niki914.uikit.infra.shape.G2CardShape
 
-/**
- * 统一设置页面 Spec 驱动渲染引擎 (V1 基于新底座)：
- * 1. 外部契约 100% 保持不变，全 App 设置页无感平替；
- * 2. 内部全面由统一设置项底座 [SettingCardItem] 与 [SettingSlots] 驱动；
- * 3. 彻底消除冗余嵌套：CardList 散开模式原生以 isStandaloneCard 渲染，消灭了外包 SettingsGroupCard 的临时 Workaround；
- * 4. 标题防挤压、End-to-End 右对齐、Slider 槽位 20% 防抖和绝对垂直居中全链路生效。
- */
 @Composable
 fun SettingsSpecPageContent(
     spec: SettingsPageSpec,
     modifier: Modifier = Modifier,
-    /** 内容区底部安全距离。null = 走壳层下发的 `liquidScreenBottomPadding()`；吸底按钮的页面传入加大值。 */
     contentBottomPadding: Dp? = null,
     contentBeforeSections: @Composable ColumnScope.() -> Unit = {},
     contentAfterSections: @Composable ColumnScope.() -> Unit = {},
@@ -100,7 +92,6 @@ private fun SettingsSectionContent(
             val isConnectedCard = resolvedUiStyle(UiStylePart.Settings) != ThemeStyle.LiquidGlass
 
             if (isConnectedCard) {
-                // ── M3 / Expressive 模式：Python 工具卡片同款 Connected Shapes，无分割线，3dp 物理间距 ──
                 Column(modifier = Modifier.fillMaxWidth()) {
                     if (!section.title.isNullOrBlank()) {
                         Text(
@@ -134,7 +125,6 @@ private fun SettingsSectionContent(
                     }
                 }
             } else {
-                // ── Liquid 模式：维持现有的单体卡片 + 细分割线 ──
                 SettingsGroupCard(title = section.title) {
                     section.rows.forEachIndexed { index, row ->
                         SettingsRowItem(

@@ -6,7 +6,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 
-// 保护：通用设置的分组列表与隐藏分组过滤（改了分组成员/顺序而没同步隐藏规则会被拦下）。
 class SettingsViewModelTest {
 
     @get:Rule

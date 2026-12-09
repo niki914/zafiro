@@ -5,7 +5,6 @@ import com.niki914.zafiro.mod.feat.SubHook
 import com.niki914.zafiro.mod.feat.hyper.XiaoaiConfigProvider
 import de.robv.android.xposed.XC_MethodHook
 
-/** 从宿主输入链路捕获用户 query 与 dialogId，含去重逻辑，回调至 handleCapturedQuery。 */
 class CaptureInputHook(
     private val onInput: (dialogId: String, query: String) -> Unit
 ) : SubHook() {

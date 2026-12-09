@@ -9,13 +9,7 @@ import com.niki914.zafiro.repo.XRepo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 
-// 存废：阶段 3 替换（临时存储实现：Room 只在 app 侧，故端口在这里落地；M7 定案后换正式实现）
-
-/**
- * [ConversationStore_Tmp] 的 app 侧实现：Room 读 + 最近打开标记 + 快照装配。
- *
- * 装配用 `ConversationFormatter.toConversation`（与流式归约同一条 id 规则）。
- */
+// WHY: shares ConversationFormatter.toConversation's entry-id rule with stream reduction.
 class RoomConversationStore_Tmp : ConversationStore_Tmp {
 
     override suspend fun load(id: ConversationId): StoredConversation_Tmp? {
@@ -23,7 +17,7 @@ class RoomConversationStore_Tmp : ConversationStore_Tmp {
         return StoredConversation_Tmp(
             snapshot = record.snapshot,
             conversation = ConversationFormatter.toConversation(record.snapshot),
-            draftText = "", // 死字段：不再消费
+            draftText = "",
             configId = record.configId,
         )
     }
@@ -39,9 +33,7 @@ class RoomConversationStore_Tmp : ConversationStore_Tmp {
     }
 
     @Deprecated("Dead method: draft has migrated to XRepo global storage.")
-    override suspend fun saveDraft(id: ConversationId, draftText: String) {
-        // no-op: 草稿已改由 XRepo 全局管理
-    }
+    override suspend fun saveDraft(id: ConversationId, draftText: String) = Unit
 
     override suspend fun setLastOpened(id: ConversationId?) {
         XRepo.setLastOpenedConversationId(id?.value.orEmpty())

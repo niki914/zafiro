@@ -10,10 +10,6 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
     }
 }
 
-/**
- * 重新生成分支族谱（本特性）：存量会话各自成组。
- * `root_id` 回填为自身 id，`parent_id` 与 `fork_turn` 设为 NULL。
- */
 val MIGRATION_3_4 = object : Migration(3, 4) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE conversation ADD COLUMN root_id TEXT NOT NULL DEFAULT ''")

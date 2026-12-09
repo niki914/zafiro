@@ -22,10 +22,8 @@ import com.niki914.zafiro.service.findService
 import com.niki914.zafiro.service.requireService
 import kotlinx.coroutines.runBlocking
 
-// tag:niki914 | tag:nexus-x-log | message:niki914 | message:nexus-x-log
 class MainActivity : AppCompatActivity() {
     private fun applyLanguageTag(tag: String) {
-        // 始终显式设置：空 tag = 清除应用内语言，回落系统；否则用户指定优先
         AppCompatDelegate.setApplicationLocales(
             if (tag.isBlank()) {
                 LocaleListCompat.getEmptyLocaleList()
@@ -35,7 +33,7 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    // launcher 必须在 STARTED 前注册：MainActivity 预注册 → ApplicationService 持有结果路由
+    // WHY: ActivityResultLauncher must be registered before STARTED, then handed to ApplicationService.
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -48,22 +46,20 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        // launcher 必须在 STARTED 前注册：预注册后装进 ApplicationService
         requireService<ApplicationService>()
             .installPermissionLauncher(permissionLauncher)
         val startupAssistantUi = resolveStartupAssistantUi()
         val launchDecision = runBlocking {
             val decision = AppLaunchDecision.resolve(startupAssistantUi)
-            // 同步读主题偏好：深色模式冷启动首帧不能闪白
+            // WHY: load theme preference synchronously before first frame to avoid a dark-mode flash.
             ThemeController.load()
-            // 回填型设置 flow 的冷启动回填（首帧真值，防“进设置页才生效”类 bug）
+            // WHY: hydrate settings flows synchronously on cold start so first frame has true values.
             runCatching { XRepo.hydrateSettings() }
                 .onFailure { Logger.w("niki914_zafiro_Main", "hydrate failed ${it.message}") }
             decision
         }
         applyLanguageTag(launchDecision.languageTag)
-        // 秒崩（启动窗口内崩）的报告不能依赖 UI 去取：首帧前崩掉时弹窗永远没机会出现。
-        // 放在 setContent 之前、语言生效之后：最早期拿到报告，文案语言也对。
+        // WHY: consume startup crash before setContent (after locale is applied) so early-crash reports still surface in the right language.
         CrashRecorder.consumeStartupCrash(this)
 
         handleIncomingIntent(intent)
@@ -95,6 +91,5 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        // 前台跟踪由 ApplicationService 经 lifecycle callbacks 自动维护，无需手动转发
     }
 }

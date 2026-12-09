@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""兼容入口：多语言资源对齐与 UI 文案检查。
-
-转发至 cli.py，并保留原有纯函数接口以兼容历史导入与单测。
-"""
-
 from __future__ import annotations
 
 import sys

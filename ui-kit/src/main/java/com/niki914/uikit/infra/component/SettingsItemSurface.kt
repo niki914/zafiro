@@ -51,7 +51,6 @@ fun SettingsItemSurface(
     shape: Shape = RectangleShape,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
-    /** 行内次级点击目标（如尾随「编辑」文字）的窗口坐标，命中时优先于 onClick。 */
     onTrailingActionClick: (() -> Unit)? = null,
     trailingActionBoundsInWindow: Rect? = null,
     content: @Composable RowScope.() -> Unit,
@@ -112,7 +111,7 @@ fun SettingsItemSurface(
                         hapticFeedbackType?.let(haptics::performHapticFeedback)
                         val bounds = currentTrailingBounds
                         val trailing = currentOnTrailingActionClick
-                        // 单一 pointerInput 内做命中分发，按压整行变色，不出现局部 ripple 割裂
+                        // WHY: dispatch both row and trailing hits inside one pointerInput so pressing highlights the whole row uniformly.
                         if (trailing != null && bounds != null &&
                             bounds.contains(offset + surfaceOriginInWindow)
                         ) {

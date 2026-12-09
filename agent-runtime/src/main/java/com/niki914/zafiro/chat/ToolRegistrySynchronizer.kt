@@ -10,12 +10,6 @@ import com.niki914.okia.tooling.ToolRegistry
 import com.niki914.zafiro.api.AgentControl
 import com.niki914.zafiro.chat.agentic.LocalToolExecutor
 
-/**
- * OKIA 工具注册表同步与管理。
- *
- * 维护本地工具（builtin + py）在 OKIA ToolRegistry 中的注册与生命周期，
- * 支持回合内动态注册自定义 py 工具，以及 MCP 服务器数据结构的转换与签名计算。
- */
 internal class ToolRegistrySynchronizer(
     private val tenantId: String = "",
     private val conversationIdProvider: (() -> String?)? = null,
@@ -44,10 +38,6 @@ internal class ToolRegistrySynchronizer(
         inlineCustomPyTools.clear()
     }
 
-    /**
-     * 全量重建本地工具注册：registry 中所有 Local 工具先移除（含 inline 的），
-     * 再注册当前 resolved 的 enabled 工具。
-     */
     fun syncLocalTools(tools: ResolvedTools) {
         toolRegistry.snapshot()
             .map { it.descriptor }
@@ -71,9 +61,7 @@ internal class ToolRegistrySynchronizer(
         inlineCustomPyTools.clear()
     }
 
-    /**
-     * py_meta_tools write 成功且 enabled 的回合内注册（D20）：立即注册进 registry。
-     */
+    // WHY: registers newly written enabled custom Python tools immediately so they are callable within the same turn.
     fun registerCustomPyToolNow(tool: LocalTool.Py) {
         toolRegistry.register(
             ToolDescriptor(
@@ -90,7 +78,6 @@ internal class ToolRegistrySynchronizer(
         )
     }
 
-    /** McpServerDefinition.Http → OKIA McpServer（字段一一对应，T2b）。 */
     fun toOkiaMcpServers(servers: List<McpServerDefinition>): List<McpServer> {
         return servers.mapNotNull { server ->
             when (server) {
@@ -105,7 +92,6 @@ internal class ToolRegistrySynchronizer(
         }
     }
 
-    /** 服务器配置签名：对 McpServerDefinition.Http（name/url/headers/enabled）确定性序列化。 */
     fun mcpServersSignature(servers: List<McpServerDefinition>): String {
         return servers
             .sortedBy { it.name }

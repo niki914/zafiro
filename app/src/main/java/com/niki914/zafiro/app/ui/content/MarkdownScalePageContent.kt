@@ -69,7 +69,6 @@ fun MarkdownScalePageContent(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        // 上半部：Markdown 预览流（消费经过 VM 节流后的 previewScale）
         ZafiroScrollableContainer(
             state = scrollbarState,
             overscrollController = overscrollController,
@@ -96,7 +95,6 @@ fun MarkdownScalePageContent(
             }
         }
 
-        // 下半部：吸底控制器卡片
         val cardShape = G2CardShape(28.dp)
         Column(
             modifier = Modifier
@@ -109,7 +107,6 @@ fun MarkdownScalePageContent(
                 .pointerInput(Unit) { detectTapGestures { } }
                 .padding(horizontal = 20.dp, vertical = 16.dp),
         ) {
-            // 顶部标题与当前百分比（直接显示 uiState.scalePercent）
             val displayedPercent = uiState.scalePercent
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -132,7 +129,6 @@ fun MarkdownScalePageContent(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // 滑块区域（左侧小 A，右侧大 A，中间 ZafiroSlider）
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,

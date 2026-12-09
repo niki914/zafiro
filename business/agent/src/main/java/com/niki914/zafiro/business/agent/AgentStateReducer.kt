@@ -4,23 +4,14 @@ import com.niki914.zafiro.api.model.AgentState
 import com.niki914.zafiro.api.model.TurnOutcome
 import com.niki914.zafiro.chat.LlmStreamEvent
 
-/** state 存 raw 前 500 字；单行化与行数截断下沉到各消费方。 */
+// WHY: state stores raw 500-char head; single-line and line-count truncation are left to consumers.
 private const val TEXT_MAX_CHARS = 500
 
-/**
- * 状态归约辅助态：跟踪当段文本。`Generating(text)` 为 null 即未开口；
- * `Idle.lastText` 取自终态时刻的 `segmentText`（没开过口即 null）。
- */
 internal data class ReducedStatus(
     val status: AgentState = AgentState.Idle(),
     val segmentText: String? = null,
 )
 
-/**
- * [AgentState] 的纯函数归约器。
- *
- * 无锁、无协程、不依赖引擎，根据输入事件驱动 [AgentState] 流转。
- */
 internal object AgentStateReducer {
 
     fun startRound(): ReducedStatus {
@@ -67,7 +58,6 @@ internal object AgentStateReducer {
             }
 
             is LlmStreamEvent.TextDelta -> {
-                // fullText 是段内全量（新段 isSegmentStart 即重置）；异常流回退用事件全量
                 val text = event.fullText.takeHead()
                 current.copy(
                     status = AgentState.Generating(text = text),
@@ -109,7 +99,6 @@ internal object AgentStateReducer {
 
             is LlmStreamEvent.ToolSucceeded,
             is LlmStreamEvent.ToolFailed -> {
-                // 工具结算维持既有阶段，不改变状态
                 current
             }
 

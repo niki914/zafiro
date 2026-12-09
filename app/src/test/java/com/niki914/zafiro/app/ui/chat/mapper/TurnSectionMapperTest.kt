@@ -1,4 +1,3 @@
-// 保护：TurnSectionMapper 正确将多步骤聚合成 WrappedSteps，实现单步穿透与流式平铺
 package com.niki914.zafiro.app.ui.chat.mapper
 
 import com.niki914.zafiro.app.ui.chat.model.ActionBodyUi
@@ -30,7 +29,6 @@ class TurnSectionMapperTest {
 
         val ui = turn.toTurnUiModel()
 
-        // 预期结构：WrappedSteps(Thinking + tool1) -> Text -> Step(tool2 穿透) -> Text
         assertEquals(4, ui.sections.size)
 
         val firstWrapped = ui.sections[0] as TurnSection.WrappedSteps
@@ -63,7 +61,6 @@ class TurnSectionMapperTest {
 
         val ui = turn.toTurnUiModel(isGenerating = true)
 
-        // 流式进行中且无后序正文：保持平铺，不提前打包
         assertEquals(2, ui.sections.size)
         assertTrue(ui.sections[0] is TurnSection.Step)
         assertTrue(ui.sections[1] is TurnSection.Step)
@@ -89,7 +86,7 @@ class TurnSectionMapperTest {
 
         val userToggledKeys = mapOf(
             "10_wrapped_0" to true,
-            "10_tool_2" to true, // 第二个工具在 blocks 索引为 2
+            "10_tool_2" to true,
         )
 
         val ui = turn.toTurnUiModel(
@@ -130,7 +127,6 @@ class TurnSectionMapperTest {
 
     @Test
     fun delayedAutoCollapse_staysExpandedUntilNextBlockOrTextArrives() {
-        // 1. Thinking 完成但后序尚无新块或正文且在生成中：应保持自动展开
         val turn1 = HomeChatTurn(
             id = 20L,
             userText = "q",
@@ -142,7 +138,6 @@ class TurnSectionMapperTest {
         val step1 = ui1.sections[0] as TurnSection.Step
         assertTrue("无后序块且生成中，完成的 Thinking 保持展开", step1.action.isExpanded)
 
-        // 2. 下一个块（Tool）出现：前一个 Thinking 自动收起，新 Tool 保持展开
         val turn2 = HomeChatTurn(
             id = 20L,
             userText = "q",
@@ -157,7 +152,6 @@ class TurnSectionMapperTest {
         assertFalse("后序工具块出现后，Thinking 自动收起", stepThinking2.action.isExpanded)
         assertTrue("后序无新块时，最新的 Tool 保持展开", stepTool2.action.isExpanded)
 
-        // 3. 正文（Text）出现：单步穿透时自动收起
         val turn3 = HomeChatTurn(
             id = 20L,
             userText = "q",
@@ -170,7 +164,6 @@ class TurnSectionMapperTest {
         val stepTool3 = ui3.sections[0] as TurnSection.Step
         assertFalse("正文出现后单步工具自动收起", stepTool3.action.isExpanded)
 
-        // 4. 用户手动干预最高优先级：用户主动展开的单步，在正文出现后依然保持展开
         val ui4 = turn3.toTurnUiModel(
             userToggledKeys = mapOf("20_tool_0" to true),
         )

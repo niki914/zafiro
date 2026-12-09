@@ -18,8 +18,6 @@ import kotlin.random.Random
 
 class RealConversationTest {
 
-    // ── fixtures ───────────────────────────────────────────────────────────
-
     private fun user(text: String) = Message.User(listOf(ContentBlock.Text(text)))
 
     private fun assistant(text: String) =
@@ -35,9 +33,6 @@ class RealConversationTest {
 
     private fun newTree(id: String = "s1") = RealConversation(id, emptyList(), null)
 
-    // ── 初始状态 ───────────────────────────────────────────────────────────
-
-    // leafId null = 恢复为最后一条（issue #126 对齐 docs/okia.md §5.3）
     @Test
     fun nullLeafProjectsToLastEntry() {
         val entries = listOf(
@@ -74,8 +69,6 @@ class RealConversationTest {
         assertNotNull(exception)
     }
 
-    // ── append ─────────────────────────────────────────────────────────────
-
     @Test
     fun appendBuildsLinearHistory() = runBlocking {
         val tree = newTree()
@@ -97,7 +90,6 @@ class RealConversationTest {
         val first = tree.append(user("q1"))
         val second = tree.append(assistant("a1"))
 
-        // leafId 指向最后追加的条目
         assertEquals(second.id, tree.leafId)
         assertEquals(second.parentId, first.id)
         assertNull(first.parentId)
@@ -114,7 +106,6 @@ class RealConversationTest {
 
         assertEquals(messages, tree.history)
         assertEquals(3, entries.size)
-        // parentId 链连续：batch 内后一条指向 batch 内前一条
         assertEquals(entries[0].id, entries[1].parentId)
         assertEquals(entries[1].id, entries[2].parentId)
         assertEquals(entries.last().id, tree.leafId)
@@ -131,8 +122,6 @@ class RealConversationTest {
         assertEquals(tree.entries.first().id, tree.leafId)
     }
 
-    // ── rewind ─────────────────────────────────────────────────────────────
-
     @Test
     fun rewindToMiddleMovesLeafAndKeepsTail() = runBlocking {
         val tree = newTree()
@@ -144,7 +133,6 @@ class RealConversationTest {
 
         assertEquals(first.id, tree.leafId)
         assertEquals(listOf<Message>(user("q1")), tree.history)
-        // 被跳过的尾部保留在树中
         assertEquals(3, tree.entries.size)
     }
 
@@ -184,14 +172,10 @@ class RealConversationTest {
         tree.rewind(first.id)
         val branched = tree.append(user("q1b"))
 
-        // 投影 = leaf 到 root：原分支尾部（a1/q2）被跳过
         assertEquals(listOf<Message>(user("q1"), user("q1b")), tree.history)
         assertEquals(first.id, branched.parentId)
-        // 尾部保留 + 新分支条目
         assertEquals(4, tree.entries.size)
     }
-
-    // ── 快照 ───────────────────────────────────────────────────────────────
 
     @Test
     fun snapshotProjectsLeafHistory() = runBlocking {
@@ -219,13 +203,10 @@ class RealConversationTest {
 
         tree.append(user("q2"))
 
-        // 旧引用仍是旧内容（构建新列表，不原地修改）
         assertEquals(1, snapshotBefore.history.size)
         assertEquals(1, entriesBefore.size)
         assertEquals(2, tree.toSnapshot().history.size)
     }
-
-    // ── 并发 ───────────────────────────────────────────────────────────────
 
     @Test
     fun concurrentAppendAllLosesNothing() = runBlocking {
@@ -241,10 +222,8 @@ class RealConversationTest {
 
         assertEquals(batches * perBatch, tree.entries.size)
         assertEquals(batches * perBatch, tree.history.size)
-        // id 全唯一：Mutex 串行化下无重复生成
         val ids = tree.entries.map { it.id }
         assertEquals(ids.size, ids.toSet().size)
-        // leaf 指向最后追加的条目
         assertEquals(tree.entries.last().id, tree.leafId)
     }
 
@@ -261,22 +240,17 @@ class RealConversationTest {
             appendJob.await()
         }
 
-        // 两个操作都完整执行：无丢失、状态一致。
-        // 终态由调度顺序决定（两种都合法）：
-        // append 先执行 → q3 接在 q2 后；rewind 先执行 → q3 接在 q1 后。
+        // WHY: concurrent rewind and append serialize under the mutex, so either [q1, q2, q3] or [q1, q3] is valid.
         assertEquals(3, tree.entries.size)
         val possible = setOf(
             listOf<Message>(user("q1"), user("q2"), user("q3")),
             listOf<Message>(user("q1"), user("q3"))
         )
         assertTrue("unexpected history: ${tree.history}", possible.contains(tree.history))
-        // leaf 指向真实条目，投影完整
         val leaf = tree.leafId
         assertNotNull(leaf)
         assertTrue(tree.entries.any { it.id == leaf })
     }
-
-    // ── 不变量 + 对照模型（随机操作序列）───────────────────────────────────
 
     @Test
     fun randomOperationsMatchModel() = runBlocking {
@@ -290,7 +264,7 @@ class RealConversationTest {
                 in 0..4 -> {
                     val message = randomMessage(random)
                     val entry = tree.append(message)
-                    model.append(entry) // 共享 tree 的真实 id
+                    model.append(entry)
                 }
 
                 in 5..7 -> {
@@ -308,21 +282,16 @@ class RealConversationTest {
                 }
             }
 
-            // 每步断言不变量：投影一致 + leaf 位置一致（按 message 对比，
-            // id 由实现生成，模型只镜像不预测）
             assertEquals(model.history(), tree.history)
             assertEquals(model.leafMessage(), tree.leafMessage())
         }
 
-        // 收尾不变量：leafId 非空时指向真实条目；投影与 entries 一致
         assertEquals(tree.entries.size, model.entries.size)
         if (tree.leafId != null) {
             assertTrue(tree.entries.any { it.id == tree.leafId })
         }
     }
 
-    // 朴素对照模型：测试内的独立实现（普通可变列表 + leaf 下标）。
-    // 镜像 tree 产出的真实条目（共享 id 空间），投影与 leaf 位置独立重算。
     private class Model {
         val entries = mutableListOf<ConversationEntry>()
         var leafIndex: Int? = null

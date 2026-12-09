@@ -17,15 +17,6 @@ import com.niki914.zafiro.app.ui.PageChromeContribution
 import com.niki914.zafiro.app.ui.RegisterPageChrome
 import com.niki914.zafiro.app.ui.nav.TopBarActionSpec
 
-/**
- * 设置详情页顶层交互 Chrome。
- *
- * 统一管理：
- * 1. 顶部操作栏动作（如右上角删除按钮）。
- * 2. 系统返回键与导航返回拦截。
- * 3. 未保存修改时的挽留弹窗（按需计算变更项，不侵入重组过程）。
- * 4. 删除确认弹窗生命周期协同。
- */
 @Composable
 fun EditableSettingsDetailChrome(
     isCreating: Boolean,
@@ -87,7 +78,6 @@ fun EditableSettingsDetailChrome(
 
     content()
 
-    // 仅在弹窗可见时进行按需计算与展示，不参与平时的输入重组
     if (showUnsavedChangesDialog) {
         val changedLabelResList = latestUnsavedFieldLabelRes?.invoke().orEmpty()
         val dialogText = if (changedLabelResList.isNotEmpty()) {
@@ -123,10 +113,6 @@ fun EditableSettingsDetailChrome(
     }
 }
 
-/**
- * 直接基于 [FormSpec] 表单规格的便利重载。
- * 自动绑定未保存判断及变更字段资源解析。
- */
 @Composable
 fun <State, Field> EditableSettingsDetailChrome(
     isCreating: Boolean,

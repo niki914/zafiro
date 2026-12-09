@@ -1,6 +1,5 @@
 package com.niki914.zafiro.business.permission
 
-/** 要什么 */
 enum class Permission {
     ROOT,
     SHIZUKU,
@@ -8,16 +7,10 @@ enum class Permission {
     OVERLAY,
     ACCESSIBILITY,
 
-    /**
-     * 能按路径读写外部文件（“真的能读写用户文件”这件事的语义目标）。
-     *
-     * 命名是语义而不是机制：30+ 的机制是 `MANAGE_EXTERNAL_STORAGE`（all-files），
-     * <30 是 `READ/WRITE_EXTERNAL_STORAGE` 运行时权限。机制与版本的分叉见 [PermissionSpec]。
-     */
+    // WHY: semantic file-access goal; uses MANAGE_EXTERNAL_STORAGE on API 30+ and runtime storage permissions below 30.
     STORAGE,
 }
 
-/** 怎么拿。scope = 通道优先级链 */
 enum class Channel {
     ROOT_SHELL,
     SHIZUKU,
@@ -31,15 +24,13 @@ enum class PermissionState {
     UNAVAILABLE,
     FAILED,
 
-    /** 无法静默得知（如 root 嗅探会拉起授权）。非成功也非失败，链中视为未成功继续降级 */
+    // WHY: status cannot be queried silently (e.g. root probe would trigger a prompt); treated as non-terminal in fallback chains.
     UNKNOWN,
 }
 
-/** 版本门槛，一等公民。引擎读取，不直接碰 Build.VERSION */
 @JvmInline
 internal value class MinSdk(val api: Int)
 
-/** 单环尝试记录 */
 data class Attempt(
     val permission: Permission,
     val channel: Channel,
@@ -47,7 +38,6 @@ data class Attempt(
     val detail: String? = null,
 )
 
-/** 最终结果：先看 finalState，排障看 attempts */
 data class PermissionResult(
     val permission: Permission,
     val finalState: PermissionState,

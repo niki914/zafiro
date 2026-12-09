@@ -1,17 +1,10 @@
 #!/usr/bin/env python3
-"""githooks 统一命令行入口与规则调度中心。
-
-只依赖 Python 标准库。
-提供一致的增量与全量扫描、规则/分类过滤、动态大盘统计与拦截报告。
-"""
-
 from __future__ import annotations
 
 import argparse
 import sys
 from pathlib import Path
 
-# 确保本目录可作为根包被导入
 HOOKS_DIR = Path(__file__).resolve().parent
 if str(HOOKS_DIR) not in sys.path:
     sys.path.insert(0, str(HOOKS_DIR))
@@ -22,7 +15,9 @@ from checks.code_rules import (
     EXCLUDE_PREFIXES as CODE_EXCLUDE_PREFIXES,
     TARGET_SUFFIX as KT_SUFFIX,
     check_code_files,
+    is_general_code_path,
 )
+from checks.dir_rules import DIR_RULE_NAMES, check_directory_layout
 from checks.strings_rules import (
     APP_MAIN_RES_DIR,
     LANGUAGE_UI_RULE,
@@ -41,12 +36,14 @@ from checks.tokens_rules import (
     format_splitting_recipes,
 )
 from core.git import (
+    collect_repo_tree_state,
     get_all_tracked_files,
     get_repo_root,
     get_staged_content,
     get_staged_contents,
     get_staged_line_candidates,
     get_staged_size,
+    get_untracked_files,
     get_worktree_line_candidates,
     git_exec,
     parse_name_status,
@@ -59,7 +56,6 @@ def resolve_active_rules(
     category_filters: list[str] | None,
     rule_filters: list[str] | None,
 ) -> set[str]:
-    """根据命令行传入的类别与规则筛选计算最终生效的规则名集合。"""
     active_rules = set(ALL_RULE_NAMES)
 
     if category_filters:
@@ -78,10 +74,9 @@ def resolve_active_rules(
 def run_checks(
     root: str,
     active_rules: set[str],
-    mode: str,  # "staged", "all", "worktree"
+    mode: str,
     scope: list[str],
 ) -> CheckResult:
-    """按模式调度执行各项检查。"""
     all_findings: list[Finding] = []
     total_ignored = 0
     scanned_count = 0
@@ -89,23 +84,36 @@ def run_checks(
 
     need_code = any(r in CODE_RULE_DICT for r in active_rules)
     need_tokens = "file-token-limit" in active_rules
-    need_strings = any(r in ("strings-alignment", "verbose-ui") for r in active_rules)
+    need_dir = any(r in DIR_RULE_NAMES for r in active_rules)
+    need_strings = any(
+        r in ("strings-alignment", "verbose-ui", "language-ui-registration")
+        for r in active_rules
+    )
 
-    # ----------------------------------------------------------------------
-    # 1. Kotlin 源码代码规则与 Token 限制检查
-    # ----------------------------------------------------------------------
     if need_code or need_tokens:
         if mode == "all":
-            all_kt_files = get_all_tracked_files(
-                root, KT_SUFFIX, CODE_EXCLUDE_PREFIXES, scope
+            all_code_files = (
+                get_all_tracked_files(
+                    root,
+                    target_suffix=None,
+                    exclude_prefixes=CODE_EXCLUDE_PREFIXES,
+                    scope=scope,
+                    path_filter=is_general_code_path,
+                )
+                if need_code
+                else []
             )
-            scanned_count += len(all_kt_files)
+            all_kt_files = (
+                [p for p in all_code_files if p.endswith(KT_SUFFIX)]
+                if need_code
+                else get_all_tracked_files(root, KT_SUFFIX, CODE_EXCLUDE_PREFIXES, scope)
+            )
+            scanned_count += len(all_code_files) if need_code else len(all_kt_files)
 
             if need_code:
-                # 全量代码行检查
                 files_content: dict[str, str] = {}
                 candidates: dict[str, list[int]] = {}
-                for p in all_kt_files:
+                for p in all_code_files:
                     try:
                         content = Path(root, p).read_text(encoding="utf-8", errors="replace")
                         files_content[p] = content
@@ -136,14 +144,22 @@ def run_checks(
                 total_ignored += token_res.ignored
 
         elif mode == "worktree":
-            # 工作区检查（staged + unstaged）
-            worktree_lines = get_worktree_line_candidates(root, KT_SUFFIX, CODE_EXCLUDE_PREFIXES)
-            worktree_kt_files = list(worktree_lines.keys())
-            scanned_count += len(worktree_kt_files)
+            worktree_lines = (
+                get_worktree_line_candidates(
+                    root,
+                    target_suffix=None,
+                    exclude_prefixes=CODE_EXCLUDE_PREFIXES,
+                    path_filter=is_general_code_path,
+                )
+                if need_code
+                else {}
+            )
+            worktree_code_files = list(worktree_lines.keys())
+            scanned_count += len(worktree_code_files)
 
             if need_code and worktree_lines:
                 files_content = {}
-                for p in worktree_kt_files:
+                for p in worktree_code_files:
                     try:
                         files_content[p] = Path(root, p).read_text(encoding="utf-8", errors="replace")
                     except OSError:
@@ -159,11 +175,15 @@ def run_checks(
                     "diff", "HEAD", "--name-only", "--diff-filter=ACMR",
                     "--", f"*{TOKEN_SUFFIX}",
                 )
-                candidate_paths = [
+                diff_paths = [
                     p.strip()
                     for p in (res.stdout.splitlines() if isinstance(res.stdout, str) else [])
                     if p.strip()
                 ]
+                untracked_paths = get_untracked_files(
+                    root, TOKEN_SUFFIX, TOKEN_EXCLUDE_PREFIXES
+                )
+                candidate_paths = sorted(set(diff_paths) | set(untracked_paths))
 
                 def wt_size(p: str) -> int:
                     try:
@@ -184,13 +204,21 @@ def run_checks(
                 total_ignored += token_res.ignored
 
         else:
-            # 增量检查（staged）
-            staged_lines = get_staged_line_candidates(root, KT_SUFFIX, CODE_EXCLUDE_PREFIXES)
-            staged_kt_files = list(staged_lines.keys())
-            scanned_count += len(staged_kt_files)
+            staged_lines = (
+                get_staged_line_candidates(
+                    root,
+                    target_suffix=None,
+                    exclude_prefixes=CODE_EXCLUDE_PREFIXES,
+                    path_filter=is_general_code_path,
+                )
+                if need_code
+                else {}
+            )
+            staged_code_files = list(staged_lines.keys())
+            scanned_count += len(staged_code_files)
 
             if need_code and staged_lines:
-                files_content = get_staged_contents(root, staged_kt_files)
+                files_content = get_staged_contents(root, staged_code_files)
                 code_res = check_code_files(files_content, staged_lines, active_rules)
                 all_findings.extend(code_res.findings)
                 total_ignored += code_res.ignored
@@ -221,16 +249,12 @@ def run_checks(
                 all_findings.extend(token_res.findings)
                 total_ignored += token_res.ignored
 
-    # ----------------------------------------------------------------------
-    # 2. 多语言与 UI 文案规范检查
-    # ----------------------------------------------------------------------
     if need_strings:
         res_dirs: set[str] = set()
         new_lang_files: list[str] = []
         staged_contents_map: dict[str, str] = {}
 
         if mode == "all":
-            # 扫描全仓所有含 strings.xml 的 res 目录
             for p in Path(root).glob("**/res/values/strings.xml"):
                 try:
                     rel = p.relative_to(Path(root)).as_posix()
@@ -252,7 +276,6 @@ def run_checks(
                     return None
 
         elif mode == "worktree":
-            # 工作区检查（暂存 + 未暂存 + 未跟踪文件）
             staged_diff = git_exec(
                 root, "-c", "core.quotePath=false", "diff", "--cached", "--name-status", "-z"
             ).stdout
@@ -286,7 +309,6 @@ def run_checks(
                     return None
 
         else:
-            # 增量检查（staged）
             raw_diff = git_exec(
                 root, "-c", "core.quotePath=false", "diff", "--cached", "--name-status", "-z"
             ).stdout
@@ -368,6 +390,18 @@ def run_checks(
         if strings_res.notices:
             notices.extend(strings_res.notices)
 
+    if need_dir:
+        all_paths, added_paths = collect_repo_tree_state(root, mode)
+        dir_res = check_directory_layout(
+            all_paths,
+            added_paths=added_paths,
+            active_rules=active_rules,
+            scope=scope if mode == "all" else None,
+        )
+        all_findings.extend(dir_res.findings)
+        if not (need_code or need_tokens or need_strings):
+            scanned_count += dir_res.scanned_count
+
     return CheckResult(
         findings=all_findings,
         ignored=total_ignored,
@@ -430,10 +464,8 @@ def main(argv: list[str] | None = None) -> int:
         evaluated = tuple(r for r in ALL_RULE_NAMES if r in active_rules)
         return print_stat(result.findings, result.scanned_count, evaluated)
 
-    # 打印违规明细
     exit_code = print_findings(result.findings, result.ignored, notices=result.notices)
 
-    # 如果有 Token 超标违规，打印拆解指引
     token_violations = [f for f in result.findings if f.rule == "file-token-limit"]
     if token_violations:
         print()

@@ -13,11 +13,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 
-/**
- * 密码/秘钥显隐通用输入框（专供 Settings 表单项如 API Key / Token）：
- * - 基于 [ZafiroOutlinedTextField] 构筑，尾部提供显隐切换眼睛操作。
- * - 自动继承双模规范（Liquid 圆角毛玻璃槽 vs Material 纯外边框）。
- */
 @Composable
 fun ZafiroSecretTextField(
     value: String,

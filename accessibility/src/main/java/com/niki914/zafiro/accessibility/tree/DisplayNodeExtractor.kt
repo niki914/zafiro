@@ -9,9 +9,6 @@ import com.niki914.zafiro.api.util.tryOrNull
 import java.util.Collections
 import java.util.IdentityHashMap
 
-/**
- * 屏幕节点解析结果载体。
- */
 data class ExtractedScreenTree(
     val root: NodeInfo,
     val flatNodes: List<NodeInfo>,
@@ -19,9 +16,6 @@ data class ExtractedScreenTree(
     val yaml: String,
 )
 
-/**
- * 将 Android 系统原生 [AccessibilityNodeInfo] 树清洗、剪枝并转换为纯 JVM 结构的提取器。
- */
 object DisplayNodeExtractor {
 
     private const val MAX_NODES = 200
@@ -29,9 +23,6 @@ object DisplayNodeExtractor {
     private const val MAX_RAW_DEPTH = 70
     private const val MAX_SEMANTIC_DEPTH = 20
 
-    /**
-     * 阶段一产物：已完成结构清洗与剪枝、尚未分配最终编号的纯语义节点。
-     */
     private class PrunedNode(
         val rawNode: AccessibilityNodeInfo,
         val semanticType: SemanticType,
@@ -47,9 +38,7 @@ object DisplayNodeExtractor {
         val moreSummary: List<String>,
     )
 
-    /**
-     * 原生节点资源池：统一托管遍历期间获取的所有 Binder 引用，将 recycle() 彻底从业务剪枝逻辑中剥离。
-     */
+    // WHY: Binder-backed AccessibilityNodeInfo instances must be recycled unless retained in rawNodeMap.
     private class NodeResourcePool {
         private val acquired = mutableListOf<AccessibilityNodeInfo>()
 
@@ -89,7 +78,6 @@ object DisplayNodeExtractor {
         val pool = NodeResourcePool()
         var depthExceeded = false
 
-        // Stage 1: 纯结构与语义剪枝（自底向上，不操心编号、配额回滚与手动 recycle）
         val prunedRoots = pruneTree(
             node = pool.track(root),
             pool = pool,
@@ -100,7 +88,6 @@ object DisplayNodeExtractor {
             onDepthExceeded = { depthExceeded = true },
         )
 
-        // Stage 2: 定额截断与连续前序编号（自顶向下，只对最终成活节点分配 0..N 连续索引）
         val rawNodeMap = HashMap<Int, AccessibilityNodeInfo>()
         val flatNodes = mutableListOf<NodeInfo>()
         var indexCounter = 0
@@ -134,7 +121,6 @@ object DisplayNodeExtractor {
 
         val finalizedChildren = prunedRoots.mapNotNull { materialize(it) }
 
-        // Stage 3: 统一垃圾回收（所有未进入最终 rawNodeMap 的节点在此一键释放，零泄漏、零野指针）
         pool.releaseAllExcept(rawNodeMap.values)
 
         val rootNode = NodeInfo(
@@ -233,12 +219,10 @@ object DisplayNodeExtractor {
             )
         }
 
-        // 1. 折叠穿透无意义包装容器
         if (isCollapsible) {
             return childResults
         }
 
-        // 2. 滚动容器剔除离屏子树并浓缩为摘要
         val moreSummaries = mutableListOf<String>()
         val visibleChildren = if (isScrollable) {
             childResults.filterNot { child ->
@@ -252,7 +236,6 @@ object DisplayNodeExtractor {
             childResults
         }
 
-        // 3. 剪除空壳节点与零面积节点
         val isShell = text.isEmpty() &&
                 contentDesc.isEmpty() &&
                 !isClickable &&
@@ -284,9 +267,6 @@ object DisplayNodeExtractor {
         )
     }
 
-    /**
-     * 递归提取离屏节点或其子树中的首个有效文本作为摘要，避免复合卡片容器只输出 "(empty)"。
-     */
     private fun extractSummaryText(node: PrunedNode): String {
         fun findFirstLabel(curr: PrunedNode): String? {
             if (curr.text.isNotBlank()) return curr.text.trim()

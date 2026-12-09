@@ -124,7 +124,6 @@ abstract class AbstractAssistantHook(
         onInput: (roomId: String, query: String) -> Unit
     )
 
-    // 默认通过 textSource 提交查询并渲染；子类可覆盖以插入宿主特定的等待逻辑
     protected open suspend fun dispatchQueryToLLM(turnId: Long, roomId: String, query: String) {
         val startedAtMs = System.currentTimeMillis()
         var firstFrameLogged = false
@@ -169,23 +168,12 @@ abstract class AbstractAssistantHook(
         }
     }
 
-    /**
-     * 表现层格式化：将纯思考内容格式化为 Markdown 引用块。
-     * 仅供纯文本宿主（如小爱同学）使用，子类可覆盖自定义。
-     */
     open fun formatThinking(thinking: String): String =
         thinking.lines().joinToString("\n") { if (it.isEmpty()) ">" else "> $it" }
 
-    /**
-     * 表现层格式化：将工具调用项格式化为 Markdown 状态标签。
-     * 仅供纯文本宿主（如小爱同学）使用，子类可覆盖自定义。
-     */
     open fun formatTool(tool: ToolItem): String =
         "`[${tool.name}] ${tool.status.name.lowercase()}`"
 
-    /**
-     * 供旧版/纯文本宿主（如小爱同学）使用的默认降级文本组装器。
-     */
     protected open fun buildLegacyPlainText(frame: AssistantFrame): String = when (frame) {
         is AssistantFrame.Update -> {
             val sb = StringBuilder()
@@ -207,11 +195,6 @@ abstract class AbstractAssistantHook(
         is AssistantFrame.Error -> frame.message
     }
 
-    /**
-     * 流式渲染完整语义帧数据 [AssistantFrame]。
-     * 新版 BreenoHook 可直接重写此方法，接收纯粹的 content、thinking 与 tools；
-     * 默认实现将通过 [buildLegacyPlainText] 降级拼装纯文本，以 100% 兼容小爱同学等纯文本宿主。
-     */
     protected open suspend fun renderStreamCard(
         turnId: Long,
         roomId: String,
@@ -221,7 +204,6 @@ abstract class AbstractAssistantHook(
         renderStreamCard(turnId, roomId, legacyText, frame.isFirst, frame.isFinal)
     }
 
-    /** 将流式文本帧渲染到宿主 UI。XiaoAi 流式注入文本节点。 */
     protected open suspend fun renderStreamCard(
         turnId: Long,
         roomId: String,
@@ -229,6 +211,5 @@ abstract class AbstractAssistantHook(
         isFirst: Boolean,
         isFinal: Boolean
     ) {
-        // 默认空实现，供重写 renderStreamCard(turnId, roomId, frame) 的子类兜底
     }
 }

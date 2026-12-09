@@ -22,12 +22,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap
 
-/**
- * [AgentManager] 的实现。
- *
- * 维护内存活跃 Agent 容器 [activeAgents]，主前台 [main] 动态指向当前眼前的会话。
- * 用户切换会话时，旧会话在后台继续静默执行；切回时直接复用正在运行或已跑完的 Agent。
- */
 class AgentManagerImpl(
     private val scope: CoroutineScope = CoroutineScope(
         SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, throwable ->

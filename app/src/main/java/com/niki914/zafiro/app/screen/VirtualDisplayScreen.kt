@@ -32,18 +32,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/**
- * 虚拟屏唯一视图阶段：大窗、小窗与主对话页卡片共同订阅，避免状态位分散撕裂。
- */
 internal sealed interface VirtualDisplayStage {
     data class AppPicker(val backgroundApp: Running? = null) : VirtualDisplayStage
     data class Launching(val packageName: String, val appName: String) : VirtualDisplayStage
     data class Running(val packageName: String, val appName: String) : VirtualDisplayStage
 }
 
-/**
- * 一块虚拟屏。读、点、截图走无障碍端口，自己持有版本表。不画主屏指针。
- */
 internal class VirtualDisplayScreen(
     private val frames: VirtualDisplayFrames,
     private val controller: VirtualDisplayController,

@@ -17,12 +17,6 @@ import com.niki914.zafiro.api.screen.ShowStatus
 import com.niki914.zafiro.api.screen.ShowTarget
 import com.niki914.zafiro.api.screen.Target
 
-/**
- * 针对标准 [A11yDisplayPort] 与专属 [DisplayNodeTable] 的屏幕门面实现。
- *
- * 每一块屏幕（无论是主屏还是虚拟副屏）拥有独立的 [DisplayNodeTable] 实例，
- * 版本号和节点缓存完全相互隔离。
- */
 open class A11yDisplayScreen(
     override val id: ScreenId,
     override val kind: ScreenKind,

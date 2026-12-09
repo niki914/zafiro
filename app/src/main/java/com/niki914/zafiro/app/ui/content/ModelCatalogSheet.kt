@@ -40,12 +40,6 @@ import com.niki914.zafiro.app.R
 import com.niki914.zafiro.app.ui.model.ModelCatalogFetchStatus
 import com.niki914.zafiro.repo.AvailableModelItem
 
-/**
- * 模型目录选择单（id-only）。
- * - 顶部工具栏：加号按钮（平滑收起后打开添加弹窗） + 刷新按钮（四态状态机，加载态不可打断） + 搜索框（右侧）；
- * - 列表：可用模型与云端模型；点一行即选中回填并收起；背景点击关闭；
- * - 选中态：单内字符串 == 输入框 trim。
- */
 @Composable
 fun ModelCatalogSheet(
     visible: Boolean,
@@ -57,7 +51,7 @@ fun ModelCatalogSheet(
     onRefresh: () -> Unit = {},
     onRequestAddModel: () -> Unit = {},
 ) {
-    // 提前返回是有意的：query 随组合一起销毁，关单再开时搜索框是干净的（原行为）。
+    // WHY: early return tears down composition when hidden so the search query resets on next open.
     if (!visible) return
     var query by rememberSaveable { mutableStateOf("") }
     var dismissThenAction by remember { mutableStateOf<((() -> Unit) -> Unit)?>(null) }
@@ -69,7 +63,6 @@ fun ModelCatalogSheet(
         visible = visible,
         onDismissRequest = onDismissRequest,
         title = stringResource(R.string.ui_onboard_configure_model_catalog_title),
-        // 单高锁在屏高 50%~60%：内容不足撑到 50%，超长列表封顶 60% 内滚动
         bodyModifier = Modifier.heightIn(min = screenH * 0.5f, max = screenH * 0.6f),
         header = {
             Row(
@@ -79,7 +72,6 @@ fun ModelCatalogSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                // 按钮 1：加号（点加号收起 Sheet，并在外层调起全屏居中输入框）
                 SheetIconButton(
                     imageVector = Icons.Default.Add,
                     contentDescription = "Add",
@@ -94,7 +86,6 @@ fun ModelCatalogSheet(
                     },
                 )
 
-                // 按钮 2：刷新（带状态机：idle -> loading -> success / failure -> loading）
                 val isLoading = fetchStatus == ModelCatalogFetchStatus.Loading
                 SheetIconButton(
                     onClick = {
@@ -132,7 +123,6 @@ fun ModelCatalogSheet(
                     }
                 }
 
-                // 右侧：搜索框
                 ZafiroTextField(
                     value = query,
                     onValueChange = { query = it },

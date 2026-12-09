@@ -1,4 +1,3 @@
-// 保护：beforeSerialization 钩子注入环境上下文时的时态分流、摘要检查点跳过、长会话裁剪后时间戳对齐与未启用短路契约
 package com.niki914.zafiro.envcontext
 
 import com.niki914.okia.conversation.Conversation
@@ -88,13 +87,12 @@ class EnvContextInjectionHookTest {
         val activeUser = resultHistory[1] as Message.User
         val activeText = (activeUser.content[0] as ContentBlock.Text).text
 
-        // Turn 1 uses historical timestamp (14:00) and static device model (no dynamic battery/network to preserve cache)
+        // WHY: historical turns omit dynamic battery/network fields so the LLM prefix cache stays stable.
         assertTrue(historicalText.contains("Turn 1 Question"))
         assertTrue(historicalText.contains("14:00"))
         assertTrue(historicalText.contains("OnePlus 12"))
         assertTrue(!historicalText.contains("80%"))
 
-        // Turn 2 uses fresh active timestamp (15:30) and full dynamic device state
         assertTrue(activeText.contains("Turn 2 Question"))
         assertTrue(activeText.contains("15:30"))
         assertTrue(activeText.contains("OnePlus 12 · Battery: 80% · Wi-Fi"))
@@ -127,7 +125,6 @@ class EnvContextInjectionHookTest {
             listOf(ContentBlock.Text(SummaryBlock.block(SummaryBlock.Payload(keepTurns = 1, summary = "Summary of turn 1"))))
         )
 
-        // 完整会话包含 Turn 1 ~ Turn 3
         val committedConversation = Conversation(
             id = "conv-pruned",
             leafId = "entry-3",
@@ -138,7 +135,6 @@ class EnvContextInjectionHookTest {
             ),
         )
 
-        // 请求历史中：Turn 1 已被裁剪并由 Summary 检查点替代
         val holder = SerializationHolder(
             stubSnapshot(),
             listOf(summaryMsg, turn2Msg, turn3Msg),
@@ -159,9 +155,7 @@ class EnvContextInjectionHookTest {
         val resultTurn2 = holder.history[1] as Message.User
         val resultTurn2Text = (resultTurn2.content[0] as ContentBlock.Text).text
 
-        // 1. Summary 块不应注入 <zfr-context>
         assertFalse(resultSummaryText.contains("<zfr-context>"))
-        // 2. 被保留的 Turn 2 应当对齐到其真实时间戳 (12:00)，而不是被裁剪掉的 Turn 1 时间戳 (10:00)
         assertTrue(resultTurn2Text.contains("12:00"))
         assertFalse(resultTurn2Text.contains("10:00"))
     }

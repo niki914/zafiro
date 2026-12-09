@@ -25,14 +25,6 @@ import com.niki914.uikit.base.LocalAppDarkTheme
 import com.niki914.uikit.base.LocalLowEndDevice
 import com.niki914.uikit.infra.LiquidGlassPresets
 
-/**
- * Liquid Glass 顶栏渐变毛玻璃背景。
- *
- * 方案 A 隔离舱：内聚 Android 版本与设备渲染档位门禁及三阶硬件模糊级联（Multi-Octave Progressive Blur）。
- * - Android 13+ (API 33 / TIRAMISU) 且非中低端机：用 Skia 原生硬件 `blur()` 分三档半径（轻 / 中 / 重）逐层叠合，
- *   相邻档位通过轻量 AGSL Alpha 遮罩平滑过渡，再在顶层叠加与页面一致的 `background` 多段渐变遮罩。
- * - Android 13 以下或中低端机：强制降级为纯 Compose `background` 渐变遮罩，零 GPU 离屏模糊开销。
- */
 @Composable
 fun LiquidTopBarBackground(
     contentBackdrop: LayerBackdrop,
@@ -58,7 +50,7 @@ fun LiquidTopBarBackground(
         val midTint = topBarStyle.tintIntensity(isDarkTheme)
         val topTint = topBarStyle.topTintIntensity(isDarkTheme)
 
-        // 三阶模糊的起止高度交错排布，避免各层斜率在同一水平线上叠加形成细微横切感
+        // WHY: stagger octave fade-start heights so slope changes do not align into a visible band.
         val lightFadeStartPx = remember(density, chromeHeight, topInset) {
             with(density) { (chromeHeight - 18.dp).coerceAtLeast(topInset).toPx() }
         }
@@ -88,9 +80,8 @@ fun LiquidTopBarBackground(
                 .layerBackdrop(chromeBackdrop)
                 .graphicsLayer { alpha = barAlpha },
         ) {
-            // 顶栏完全透明时跳过三阶离屏模糊与遮罩，但保留外层空 Box 刷新 chromeBackdrop 防止残留旧帧
+            // WHY: keep outer Box updating chromeBackdrop when barAlpha is 0 so stale frames never linger.
             if (barAlpha > 0.001f) {
-                // 第 1 阶（轻模糊，0 -> 3.5dp）：负责最底部与锐利内容的无感羽化衔接
                 BlurOctaveLayer(
                     contentBackdrop = contentBackdrop,
                     height = totalHeight,
@@ -98,7 +89,6 @@ fun LiquidTopBarBackground(
                     fadeStartPx = lightFadeStartPx,
                     shaderKey = "ActionBarBlurOctaveLight_v8",
                 )
-                // 第 2 阶（中模糊，3.5dp -> 9dp）：承接按钮下沿到标题区的过渡
                 BlurOctaveLayer(
                     contentBackdrop = contentBackdrop,
                     height = mediumHeight,
@@ -106,7 +96,6 @@ fun LiquidTopBarBackground(
                     fadeStartPx = mediumFadeStartPx,
                     shaderKey = "ActionBarBlurOctaveMedium_v8",
                 )
-                // 第 3 阶（重模糊，9dp -> 20dp）：覆盖状态栏与标题核心区，彻底柔化文字
                 BlurOctaveLayer(
                     contentBackdrop = contentBackdrop,
                     height = heavyHeight,
@@ -114,7 +103,6 @@ fun LiquidTopBarBackground(
                     fadeStartPx = heavyFadeStartPx,
                     shaderKey = "ActionBarBlurOctaveHeavy_v8",
                 )
-                // 顶层页面底色渐变遮罩：与模糊层解耦，保证状态栏与标题对比度同时保留通透流动感
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -124,7 +112,6 @@ fun LiquidTopBarBackground(
             }
         }
     } else {
-        // Android 13 以下或中低端机保底：纯 Compose 页面底色渐变遮罩，零离屏模糊开销
         val fallbackBrush = remember(tintColor) {
             Brush.verticalGradient(
                 0.00f to tintColor,

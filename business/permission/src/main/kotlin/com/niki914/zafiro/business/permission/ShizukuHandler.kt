@@ -6,12 +6,6 @@ import android.os.Build
 import com.niki914.logging.Logger
 import com.niki914.shizuku.ShizukuClient
 
-/**
- * SHIZUKU 权限通道：经 [ShizukuClient] 代理底层 Shizuku 授权与特权命令执行。
- *
- * 支持的权限集见 `isSupported`；每种权限怎么授、哪个 API 上是什么机制，全在
- * [PermissionSpec] 与 [ShellGrants]，本类只负责 Shizuku 授权与执行器。
- */
 internal class ShizukuHandler(
     private val context: Context,
     private val accessibilityService: ComponentName? = null,
@@ -21,7 +15,7 @@ internal class ShizukuHandler(
     private val packageName: String = context.packageName
 
     override val channel = Channel.SHIZUKU
-    override val minSdk = MinSdk(23) // Shizuku 自身要求 23+
+    override val minSdk = MinSdk(23)
 
     override fun status(permission: Permission): PermissionState {
         if (!permission.isSupported) return PermissionState.UNAVAILABLE
@@ -36,7 +30,6 @@ internal class ShizukuHandler(
                     else -> PermissionState.DENIED_BY_USER
                 }
             }
-            // 应用权限的真值由 TargetStatus 统一给出，别在这里重抄一份分派
             else -> TargetStatus.query(context, permission, accessibilityService)
         }
     }
@@ -44,9 +37,7 @@ internal class ShizukuHandler(
     override suspend fun request(permission: Permission): PermissionState {
         if (!permission.isSupported) return PermissionState.UNAVAILABLE
         if (!client.isBinderAlive) {
-            // binder 不在时先问「装没装」：没装就不会有 binder 送来，等下去是白等。
-            // 顺序不能反——Sui（Magisk 模块）能让没装 Shizuku app 的机器也拿到 binder，
-            // 所以先放过已经在的 binder，再拿安装状态做快速失败。
+            // WHY: check isBinderAlive before isInstalled because Sui (Magisk) provides a binder without the Shizuku app installed.
             if (!client.isInstalled) {
                 Logger.d(TAG, "request($permission): shizuku not installed -> UNAVAILABLE")
                 return PermissionState.UNAVAILABLE
@@ -68,7 +59,6 @@ internal class ShizukuHandler(
             if (!authorized) return PermissionState.DENIED_BY_USER
         }
 
-        // 能力型目标：Shizuku 自身已授权，即达成（机制表不管能力型权限）
         if (permission == Permission.ROOT || permission == Permission.SHIZUKU) {
             return PermissionState.GRANTED
         }

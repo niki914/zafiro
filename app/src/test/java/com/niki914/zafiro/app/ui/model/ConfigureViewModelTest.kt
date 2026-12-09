@@ -1,5 +1,3 @@
-// 保护：配置页 ViewModel 的状态计算——初始化只认第一次（重进页面不丢草稿）、
-// 保存校验与重名拦截的落点、目录扫描的覆盖/保留策略。
 package com.niki914.zafiro.app.ui.model
 
 import com.niki914.zafiro.app.R
@@ -32,7 +30,6 @@ class ConfigureViewModelTest {
     val mainDispatcherRule =
         MainDispatcherRule()
 
-    /** 记录式依赖：upsert/delete/setActive 全部落到内存 document。 */
     private class RecordingDeps {
         var document = LlmConfigsDocument()
         val upserted = mutableListOf<SavedLlmConfig>()
@@ -50,7 +47,6 @@ class ConfigureViewModelTest {
                     document = document.copy(
                         configs = document.configs.filterNot { it.id == config.id } + config,
                         activeId = when {
-                            // 新建即 active；编辑保存不改变归属（失效时修复）
                             document.configs.none { it.id == config.id } -> config.id
                             document.configs.none { it.id == document.activeId } -> config.id
                             else -> document.activeId
@@ -225,7 +221,6 @@ class ConfigureViewModelTest {
             ),
         )
         val viewModel = ConfigureViewModel(deps.toDependencies())
-        // cfg-b 非 active：初始化即建立"编辑非生效配置"场景
         viewModel.sendIntent(
             ConfigureIntent.Initialize(
                 ConfigureScene.SettingsEdit,
@@ -237,7 +232,7 @@ class ConfigureViewModelTest {
         viewModel.sendIntent(ConfigureIntent.Save)
         advanceUntilIdle()
 
-        // VM 契约：编辑保存只 upsert，归属判定交给 repo 层
+        // WHY: edit save only upserts; activeId ownership resolution belongs to the repo layer.
         assertEquals(1, deps.upserted.size)
         assertTrue(deps.activatedIds.isEmpty())
     }
@@ -250,7 +245,6 @@ class ConfigureViewModelTest {
         advanceUntilIdle()
         val effectDeferred = async { viewModel.uiEffect.first() }
 
-        // ApiKey 已填：只剩 Model 为空，校验应停在 Model 分支
         viewModel.sendIntent(ConfigureIntent.UpdateApiKey("sk"))
         viewModel.sendIntent(ConfigureIntent.UpdateModel(""))
         viewModel.sendIntent(ConfigureIntent.Save)
@@ -263,7 +257,7 @@ class ConfigureViewModelTest {
 
     @Test
     fun initializeOnboarding_leavesTokenFieldsEmptyForCloudResolution() = runTest {
-        // 不预填：预填会钉死用户值，云端/默认永远不生效
+        // WHY: leaving token fields blank lets cloud/default limits apply instead of pinning a preset.
         val deps = RecordingDeps()
         val viewModel = ConfigureViewModel(deps.toDependencies())
         viewModel.sendIntent(ConfigureIntent.Initialize(ConfigureScene.Onboarding))
@@ -457,7 +451,7 @@ class ConfigureViewModelTest {
         advanceUntilIdle()
         val savedId = deps.upserted.single().id
 
-        // 离开本页再返回会重发同参 Initialize：草稿与已存归属必须留住
+        // WHY: re-entering the page re-dispatches Initialize with the same params, so draft and saved config ID must survive.
         viewModel.sendIntent(
             ConfigureIntent.Initialize(
                 ConfigureScene.Onboarding,

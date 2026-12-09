@@ -59,7 +59,7 @@ import com.niki914.uikit.base.LocalAppDarkTheme
 import com.niki914.uikit.infra.shape.G2FieldShape
 import java.util.concurrent.atomic.AtomicLong
 
-/** 选项列表过高时只滚正文，标题和按钮留在外面。 */
+// WHY: cap body height so long option lists scroll while title and actions stay pinned.
 private val DialogBodyMaxHeight = 288.dp
 
 internal class LiquidDialogHostEntry(
@@ -168,9 +168,7 @@ private fun LiquidDialogSurface(
     val interactionSource = remember { MutableInteractionSource() }
     val panelShape = G2FieldShape(48.dp)
 
-    // 治本：调用方条件组合（首帧 visible 即 true）时，AnimatedVisibility 无过渡可播、
-    // 直接闪现。这里先按 false 渲染一帧再翻转，强制播放入场过渡；对常驻
-    // 组合（先 false 后翻 true）的调用姿势无影响。
+    // WHY: mount false for one frame so conditional callers starting with visible=true still animate enter.
     var dialogMounted by remember { mutableStateOf(false) }
     val effectiveVisible = dialogMounted && visible
     LaunchedEffect(Unit) {
@@ -178,9 +176,7 @@ private fun LiquidDialogSurface(
         dialogMounted = true
     }
 
-    // LiquidDialog 是 portal overlay 而不是 Dialog，不会自动接管焦点：显示时必须主动
-    // 释放页面上残留的输入焦点，否则键盘会继续顶在弹窗上、焦点也仍留在背后的输入框里。
-    // （弹窗自带输入框的调用方在更晚的时机 requestFocus，仍然能拿到焦点。）
+    // WHY: portal overlay does not auto-claim focus, so clear page focus and hide IME on show.
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     LaunchedEffect(effectiveVisible) {
@@ -190,10 +186,7 @@ private fun LiquidDialogSurface(
         }
     }
 
-    // 弹窗可见时消费系统返回键（issue：语言/协议弹窗按返回直接弹页）。
-    // LiquidDialog 是 portal overlay 而非 Dialog，返回不会自动落在弹窗上；
-    // 这里后于页面级 BackHandler 注册（弹窗内容组合在后），可见时优先接管，
-    // 隐藏后随 AnimatedVisibility 自动注销。
+    // WHY: portal overlay does not intercept back; composing after page BackHandler gives it priority.
     BackHandler(enabled = effectiveVisible) {
         onDismissRequest()
     }

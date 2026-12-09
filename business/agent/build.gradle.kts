@@ -1,8 +1,3 @@
-// business:agent —— `Agent` 的实现侧（AgentImpl 与归约器）。
-//
-// 与 business:api 的分工：契约边界只在 api（纯 JVM，不依赖 Android / okia）；
-// 实现侧可以依赖引擎（agent-runtime / okia）与 Android。业务方（app）只依赖 api，
-// 由组合根装配本模块的实现。
 plugins {
     id("com.android.library") version "9.1.1"
 }
@@ -22,12 +17,10 @@ android {
 }
 
 dependencies {
-    // 契约类型出现在实现签名上，向下游可见
+    // WHY: contract and SessionSnapshot types appear in public signatures on the consumer classpath.
     api(project(":business:api"))
-    // 存储端口的签名用 SessionSnapshot（app 侧实现该端口）
     api(project(":libs:okia"))
 
-    // 委托实现阶段：执行转发到遗留 LLMController（架空完成后删除）
     implementation(project(":agent-runtime"))
     implementation(project(":libs:logging"))
     implementation(project(":xsettings"))

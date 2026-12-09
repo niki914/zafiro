@@ -33,17 +33,14 @@ dependencies {
     implementation(project(":libs:logging"))
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
 
-    // UI infra
     implementation("com.github.Kyant0:Capsule:2.1.0")
     api("io.github.kyant0:backdrop:2.0.0-alpha03")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.activity:activity-compose:1.4.0")
 
-    // Material & AndroidX
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.annotation:annotation:1.9.1")
 
-    // Compose
     implementation("androidx.compose.material3:material3:1.5.0-alpha22")
     implementation("androidx.compose.material:material-icons-core:1.7.8")
     implementation("com.materialkolor:material-kolor:2.1.1")

@@ -6,10 +6,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * 注入块的往返与边界。这套语法是提示词注入的承重墙：切多了会把用户的话吞掉，
- * 切少了会把 `<zfr-files>` 灌进输入框，所以边界用例钉死。
- */
 class TurnTextComposerTest {
 
     private val pdf = "/storage/emulated/0/Download/report.pdf"
@@ -96,7 +92,6 @@ class TurnTextComposerTest {
 
     @Test
     fun `an unclosed opening tag is left alone`() {
-        // 用户自己敲了个开标签但没闭合：整段原样留着，不做任何猜测
         val text = "<zfr-files>\n- $pdf\n后面没了"
         val cut = TurnTextComposer.cutLeadingBlocks(text)
         assertEquals(text, cut.text)
@@ -121,10 +116,8 @@ class TurnTextComposerTest {
 
     @Test
     fun `an opening line that is not exactly a tag is not a block`() {
-        // 前缀对但形态不对：`<zfr-files >` 不是合法开标签
         val text = "<zfr-files >\n- $pdf\n</zfr-files>"
         assertEquals(text, TurnTextComposer.cutLeadingBlocks(text).text)
-        // 前缀不对的更不算
         val foreign = "<zafiro-files>\n- $pdf\n</zafiro-files>"
         assertEquals(foreign, TurnTextComposer.cutLeadingBlocks(foreign).text)
     }
@@ -144,7 +137,6 @@ class TurnTextComposerTest {
 
     @Test
     fun `hand written payloads without prefixes are ignored`() {
-        // 用户自己在正文里敲的裸列表不是引用：没有前缀就不认
         assertEquals(
             emptyList<FileRef>(),
             FilesBlock.parse("The user attached these paths:\n- $pdf\n- ")

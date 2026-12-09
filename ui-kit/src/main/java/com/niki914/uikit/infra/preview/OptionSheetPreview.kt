@@ -59,7 +59,6 @@ private fun OptionRowsContent(checkedTitle: String?) {
     }
 }
 
-/** 只有行时的形态：确认行高、图标尾部间距、选中底与勾。 */
 @Preview(name = "Option Rows Light", showBackground = true, widthDp = 420, heightDp = 420)
 @Composable
 private fun OptionRowsLightPreview() {
@@ -82,7 +81,6 @@ private fun OptionRowsDarkPreview() {
     }
 }
 
-/** 完整单形态：标题 + header 插槽（下游可塞搜索框） + 内容槽 + G2 上圆角。 */
 @Preview(name = "Option Sheet", showBackground = true, widthDp = 420, heightDp = 720)
 @Composable
 private fun OptionSheetPreview() {
@@ -111,7 +109,6 @@ private fun OptionSheetPreview() {
     }
 }
 
-/** 预览里替代真实内容槽的最小列表：点一行即验收起动画 + 关闭回调链路。 */
 @Composable
 private fun OptionRowStubList(dismissThen: (() -> Unit) -> Unit) {
     val items = listOf("Photos", "Camera", "File", "Folder")

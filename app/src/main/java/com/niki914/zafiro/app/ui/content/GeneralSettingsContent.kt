@@ -18,10 +18,6 @@ import com.niki914.zafiro.app.ui.model.GeneralSettingsViewModel
 import com.niki914.zafiro.app.ui.nav.FloatingBallSettingsPage
 import com.niki914.zafiro.app.ui.nav.ZafiroPage
 
-/**
- * General Settings：悬浮与通知、对话与交互 2 个分组。
- * 容器使用 SettingsSpecPageContent + GroupedCard，开关状态由 ViewModel 驱动。
- */
 private const val FLOATING_BALL_NAV_ROW_ID = "general.floating_ball_nav"
 private const val RESIDENT_NOTIFICATION_ROW_ID = "general.resident_notification"
 private const val TURN_NOTIFICATION_ROW_ID = "general.turn_notification"
@@ -46,7 +42,6 @@ fun GeneralSettingsContent(
     val spec = SettingsPageSpec(
         description = null,
         sections = listOf(
-            // 分组 1：悬浮与通知
             SettingsSectionSpec(
                 title = stringResource(R.string.ui_settings_general_group_floating_notification),
                 layout = SettingsSectionLayout.GroupedCard,
@@ -70,7 +65,6 @@ fun GeneralSettingsContent(
                     ),
                 ),
             ),
-            // 分组 3：对话与交互
             SettingsSectionSpec(
                 title = stringResource(R.string.ui_settings_general_group_conversation),
                 layout = SettingsSectionLayout.GroupedCard,
@@ -99,7 +93,6 @@ fun GeneralSettingsContent(
                     ),
                 ),
             ),
-            // 分组 4：运行与控制已迁至独立页（RuntimeControl）
         ),
     )
 

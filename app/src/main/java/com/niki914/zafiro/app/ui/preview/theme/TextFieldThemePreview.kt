@@ -60,7 +60,6 @@ private fun TextFieldThemeSample(title: String) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            // 1. 设置项卡片展开：单行外边框输入框 (Proxy 示例)
             SettingExpandableTextCard(
                 title = "代理服务器 (Proxy)",
                 description = "配置 HTTP/SOCKS 转发代理地址与端口",
@@ -72,7 +71,6 @@ private fun TextFieldThemeSample(title: String) {
                 initiallyExpanded = true,
             )
 
-            // 2. 设置项卡片展开：多行文本框 (System Prompt 示例)
             SettingExpandableTextCard(
                 title = "系统提示词 (System Prompt)",
                 description = "定义模型的角色、回答规范与约束条件",
@@ -84,7 +82,6 @@ private fun TextFieldThemeSample(title: String) {
                 initiallyExpanded = true,
             )
 
-            // 3. 设置项专属：秘钥密码外边框输入框 (API Key 示例)
             SettingsGroupCard(title = "设置项专属基件 (ZafiroSecretTextField)") {
                 Column(
                     modifier = Modifier
@@ -111,7 +108,6 @@ private fun TextFieldThemeSample(title: String) {
                 }
             }
 
-            // 4. 对话框专属：贴底纯下划线输入框
             SettingsGroupCard(title = "对话框专属基件 (ZafiroTextField)") {
                 Column(
                     modifier = Modifier
@@ -134,7 +130,6 @@ private fun TextFieldThemeSample(title: String) {
                 }
             }
 
-            // 5. 设置项通用外边框输入框
             SettingsGroupCard(title = "设置项独立外边框基件 (ZafiroOutlinedTextField)") {
                 Column(
                     modifier = Modifier

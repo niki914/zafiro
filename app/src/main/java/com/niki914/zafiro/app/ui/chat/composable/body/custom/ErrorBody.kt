@@ -15,9 +15,6 @@ import com.niki914.zafiro.app.ui.chat.model.ActionBodyUi
 import com.niki914.zafiro.app.ui.viewer.LocalViewerOpener
 import com.niki914.zafiro.app.ui.viewer.ViewerContent
 
-/**
- * 错误信息正文排版（支持文本长按选中划词，右上角复制按钮提升至 Header 统一管理，轻按进入查看器）。
- */
 @Composable
 internal fun ErrorDetailBody(
     ui: ActionBodyUi.Custom.ErrorDetail,
@@ -47,9 +44,6 @@ internal fun ErrorDetailBody(
     }
 }
 
-/**
- * 重试进行中提示排版。
- */
 @Composable
 internal fun RetryingBody(
     ui: ActionBodyUi.Custom.Retrying,

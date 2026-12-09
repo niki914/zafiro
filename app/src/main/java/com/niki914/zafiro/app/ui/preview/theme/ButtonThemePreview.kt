@@ -56,7 +56,6 @@ private fun ButtonThemeSample(title: String) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            // 1. 常规全宽操作按钮（主操作 + 次操作）
             Text(
                 text = "1. 标准通栏主次操作按钮",
                 style = MaterialTheme.typography.titleSmall,
@@ -85,7 +84,6 @@ private fun ButtonThemeSample(title: String) {
                 },
             )
 
-            // 2. 双按钮对称布局（模拟详情页或弹窗底栏）
             Text(
                 text = "2. 对称双操作槽位",
                 style = MaterialTheme.typography.titleSmall,
@@ -107,7 +105,6 @@ private fun ButtonThemeSample(title: String) {
                 )
             }
 
-            // 3. 状态演示：加载中与禁用态
             Text(
                 text = "3. 状态演示（加载中与禁用）",
                 style = MaterialTheme.typography.titleSmall,
@@ -131,7 +128,6 @@ private fun ButtonThemeSample(title: String) {
                 )
             }
 
-            // 4. 回到底部悬浮 FAB
             Text(
                 text = "4. 回到底部快捷悬浮按钮（ScrollToBottom FAB）",
                 style = MaterialTheme.typography.titleSmall,

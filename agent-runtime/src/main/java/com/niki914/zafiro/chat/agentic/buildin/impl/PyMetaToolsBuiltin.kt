@@ -28,20 +28,10 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.io.File
 
-/**
- * py_meta_tools 元工具（用来创造工具的工具）：CustomPyTool 注册表的增删改查 + 试运行。
- *
- * - write 会先做签名反射（PyRuntime introspection）：提取 main 的基本类型标注
- *   与 docstring，作为 description/schemaJson 缓存进 store；失败即拒绝并回传
- *   可修复的错误信息（agent 自调试闭环的一半）。
- * - write 成功的条目由 LocalToolExecutor 回合内热注册（D20 同款机制）。
- * - test 用同一 harness 试跑草稿 code 或已存工具，write 前可先 test。
- */
 class PyMetaToolsBuiltin(
     private val exec: suspend (code: String, timeoutMs: Long) -> PyExecOutput = PyRuntime::exec,
     private val preflight: ToolExecutionPreflight = ToolExecutionPreflight(),
     private val reservedNames: Set<String>? = null,
-    /** 截断导出目录，测试可注入临时目录；默认 filesDir/tool_output。 */
     private val exportDir: File? = ToolOutputTruncator.defaultExportDir(),
 ) : BuiltinTool() {
 
@@ -91,8 +81,6 @@ Store the result of a run by printing from main; stdout is returned.
             )
         }
     }
-
-    // ── actions ──────────────────────────────────────────────────────────
 
     private suspend fun list(): BuiltinToolResult {
         val tools = RuntimeEnvironment.awaitSettingsGateway().listCustomPyTools()
@@ -215,7 +203,7 @@ Store the result of a run by printing from main; stdout is returned.
                 .coerceIn(1_000L, RuntimeCustomPyTool.MAX_CUSTOM_PY_TOOL_TIMEOUT_MS)
         }
 
-        // 草稿与已存工具都实际跑了，同等过 preflight（与 CustomPyToolExecutor 同口径）
+        // WHY: both draft and saved tools execute code, so both must pass the same preflight checks.
         val evidence = code + "\n" + args.argsJson
         preflight.evaluate(evidence, toolName = name).takeIf { !it.allowed }
             ?.let { decision ->
@@ -252,8 +240,6 @@ Store the result of a run by printing from main; stdout is returned.
         }
     }
 
-    // ── introspection ────────────────────────────────────────────────────
-
     private data class Introspection(
         val description: String?,
         val schemaJson: String?,
@@ -265,7 +251,7 @@ Store the result of a run by printing from main; stdout is returned.
     private suspend fun introspect(code: String): Introspection {
         val output = try {
             exec(CustomPyToolHarness.buildIntrospection(code), INTROSPECTION_TIMEOUT_MS)
-                .output // 内部结构化输出，不截断不导出
+                .output
         } catch (e: TimeoutCancellationException) {
             return Introspection(
                 null,
@@ -305,8 +291,6 @@ Store the result of a run by printing from main; stdout is returned.
         return Introspection(description, schema?.toString().orEmpty(), null)
     }
 
-    // ── helpers ──────────────────────────────────────────────────────────
-
     private suspend fun requireTool(name: String?): RuntimeCustomPyTool? {
         val normalized = normalizeName(name) ?: return null
         return RuntimeEnvironment.awaitSettingsGateway().listCustomPyTools()
@@ -336,8 +320,7 @@ Store the result of a run by printing from main; stdout is returned.
         }
     }
 
-    // 惰性解析：companion 常量会在类初始化时触发 BuiltinToolRegistry.default()
-    // → PyMetaToolsBuiltin() 的循环构造，必须延迟到调用点
+    // WHY: resolve lazily to avoid circular initialization between BuiltinToolRegistry.default() and PyMetaToolsBuiltin().
     private fun effectiveReservedNames(): Set<String> {
         return reservedNames ?: BuiltinToolRegistry.default().all().map { it.name }.toSet()
     }

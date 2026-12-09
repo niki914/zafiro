@@ -1,4 +1,3 @@
-// 保护：快捷提示词按 name 合并或覆盖。包里没有这个分区时不动本地；导出导入往返保持内容一致。
 package com.niki914.zafiro.backup
 
 import kotlinx.serialization.json.JsonArray

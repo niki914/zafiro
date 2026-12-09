@@ -1,10 +1,5 @@
 package com.niki914.zafiro.api.screen
 
-/**
- * 应用内浏览器的会话。这一轮没有实现。
- *
- * `document()` 产出和显示树同一套 [NodeInfo]。标签页属于这一块屏。
- */
 interface BrowserSession {
     val url: String
 

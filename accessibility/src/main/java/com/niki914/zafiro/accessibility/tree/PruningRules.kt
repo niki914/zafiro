@@ -4,9 +4,6 @@ import com.niki914.zafiro.api.screen.NodeInfo
 import com.niki914.zafiro.api.screen.Rect
 import com.niki914.zafiro.api.screen.SemanticType
 
-/**
- * 无障碍节点剪枝、语义类型推断与文本格式化规则。
- */
 object PruningRules {
 
     fun mapSemanticType(className: String, parentType: SemanticType?): SemanticType {

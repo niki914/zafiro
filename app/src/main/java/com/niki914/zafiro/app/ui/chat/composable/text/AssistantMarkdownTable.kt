@@ -39,15 +39,8 @@ import org.intellij.markdown.flavours.gfm.GFMElementTypes.HEADER
 import org.intellij.markdown.flavours.gfm.GFMElementTypes.ROW
 import org.intellij.markdown.flavours.gfm.GFMTokenTypes.CELL
 
-/** 单列内容宽度上限，超过则单元格换行，避免长段落把一列撑到无法阅读。 */
 private val TableColumnMaxContentWidth = 240.dp
 
-/**
- * 表格列宽取该列最宽单元格的自然宽度，而非等分；整表横向滚动。
- * 排版语义等价于 CSS 的 `table-layout: auto` + `width: max-content`，
- * 单元格用 [Int.MAX_VALUE] 行数渲染，因此长内容换行而不是被省略号截断。
- * 网格线由各行的 [Modifier.drawBehind] 绘制，行高即内容自然高度，不需要额外占位。
- */
 @Composable
 internal fun AssistantMarkdownTable(
     content: String,
@@ -98,7 +91,7 @@ internal fun AssistantMarkdownTable(
     }
     val tableWidth = columnWidths.fold(0.dp) { acc, columnWidth -> acc + columnWidth }
 
-    // 外层从右往左时，表格仍从物理左边起滑，竖线跟着列走。
+    // WHY: force LTR so horizontal scrolling and column dividers align from the physical left under RTL.
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Column(
             modifier = Modifier

@@ -1,4 +1,3 @@
-// 保护：账页迁移写错时，同一天会发出两行，或把开页时写死的 prev、回拨、过期页和删过的日期改掉
 package com.niki914.zafiro.business.remote.ledger
 
 import com.niki914.logging.Backend
@@ -20,7 +19,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class LedgerTest {
-    /** JVM 单测没有 Android 框架，默认的 LogcatBackend 会在业务代码打日志时抛异常。 */
+    // WHY: JVM unit tests lack Android's LogcatBackend, which throws when production code logs.
     @BeforeTest
     fun silenceLogger() {
         Logger.install(object : Backend {

@@ -1,22 +1,5 @@
 #!/usr/bin/env python3
-"""Stamp a distribution channel into an APK Signing Block. No re-signing.
-
-On-disk contract for the reader (do not change without that side):
-
-  ID    0x7A616672 ("zafr")
-  value ASCII JSON {"channel":"<name>"} with no whitespace
-  name  [a-z0-9_]{1,32}
-
-v2/v3/v3.1 signature pairs and every other pair are copied unchanged.
-The verity padding pair (0x42726577), when present, is resized with zero
-bytes so the signing block stays a multiple of 4096. When the new channel
-fits in that padding, the block length and the ZIP central-directory
-offset stay the same.
-
-Usage:
-  python3 tools/apk_channel.py stamp IN.apk OUT.apk CHANNEL
-  python3 tools/apk_channel.py read APK
-"""
+# WHY: on-disk contract with APK reader uses ID 0x7A616672 ("zafr"), compact ASCII JSON {"channel":"<name>"}, and 4096-aligned verity padding (0x42726577).
 
 from __future__ import annotations
 
@@ -40,10 +23,14 @@ PAGE = 4096
 CHANNEL_RE = re.compile(r"[a-z0-9_]{1,32}")
 ZIP64_LOCATOR = b"PK\x06\x07"
 EOCD_SIGNATURE = b"PK\x05\x06"
+USAGE = (
+    "python3 tools/apk_channel.py stamp IN.apk OUT.apk CHANNEL\n"
+    "  python3 tools/apk_channel.py read APK"
+)
 
 
 class ChannelError(Exception):
-    """The APK cannot be stamped or the stamp broke an invariant."""
+    pass
 
 
 def channel_value(name: str) -> bytes:
@@ -69,7 +56,6 @@ def find_eocd(data: bytes) -> int:
 
 
 def locate(data: bytes) -> tuple[int, int, int]:
-    """Return (eocd_offset, central_directory_offset, signing_block_start)."""
     eocd = find_eocd(data)
     if eocd >= 20 and data[eocd - 20 : eocd - 16] == ZIP64_LOCATOR:
         raise ChannelError("ZIP64 APKs are not supported")
@@ -120,7 +106,7 @@ def _build_block(
 ) -> bytes:
     body = b"".join(_encode_pair(pair_id, value) for pair_id, value in pairs)
     if pad:
-        # 8 byte leading size + 12 byte padding header + 8 byte trailing size + 16 byte magic.
+        # WHY: 44 = 8B leading size + 12B padding pair header + 8B trailing size + 16B magic.
         overhead = len(body) + 44
         if (
             previous_total is not None
@@ -299,7 +285,6 @@ def _verify_same_signer(source: Path, stamped: Path) -> None:
 
 
 def stamp(source: Path, dest: Path, name: str) -> str:
-    """Write `name` into a copy of `source` and publish it at `dest` after checks."""
     channel_value(name)
     before = source.read_bytes()
     after = transform(before, name)
@@ -327,7 +312,7 @@ def stamp(source: Path, dest: Path, name: str) -> str:
 
 def _main(argv: list[str]) -> int:
     if len(argv) < 2 or argv[1] in {"-h", "--help"}:
-        print(__doc__.strip().split("Usage:", 1)[1].strip())
+        print(USAGE)
         return 0 if len(argv) > 1 else 2
     command = argv[1]
     try:
@@ -346,7 +331,7 @@ def _main(argv: list[str]) -> int:
     except ChannelError as exc:
         print(f"apk_channel: {exc}", file=sys.stderr)
         return 1
-    print(__doc__.strip().split("Usage:", 1)[1].strip(), file=sys.stderr)
+    print(USAGE, file=sys.stderr)
     return 2
 
 

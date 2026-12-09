@@ -11,12 +11,6 @@ import com.niki914.uikit.base.UiStylePart
 import com.niki914.uikit.base.resolvedUiStyle
 import com.niki914.uikit.infra.component.LiquidToggle
 
-/**
- * 通用开关控件门面组件：
- * - 遵循 Material 3 与 Liquid Glass 双模分流规范；
- * - [ThemeStyle.LiquidGlass]: 渲染为带毛玻璃折射与弹性状态机的 [LiquidToggle]；
- * - [ThemeStyle.Material3] / [ThemeStyle.Material3Expressive]: 渲染为原生 [Switch]，零 GPU 离屏损耗。
- */
 @Composable
 fun ZafiroSwitch(
     checked: Boolean,

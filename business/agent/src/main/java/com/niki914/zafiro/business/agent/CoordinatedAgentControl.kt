@@ -17,14 +17,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.concurrent.CopyOnWriteArrayList
 
-/**
- * 全局 AgentControl 协调器。
- *
- * 核心原则：
- * 悬浮球与常驻通知等系统级控制入口严格绑定主对话 [mainFlow]。
- * 后台 Task Agent 独立静默运行，绝不抢占全局焦点；
- * 当主会话发生切换时，状态与注册的 [Approver] 自动无缝迁移至新主会话。
- */
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class CoordinatedAgentControl(
     private val mainFlow: StateFlow<Agent>,

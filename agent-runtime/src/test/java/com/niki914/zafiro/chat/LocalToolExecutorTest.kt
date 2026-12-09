@@ -289,7 +289,7 @@ class LocalToolExecutorTest {
         }
         val executor = LocalToolExecutor(
             customPyToolExecutor = pyExec,
-            currentTools = { ResolvedTools() }, // snapshot 里没有该工具
+            currentTools = { ResolvedTools() },
             inlineCustomPyTools = inline,
             onCustomPyToolWritten = {},
         )

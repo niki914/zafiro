@@ -6,30 +6,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 
-/**
- * 滚动条状态统一接口，统一抹平 [ScrollState]、[LazyListState] 与超滚位移。
- */
 @Stable
 interface LiquidScrollbarState {
-    /** 视口高度（px） */
     val viewportHeightPx: Float
-
-    /** 内容总高度（px） */
     val contentHeightPx: Float
-
-    /** 当前视口内滚动偏移（px，>= 0） */
     val scrollOffsetPx: Float
-
-    /** 最大正常滚动偏移（px） */
     val maxScrollPx: Float
-
-    /** 当前是否正在手势滑动、惯性滑动或回弹收敛中 */
     val isScrollInProgress: Boolean
-
-    /** 刚体平移超滚量（px）。正数 = 触顶下拉越界；负数 = 触底上拉越界 */
     val overscrollOffsetPx: Float
-
-    /** 通过拖拽滑块直接驱动底层容器滚动 */
     fun scrollBy(deltaPx: Float)
 }
 
@@ -87,7 +71,7 @@ fun rememberLazyListStateAdapter(
                         return overscrollController.viewportHeightPx
                     }
                     val currentAvg = visibleItems.sumOf { it.size }.toFloat() / visibleItems.size
-                    // 指数滑动平均（EMA），避免单行短气泡离屏造成总高剧烈跳变
+                    // WHY: EMA smooths average item height so short items leaving the viewport do not cause scrollbar jumps.
                     val effectiveSize = if (smoothedItemSize <= 0f) {
                         smoothedItemSize = currentAvg
                         currentAvg

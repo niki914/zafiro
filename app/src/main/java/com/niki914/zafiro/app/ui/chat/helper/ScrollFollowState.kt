@@ -13,12 +13,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.collectLatest
 
-/**
- * 手势信任的贴底跟随状态机（外层聊天列表与内层 thinking/工具结果文本共用）。
- * 用户开始拖拽立即暂停跟随——流式新内容不抢占滚动；
- * 滚动完全停止后按 [isAtEnd] 判定是否恢复跟随。
- * 返回 MutableState：发送消息等场景可主动置回 true 恢复跟随。
- */
 @Composable
 internal fun rememberScrollFollowState(
     interactionSource: InteractionSource,

@@ -72,7 +72,7 @@ class SkillSeedingTest {
         assetContent = "v1"
         reseed()
         target.resolve("SKILL.md").writeText("user edited")
-        target.resolve("SKILL.md").writeText("v1") // user restores the seeded content
+        target.resolve("SKILL.md").writeText("v1")
 
         assetContent = "v3"
         reseed()
@@ -84,7 +84,7 @@ class SkillSeedingTest {
     fun updatesLegacyInstallWithoutMarkerOnce() {
         assetContent = "v1"
         reseed()
-        target.resolve(".seed").delete() // pre-marker install
+        target.resolve(".seed").delete()
 
         assetContent = "v2"
         reseed()

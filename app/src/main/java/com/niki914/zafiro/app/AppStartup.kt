@@ -28,15 +28,6 @@ import kotlin.time.Duration.Companion.milliseconds
 
 private const val APP_LOG_TAG = "niki914_zafiro_App"
 
-/**
- * 主进程装配完成之后的后台活。只从 [App.onCreate] 调用一次。
- *
- * [AppServices] 只登记实现。这里分两段：跑完即走的预热，和挂到进程结束的开关监听。
- * 预热在调用时立刻开始。Python 和应用目录不推迟，第一次使用不承担冷启动。
- *
- * 下面每段都写了调度器。这些活是在等网络、磁盘或 Binder，没有纯计算，所以没有 CPU 池。
- * 界面操作由悬浮球、指针、常亮锁自己回到主线程。
- */
 internal object AppStartup {
 
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -50,21 +41,18 @@ internal object AppStartup {
         ioScope.launch(Dispatchers.IO) {
             UpdateCheckHolder.runOnce(BuildConfig.VERSION_NAME)
         }
-        // 默认设置、技能拷贝、Py 工具种子：跨进程读写或 assets
         StartupWrites.track(
             ioScope,
             { XRepo.tryPutDefaultSettings() },
             { XRepo.skills.seedDefaults() },
             { XRepo.seedPyTools() },
         )
-        // OpenRouter 公共目录预热：免鉴权后台抓，30 分钟内不重拉；失败保留旧缓存
         ioScope.launch(Dispatchers.IO) {
             XRepo.cloudFacts.refreshOpenRouterIfStale()
         }
         ioScope.launch(Dispatchers.IO) {
             PyRuntime.warmUp()
         }
-        // 应用目录：queryIntentActivities 打到 system_server，再按语言读资源。线程在等 Binder。
         ioScope.launch(Dispatchers.IO) {
             runCatchingCancellable {
                 AppInfoProvider.warmUp()
@@ -128,10 +116,6 @@ internal object AppStartup {
         else FloatingBallOverlayManager.dismiss()
     }
 
-    /**
-     * 开关类功能的统一门禁：开关被打开但缺权限时回滚开关（不静默无效），
-     * 其余情况交回 [onChange] 处理。
-     */
     private fun launchFeatureFlagObserver(
         enabledFlow: Flow<Boolean>,
         permission: Permission,

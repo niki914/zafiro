@@ -1,4 +1,3 @@
-// 保护：ToolPresentation.prettyPrintIfJson 缩进排版；subtitleOf ui_intent 优先裁决与参数降级，command 工具防裸露
 package com.niki914.zafiro.app.ui.model
 
 import com.niki914.zafiro.app.R

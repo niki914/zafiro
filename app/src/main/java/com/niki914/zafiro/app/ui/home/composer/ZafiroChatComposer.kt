@@ -66,10 +66,8 @@ import com.niki914.zafiro.app.ui.home.composer.suggestion.SlashSuggestion
 import com.niki914.zafiro.app.ui.home.composer.suggestion.SlashTrigger
 import com.niki914.zafiro.app.ui.home.composer.suggestion.findSlashTrigger
 
-/** 紧凑态 composer 最小高度：12dp 容器垂直 padding × 2 + 48sp 按钮 footprint。 */
 internal val COMPACT_COMPOSER_MIN_HEIGHT = 72.dp
 
-/** 展开态编辑区最大行数。 */
 private const val EXPANDED_MAX_LINES = 4
 
 private val ComposerLiquidInteractiveStyle =
@@ -78,12 +76,6 @@ private val ComposerLiquidInteractiveStyle =
         maxDragScalePx = 3.dp,
     )
 
-/**
- * 主对话页面底部编辑输入框（Composer Dock 复合容器）：
- * - 自治容器：在 Liquid 下呈现毛玻璃大胶囊，在 Material 下呈现表面实体大胶囊。
- * - 内部文本输入采用无边框、无下划线、无多余背景的裸 [BasicTextField]。
- * - 自治维护单行紧凑与多行展开的按钮编排。
- */
 @Composable
 fun ZafiroChatComposer(
     value: String,

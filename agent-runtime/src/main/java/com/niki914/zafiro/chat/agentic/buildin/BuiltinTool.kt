@@ -11,8 +11,7 @@ abstract class BuiltinTool {
 
     open val defaultEnabled: Boolean = false
 
-    // JSON Schema（type:object + properties + required），随请求序列化为 parameters。
-    // null = 无参数约束（请求体省略 parameters，模型按 description 调用）。
+    // WHY: null omits parameters from the request body so the model relies on description; non-null is serialized as JSON Schema.
     open val inputSchemaJson: String? = null
 
     abstract suspend fun invoke(request: BuiltinToolRequest): BuiltinToolResult

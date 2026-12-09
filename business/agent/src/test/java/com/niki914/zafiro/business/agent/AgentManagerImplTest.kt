@@ -1,4 +1,3 @@
-// 保护：AgentManager 容器多会话复用、动态 main 切换、新会话隔离与生命周期回调
 package com.niki914.zafiro.business.agent
 
 import com.niki914.logging.Backend
@@ -139,7 +138,6 @@ class AgentManagerImplTest {
         val scratchAgent = manager.startNewConversation()
         assertSame(scratchAgent, manager.main)
         assertNotSame(agent1, scratchAgent)
-        // 旧 Agent 依然完整保存在 activeAgents 中，再次 switchTo 仍是原实例
         val switchedBack = manager.switchTo("conv-1")
         assertSame(agent1, switchedBack)
     }

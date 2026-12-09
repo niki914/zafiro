@@ -9,10 +9,6 @@ import java.nio.charset.StandardCharsets
 
 class TextToolResultCodecTest {
 
-    // -----------------------------------------------------------------------
-    // Encode
-    // -----------------------------------------------------------------------
-
     @Test
     fun `encode success with YAML payload`() {
         val result = TextToolResult.success("node1:\n  token: abc_1\n  text: Hello")
@@ -53,16 +49,11 @@ class TextToolResultCodecTest {
             headerBytes <= 4096,
         )
 
-        // Verify truncated message ends with ellipsis
         val messageLine = encoded.lines().first { it.startsWith("#!message: ") }
         val message = messageLine.removePrefix("#!message: ")
         assertTrue("Truncated message must end with …", message.endsWith("…"))
         assertTrue("Truncated message must be shorter than original", message.length < 4050)
     }
-
-    // -----------------------------------------------------------------------
-    // Decode
-    // -----------------------------------------------------------------------
 
     @Test
     fun `decode success result`() {
@@ -182,10 +173,6 @@ class TextToolResultCodecTest {
         assertNull(decoded.message)
     }
 
-    // -----------------------------------------------------------------------
-    // Roundtrip
-    // -----------------------------------------------------------------------
-
     @Test
     fun `roundtrip encode decode success`() {
         val original = TextToolResult.success("some yaml content")
@@ -222,7 +209,6 @@ class TextToolResultCodecTest {
         assertNotNull(decoded.message)
         assertTrue("Truncated message must end with …", decoded.message!!.endsWith("…"))
 
-        // Re-encode the decoded result; output must be identical
         val reEncoded = TextToolResultCodec.encode(decoded)
         assertEquals("Re-encode of decoded truncation must be idempotent", encoded, reEncoded)
     }

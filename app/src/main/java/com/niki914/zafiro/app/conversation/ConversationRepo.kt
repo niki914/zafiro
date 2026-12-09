@@ -26,21 +26,13 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.UUID
 
-/** fork / regenerate 派生会话的命名前缀（D3-11）。 */
 enum class ForkKind {
     Fork,
     Regenerate,
     Rewind,
 }
 
-/**
- * 派生结果：新会话 id + 需要回填草稿的原用户输入。
- *
- * Fork 不回填（截断保留整轮，草稿为空）；Regenerate / Rewind 回填该回合的
- * 文本与图片（[Attachment] 是契约类型，okia 的 ContentBlock.Image 不出仓储层）。
- * [files] 是从落盘文本里切出来的文件引用：回填草稿时既要把
- * 注入块从输入框里拿掉，又不能把用户附的文件弄丢。
- */
+// WHY: Fork keeps the whole turn with an empty draft; Regenerate/Rewind truncate before the turn and return stripped text/files for draft refill.
 data class ForkResult(
     val newConversationId: String,
     val promptText: String = "",
@@ -82,8 +74,7 @@ object ConversationRepo {
         synchronized(this) {
             if (database == null) {
                 database = buildConversationDatabase(context.applicationContext)
-                // Robolectric 4.13 + AGP 9 下 getString 对任意 ID 报 Bad identifier
-                // （T3 实测，非本字符串问题）；生产真机资源正常，测试 fallback 硬编码
+                // WHY: Robolectric 4.13 + AGP 9 throws Bad identifier on getString; fall back to defaults in tests.
                 forkTitleFormat = runCatching {
                     context.getString(R.string.conversation_fork_title)
                 }.getOrDefault(forkTitleFormat)
@@ -100,24 +91,15 @@ object ConversationRepo {
         }
     }
 
-    /**
-     * 分支组信息（供对话页的 `<n/N>` 翻页器与族谱推导）：组内全部成员。
-     */
     suspend fun branchGroup(conversationId: String): List<ConversationSummary> {
         val row = dao().getConversation(conversationId) ?: return emptyList()
         val group = dao().listBranchGroup(row.rootId.ifBlank { row.id })
         return if (group.size <= 1) emptyList() else group.map { it.toSummary() }
     }
 
-    /** 组内最新分支的 id（冷启动 / 列表点击都落在这里）。 */
     suspend fun latestBranchId(rootId: String): String? = dao().latestBranch(rootId)?.id
 
-    /**
-     * 会话是否已建档（只查行，不读快照与条目；[getConversation] 会装配快照）。
-     *
-     * 用于「建档可能已经发生过」的幂等路径：`createConversation` 的 DAO 冲突策略是
-     * ABORT，重复建档会抛异常。
-     */
+    // WHY: createConversation uses ABORT conflict strategy, so callers check exists() without loading the full snapshot.
     suspend fun exists(id: String): Boolean = dao().getConversation(id) != null
 
     suspend fun getConversation(id: String): ConversationRecord? {
@@ -134,7 +116,7 @@ object ConversationRepo {
         val snapshot = readSnapshot(id, conversation.leafId)
         return ConversationRecord(
             summary = conversation.toSummary(),
-            draftText = "", // 死字段：不读取旧库会话草稿，改由 XRepo 全局接管
+            draftText = "",
             snapshot = snapshot,
             configId = conversation.configId,
         ).also {
@@ -146,10 +128,6 @@ object ConversationRepo {
         }
     }
 
-    /**
-     * 显式 id 创建会话（T3：id = OKIA 树 id，保证 Room id == 树 id）。
-     * 新建会话自成一个分支组的根（root_id = 自身，branch_index = 1）。
-     */
     suspend fun createConversation(
         id: String,
         firstUserInput: String,
@@ -186,19 +164,6 @@ object ConversationRepo {
         return id
     }
 
-    /**
-     * 回合级派生（D3-10/D3-11）：把源会话截断到某个回合的条目边界，复制成
-     * 一个新会话（entries 原样复制、id 共享，复合主键允许跨会话同 id），
-     * 新会话树 id = 新 Room id（loadConversation 时 open(restore) 对齐）。
-     *
-     * 截断点由 leaf 投影上的 User 计数反推——UI 的 turnId 就是回合下标：
-     * - [ForkKind.Regenerate] / [ForkKind.Rewind]：截在该回合的用户条目之前
-     *   （不含），原输入随 [ForkResult] 返回，由调用方回填草稿；
-     * - [ForkKind.Fork]：整回合保留，截在下一个用户条目之前（无则到尾部）。
-     *
-     * @param turnIndex 目标回合下标（第 N 个用户消息）。
-     * @return 源会话不存在或该回合不存在时 null。
-     */
     suspend fun forkAtTurn(
         sourceId: String,
         turnIndex: Int,
@@ -222,12 +187,11 @@ object ConversationRepo {
 
         val newId = UUID.randomUUID().toString()
         val isRegenerate = kind == ForkKind.Regenerate
-        // 重新生成的分支留在同一组内：共享原始标题，「重新生成过」由 branchIndex > 1 表达。
         val titleFormat = when (kind) {
             ForkKind.Fork -> forkTitleFormat
             ForkKind.Regenerate, ForkKind.Rewind -> rewindTitleFormat
         }
-        // 只有 Regenerate 聚成一组；Fork 另起一线，Rewind 仍沿用旧行为（不入组）。
+        // WHY: only Regenerate joins the source branch group (sharing title); Fork and Rewind start independent roots.
         val rootId = if (isRegenerate) source.rootId.ifBlank { source.id } else newId
         val parentId = if (isRegenerate) source.id else null
         val forkTurn = if (isRegenerate) turnIndex else null
@@ -263,7 +227,7 @@ object ConversationRepo {
         )
         if (kind == ForkKind.Fork) return ForkResult(newId)
         val userMessage = projected[userEntryIndex].message as Message.User
-        // 注入块不进输入框，但里面的文件引用要回填：两者都从同一次切头里拿
+        // WHY: strip <zfr-files> markup from the draft text while preserving its FileRefs for the input box.
         val stripped = FilesBlock.strip(userMessage.text())
         return ForkResult(
             newConversationId = newId,
@@ -273,12 +237,6 @@ object ConversationRepo {
         )
     }
 
-    /**
-     * 会话级完整派生：在当前会话的全部历史基础上复制出一条新分支会话。
-     *
-     * @param sourceId 源会话 id
-     * @return 新生成的派生会话 id；源会话不存在时返回 null
-     */
     suspend fun forkConversation(
         sourceId: String,
         now: Long = System.currentTimeMillis(),
@@ -299,7 +257,6 @@ object ConversationRepo {
                 titleEdited = true,
                 createdAt = now,
                 updatedAt = now,
-                // 整体派生另起一条线：自己就是新组的根
                 rootId = newId,
                 parentId = null,
                 forkTurn = null,
@@ -314,7 +271,6 @@ object ConversationRepo {
         return newId
     }
 
-    /** 第 [turnIndex] 个 User 条目在 leaf 投影里的下标；不存在返回 -1。 */
     private fun List<ConversationEntry>.indexOfUserTurn(turnIndex: Int): Int {
         var seen = 0
         forEachIndexed { index, entry ->
@@ -326,7 +282,6 @@ object ConversationRepo {
         return -1
     }
 
-    /** [fromEntryIndex] 起第一个 User 条目的下标；不存在返回 null。 */
     private fun List<ConversationEntry>.indexOfNextUserTurn(fromEntryIndex: Int): Int? {
         for (index in fromEntryIndex until size) {
             if (get(index).message is Message.User) return index
@@ -340,10 +295,6 @@ object ConversationRepo {
     private fun Message.User.images(): List<Attachment> =
         content.filterIsInstance<ContentBlock.Image>().map { Attachment(it.path, it.mimeType) }
 
-    /**
-     * 消息级增量落盘（D3-2/D3-8，持久化器调用）：插入新 commit 的消息，
-     * 按 (conversation_id, id) 幂等。
-     */
     suspend fun insertEntries(
         conversationId: String,
         entries: List<ConversationEntry>,
@@ -352,10 +303,6 @@ object ConversationRepo {
         dao().insertEntries(entries.map { it.toEntity(conversationId) })
     }
 
-    /**
-     * 消息增量 + leaf + metadata 原子落盘（问题 5 修复，持久化器调用）：
-     * 一个事务完成，进程死亡不留下中间态。
-     */
     suspend fun appendEntriesAtomically(
         conversationId: String,
         entries: List<ConversationEntry>,
@@ -389,9 +336,6 @@ object ConversationRepo {
         dao().updateLeafId(conversationId, leafId)
     }
 
-    /**
-     * 死字段操作（T3 遗留）：保留仅防破坏旧调用编译，业务层严禁再调用。草稿已改用 XRepo 全局管理。
-     */
     @Deprecated("Dead method: draft has migrated to XRepo global storage.")
     suspend fun updateDraft(conversationId: String, draftText: String) {
         dao().updateDraft(conversationId = conversationId, draftText = draftText)
@@ -401,7 +345,6 @@ object ConversationRepo {
         dao().updateConfigId(conversationId = conversationId, configId = configId)
     }
 
-    /** 删除会话及其整个重新生成分支组（组内所有版本一起消失），并异步清理孤儿图片。 */
     suspend fun deleteConversation(id: String) {
         val row = dao().getConversation(id)
         val rootId = row?.rootId?.takeIf { it.isNotBlank() } ?: id
@@ -461,10 +404,7 @@ object ConversationRepo {
         return deletedCount
     }
 
-    /**
-     * 全盘存量孤儿清理（供 App 启动后后台运行）。
-     * 宽限期内（默认 5 分钟）新写入的文件不参与清理，避免误删刚刚选择但尚未发送的草稿图片。
-     */
+    // WHY: skip files within the 5-minute grace period so newly picked draft images are not deleted.
     suspend fun cleanAllOrphanImages(gracePeriodMs: Long = DEFAULT_ORPHAN_GRACE_PERIOD_MS): Int {
         val imagesDir = imageCacheDir ?: return 0
         if (!imagesDir.exists() || !imagesDir.isDirectory) return 0
@@ -492,7 +432,6 @@ object ConversationRepo {
         return name.all { char -> char.isLetterOrDigit() || char == '.' || char == '_' || char == '-' }
     }
 
-    /** 分支组内全部会话 id（删除前需逐个销毁运行中的 Agent）。 */
     suspend fun branchGroupIds(id: String): List<String> {
         val row = dao().getConversation(id) ?: return listOf(id)
         val rootId = row.rootId.ifBlank { id }
@@ -507,12 +446,10 @@ object ConversationRepo {
         dao().renameBranchGroup(rootId = rootId, title = trimmedTitle)
     }
 
-    /** 备份读取：会话行与消息行同一事务，导出时库仍可写入。 */
     internal suspend fun readConsistentForBackup(): ConversationTableSnapshot {
         return dao().readConsistentForBackup()
     }
 
-    /** 备份写回：会话行和消息行同一事务。 */
     internal suspend fun applyBackup(
         deleteIds: List<String>,
         conversations: List<ConversationEntity>,
@@ -530,15 +467,12 @@ object ConversationRepo {
         }
     }
 
-    // ── 内部 ────────────────────────────────────────────────────────────────
-
     internal fun dao(): ConversationDao {
         return requireNotNull(database) {
             "ConversationRepo.init(context) must be called before use."
         }.conversationDao()
     }
 
-    /** Room 行 → OKIA 会话树快照（leafId null 由 OKIA 恢复为最后一条，§5.3）。 */
     private suspend fun readSnapshot(id: String, storedLeafId: String?): SessionSnapshot {
         val entries = dao().listEntries(id).mapNotNull { entity ->
             entity.toConversationEntry()

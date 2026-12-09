@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""兼容入口：Kotlin 代码坏味道检查。
-
-转发至 cli.py，并保留原有纯函数接口以兼容历史导入与单测。
-"""
-
 from __future__ import annotations
 
 import sys
@@ -49,7 +44,6 @@ def main(argv: list[str] | None = None) -> int:
     from cli import main as cli_main
 
     args = list(argv) if argv is not None else sys.argv[1:]
-    # 如果没有指定 category 或 rule，默认执行全部 Kotlin 代码坏味道规则
     if not any(a in ("--category", "-c", "--rule", "-r") for a in args):
         args = ["--rule", ",".join(RULE_NAMES), *args]
     return cli_main(args)

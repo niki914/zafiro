@@ -22,12 +22,6 @@ import com.niki914.zafiro.app.ui.viewer.InAppPreviewBridge
 import com.niki914.zafiro.chat.agentic.device.AppLauncher
 import com.niki914.zafiro.chat.agentic.device.UriOpener
 
-/**
- * 针对物理主屏的屏幕实现。
- * 读、点与截屏交由 [A11yDisplayScreen]，动手前先过 [PhoneScreenAccess]。
- * 滚动和滑动在主屏上与指针一起走。
- * 应用启动与 URI 打开在此层委托 [AppLauncher] 和 [UriOpener]，不申请无障碍。
- */
 class PhoneDisplayScreen(
     port: DefaultDisplayPort = DefaultDisplayPort(),
     nodes: DisplayNodeTable = DisplayNodeTable(),

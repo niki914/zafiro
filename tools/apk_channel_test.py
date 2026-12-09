@@ -1,16 +1,4 @@
 #!/usr/bin/env python3
-"""Checks for tools/apk_channel.py.
-
-Creates a throwaway keystore under the system temp dir, signs a tiny APK with
-apksigner, and stamps channels onto it. Also covers a synthetic signing block
-whose padding cannot absorb the channel pair.
-
-    python3 tools/apk_channel_test.py
-
-Optional: CHANNEL_SAMPLE_APK=/path/to/already-signed.apk runs the same checks
-against that file (for example a GitHub Release APK). The test never writes
-the sample back and never uses the project keystore.
-"""
 
 from __future__ import annotations
 
@@ -75,7 +63,7 @@ def _xml_node(chunk_type: int, ext: bytes) -> bytes:
 
 
 def _start_element(name: int, namespace: int, attrs: list[bytes]) -> bytes:
-    # attributeStart is relative to the bytes after the 16-byte node header.
+    # WHY: AXML attributeStart offset is relative to bytes after the 16-byte node header.
     ext = struct.pack("<IIHHHHHH", namespace, name, 20, 20, len(attrs), 0, 0, 0)
     return _xml_node(0x0102, ext + b"".join(attrs))
 
@@ -85,7 +73,7 @@ def _attr(namespace: int, name: int, raw: int, data_type: int, data: int) -> byt
 
 
 def minimal_manifest() -> bytes:
-    """Binary AndroidManifest with minSdkVersion 26. apksigner verify requires one."""
+    # WHY: apksigner verify requires a valid binary AndroidManifest with minSdkVersion 26.
     strings = [
         "manifest",
         "http://schemas.android.com/apk/res/android",
@@ -156,8 +144,7 @@ class TransformTests(unittest.TestCase):
         self.assertEqual(original[before[0] :], stamped[after[0] :])
 
     def test_grows_block_by_one_page_when_padding_cannot_absorb(self) -> None:
-        # 8 zero bytes of padding cannot absorb the 32-byte github pair.
-        # The fixture block is page-aligned, so the writer grows it by exactly one page.
+        # WHY: 8 zero bytes cannot absorb the 32-byte github pair, so the page-aligned block grows by one page.
         signature = b"S"
         padding = b"\x00" * 8
         while True:
@@ -314,7 +301,7 @@ class SignedApkTests(unittest.TestCase):
             self._assert_same_certs(source, xposed_apk)
             before_eocd, before_cd, before_start = channel.locate(original)
             after_eocd, after_cd, after_start = channel.locate(xposed_apk.read_bytes())
-            # Official release blocks have enough verity padding to absorb both names.
+            # WHY: official release blocks have enough verity padding to absorb both names without shifting offsets.
             if (before_cd - before_start) % channel.PAGE == 0:
                 self.assertEqual(before_cd, after_cd)
                 self.assertEqual(before_start, after_start)

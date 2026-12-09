@@ -17,14 +17,7 @@ import com.niki914.zafiro.business.notification.AppNotificationChannel
 import com.niki914.zafiro.business.notification.NotificationChannelManager
 import com.niki914.zafiro.runtime.service.AgentRuntimeService
 
-/**
- * 常驻通知构建器。
- *
- * 核心设计：
- * - 严格采用系统原生 [NotificationCompat.BigTextStyle] 模版，杜绝 RemoteViews 跨厂商渲染变形与暗黑模式适配问题；
- * - 依托原生 [NotificationCompat.Action] 提供标准化按钮交互（Stop / Approve / Decline）；
- * - 结合 [AgentState] 的类型化阶段与内生数据动态构建。
- */
+// WHY: uses system BigTextStyle instead of RemoteViews to avoid OEM layout distortion and dark-mode issues.
 object ResidentNotificationBuilder {
 
     const val NOTIFICATION_ID: Int = 1001
@@ -43,18 +36,10 @@ object ResidentNotificationBuilder {
     const val COLOR_FAILED: Int = 0xFFEF4444.toInt()
     const val COLOR_IDLE: Int = 0xFF2563EB.toInt()
 
-    /** state 存 500，通知取一行 120（单行化后裁剪，不切开代理对；超长补显式 …）。 */
     private const val BODY_MAX_CHARS = 120
 
     private val WHITESPACE = Regex("\\s+")
 
-    /**
-     * 解析当前 [AgentState] 对应的常驻通知底色。
-     * - 生成/运行中 (Thinking / Generating / ToolRunning / Stopping)：绿 (#22C55E)；
-     * - 等待审批 (WaitingApproval)：橙 (#D97706)；
-     * - 失败 (Idle.Failed)：红 (#EF4444)；
-     * - 完成/待命 (Idle.Completed / Idle.null / Idle.Interrupted)：Zafiro 蓝 (#2563EB)。
-     */
     fun resolveColor(status: AgentState): Int = when (status) {
         is AgentState.Thinking,
         is AgentState.Generating,
@@ -69,11 +54,6 @@ object ResidentNotificationBuilder {
         }
     }
 
-    /**
-     * 解析当前 [AgentState] 对应的本地化标题资源 ID。
-     * [AgentState.Idle] 按结局拆：新鲜态 / Completed 共用 StandBy，
-     * Failed / Interrupted 各有标题（文案归属业务方，契约只给数据）。
-     */
     @StringRes
     fun resolveTitleResId(state: AgentState): Int = when (state) {
         is AgentState.Idle -> when (state.lastOutcome) {
@@ -89,13 +69,6 @@ object ResidentNotificationBuilder {
         AgentState.Stopping -> R.string.agent_resident_title_stopping
     }
 
-    /**
-     * 解析常驻通知的大文本正文：
-     * 进行中取当段文本，工具执行中取工具运行文案（与悬浮球同口径），
-     * 审批取 `command ?: toolName`（知情同意取标题），Idle 取末轮尾巴
-     * `lastText`，Stopping 无正文。若无内容则返回 null
-     * （通知只展示标题，不填充无意义兜底文本）。
-     */
     fun resolveBody(state: AgentState, context: Context): String? {
         val raw = when (state) {
             is AgentState.Generating -> state.text?.let(PreviewMarkers::strip)
@@ -125,9 +98,6 @@ object ResidentNotificationBuilder {
         return singleLine.substring(0, cut) + "…"
     }
 
-    /**
-     * 生成点击常驻通知主体跳转主页的 [PendingIntent]。
-     */
     fun createContentIntent(context: Context): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -160,9 +130,6 @@ object ResidentNotificationBuilder {
         return PendingIntent.getService(context, REQUEST_CODE_DECLINE, intent, flags)
     }
 
-    /**
-     * 构建常驻通知 [Notification] 实例。
-     */
     fun build(
         context: Context,
         channelManager: NotificationChannelManager,
@@ -226,9 +193,7 @@ object ResidentNotificationBuilder {
                 }
 
                 is AgentState.Idle,
-                AgentState.Stopping -> {
-                    // 无操作按钮
-                }
+                AgentState.Stopping -> Unit
             }
         }
     }

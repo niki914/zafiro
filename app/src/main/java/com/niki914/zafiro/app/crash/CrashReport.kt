@@ -17,10 +17,9 @@ data class CrashReport(
     val message: String?,
     val stackTrace: String,
     val foregroundActivity: String? = null,
-    /** 崩溃时距进程启动的毫秒数；负数 = 未能测量（旧报告或测量失败）。 */
     val timeSinceStartupMillis: Long = -1L,
 ) {
-    /** 启动窗口内崩溃：首帧前就崩掉，弹窗路径取不到报告，改由启动早期直接送剪贴板。 */
+    // WHY: crashes within the startup window precede the first frame and cannot rely on the UI dialog path.
     val isStartupCrash: Boolean
         get() = timeSinceStartupMillis in 0..STARTUP_CRASH_WINDOW_MILLIS
 

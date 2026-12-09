@@ -26,7 +26,6 @@ import org.junit.Test
 import java.io.File
 import java.nio.file.Files
 
-// 保护：通用设置的加载与开关落盘；权限未授时开关不亮、不写仓。
 @OptIn(ExperimentalCoroutinesApi::class)
 class GeneralSettingsViewModelTest {
 
@@ -43,7 +42,6 @@ class GeneralSettingsViewModelTest {
         override fun getFilesDir(): File = tempDir
     }
 
-    /** 权限结果由注册表里的假实现控制：ViewModel 自己经 ServiceRegistry 取 PermissionManager。 */
     private fun installPermission(state: PermissionState) {
         installService<PermissionManager>(FakePermissionManager(state))
     }

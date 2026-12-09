@@ -13,10 +13,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * T3 行切分测试：任何分块方式下切行与 W3C SSE 标准一致。
- * 真实 HTTP 字节块边界任意，跨块是主要风险。
- */
 class SseLineParserTest {
 
     private val parser = SseLineParser()
@@ -25,8 +21,6 @@ class SseLineParserTest {
         parser.parse(chunks.toList().asFlow()).toList()
 
     private fun chunks(vararg chunks: String): Flow<String> = chunks.toList().asFlow()
-
-    // ── 分隔符 ───────────────────────────────────────────────────────────
 
     @Test
     fun splitsOnLf() = runTest {
@@ -53,8 +47,6 @@ class SseLineParserTest {
         assertEquals(listOf(SseLine("a"), SseLine("")), parse("a\r\n\r\n"))
     }
 
-    // ── 跨块 ─────────────────────────────────────────────────────────────
-
     @Test
     fun blockBoundaryAtLf() = runTest {
         assertEquals(listOf(SseLine("ab"), SseLine("cd")), parse("ab", "\ncd\n"))
@@ -72,13 +64,11 @@ class SseLineParserTest {
 
     @Test
     fun crlfAcrossBlocks() = runTest {
-        // "ab\r" 跨块 + "\ncd"：\r\n 是一个分隔符，只产生 "ab" 一行
         assertEquals(listOf(SseLine("ab"), SseLine("cd")), parse("ab\r", "\ncd\n"))
     }
 
     @Test
     fun crAtBlockEndNotFollowedByLf() = runTest {
-        // "ab\r" 跨块但下一块不以 \n 开头：\r 单独作分隔符
         assertEquals(listOf(SseLine("ab"), SseLine("cd")), parse("ab\r", "cd\n"))
     }
 
@@ -95,8 +85,6 @@ class SseLineParserTest {
         assertEquals(listOf(SseLine("ab")), parse("ab\r"))
     }
 
-    // ── EOF flush ────────────────────────────────────────────────────────
-
     @Test
     fun flushLastLineWithoutTrailingNewline() = runTest {
         assertEquals(listOf(SseLine("a"), SseLine("b")), parse("a\nb"))
@@ -111,8 +99,6 @@ class SseLineParserTest {
     fun trailingCrlfProducesNoExtraLine() = runTest {
         assertEquals(listOf(SseLine("a")), parse("a\r\n"))
     }
-
-    // ── 行分类 ───────────────────────────────────────────────────────────
 
     @Test
     fun commentLineIsNull() = runTest {
@@ -129,8 +115,6 @@ class SseLineParserTest {
         assertEquals(listOf(SseLine("data: a:b")), parse("data: a:b\n"))
     }
 
-    // ── BOM ──────────────────────────────────────────────────────────────
-
     @Test
     fun bomAtStreamStartRemoved() = runTest {
         assertEquals(listOf(SseLine("data: x")), parse("\uFEFFdata: x\n"))
@@ -143,8 +127,6 @@ class SseLineParserTest {
             parse("data: a\n", "\uFEFFdata: b\n")
         )
     }
-
-    // ── 输入边界 ─────────────────────────────────────────────────────────
 
     @Test
     fun emptyInputProducesNoLines() = runTest {
@@ -162,11 +144,8 @@ class SseLineParserTest {
         assertEquals(listOf(SseLine(long)), parse(long + "\n"))
     }
 
-    // ── 流语义 ───────────────────────────────────────────────────────────
-
     @Test
     fun coldFlowIsolation() = runTest {
-        // 同一 Flow 两次 collect：切分状态不跨 collect 泄漏
         val stream = parser.parse(chunks("a\nb\n"))
         assertEquals(listOf(SseLine("a"), SseLine("b")), stream.toList())
         assertEquals(listOf(SseLine("a"), SseLine("b")), stream.toList())

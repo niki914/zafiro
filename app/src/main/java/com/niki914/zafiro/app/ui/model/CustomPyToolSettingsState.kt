@@ -57,15 +57,6 @@ data class CustomPyToolDeleteConfirmationState(
     val value: String,
 )
 
-/**
- * 保存进度，驱动保存弹窗的三态。
- *
- * 失败分两类：
- * - [CodeRejected]：工具代码自身的问题（语法错误、缺 main、参数缺标注、顶层代码抛异常等）；
- * - [InternalError]：应用侧问题（Python 运行时不可用、超时、写盘失败等）。
- *
- * 这两类需要让用户一眼分得清，所以不用一个 message 字符串带过，而是拆成两个状态。
- */
 sealed interface CustomPyToolSaveProgress {
     data object Checking : CustomPyToolSaveProgress
 
@@ -136,7 +127,7 @@ class CustomPyToolSettingsViewModel :
 
     override fun initUiState(): CustomPyToolSettingsUiState = CustomPyToolSettingsUiState()
 
-    /** 在途保存。取消 = 取消这个 Job；反射与写盘之间无副作用，所以取消不会留下半个工具。 */
+    // WHY: introspect and disk write have no side effects between them, so cancelling saveJob leaves no partial tool.
     private var saveJob: Job? = null
 
     override suspend fun handleIntent(intent: CustomPyToolSettingsIntent) {
@@ -275,7 +266,7 @@ class CustomPyToolSettingsViewModel :
             return
         }
 
-        // 反射要起 Python（秒级），所以放到独立协程里跑，不占 intent 通道，也能被取消。
+        // WHY: Python introspection runs in an independent cancellable coroutine so it does not block the intent channel.
         saveJob?.cancel()
         saveJob = viewModelScope.launch { runSave(normalizedFormState) }
     }
@@ -292,7 +283,7 @@ class CustomPyToolSettingsViewModel :
             )
         }
         runCatchingCancellable {
-            // timeoutMs 不在 UI 编辑：编辑时保留原值，新建用默认值
+            // WHY: timeoutMs is not editable in UI; preserve existing value on edit or use default on create.
             val previousTool = XRepo.customPyTools.get(
                 formState.previousName ?: formState.name
             )
@@ -303,13 +294,11 @@ class CustomPyToolSettingsViewModel :
                 timeoutMs = previousTool?.timeoutMs
                     ?: CustomPyTool.DEFAULT_CUSTOM_PY_TOOL_TIMEOUT_MS,
             )
-            // 便宜校验（名字、保留名、安全策略）先于耗时的反射，也先于弹窗：
-            // 毫秒级的失败不该让弹窗闪一下
+            // WHY: run cheap validation before Python introspection and the progress dialog to avoid dialog flicker.
             XRepo.customPyTools.validate(nextTool)?.let { validation ->
                 handleValidationError(formState, validation)
                 return@runCatchingCancellable
             }
-            // 到这里才真的要起 Python（秒级），弹窗与表单禁用同步开启
             updateState {
                 copy(
                     isSaving = true,
@@ -317,8 +306,7 @@ class CustomPyToolSettingsViewModel :
                 )
             }
             val introspection = XRepo.customPyTools.introspect(nextTool.code)
-            // 取消是協作式的，而这次调用打不断（Binder 调用）：它可能在用户点了取消之后才返回。
-            // 所以任何结果落地之前都再确认一次——取消之后这次保存不该再打扰用户。
+            // WHY: introspect() crosses Binder and is non-interruptible, so re-check cancellation before committing state.
             currentCoroutineContext().ensureActive()
             introspection.error?.let { message ->
                 Logger.w(
@@ -333,7 +321,7 @@ class CustomPyToolSettingsViewModel :
                 )
                 updateState {
                     copy(
-                        // 代码问题标在代码框下方（带行号）；应用问题不冒充代码错误，只保留底部行内提示
+                        // WHY: code errors attach to the code field; internal runtime errors show only in the bottom inline banner.
                         formState = if (internalError) {
                             formState
                         } else {
@@ -405,10 +393,7 @@ class CustomPyToolSettingsViewModel :
         }
     }
 
-    /**
-     * 取消保存：留在原页面，关掉弹窗，不写盘。
-     * 状态收尾由本 intent 完成，不依赖已被取消的协程。
-     */
+    // WHY: cancelSave() finishes UI state cleanup synchronously because saveJob cancellation is cooperative.
     private fun cancelSave() {
         if (currentState.saveProgress != CustomPyToolSaveProgress.Checking) return
         saveJob?.cancel()
@@ -427,12 +412,7 @@ class CustomPyToolSettingsViewModel :
         sendEffect(CustomPyToolSettingsEffect.ExitDetail)
     }
 
-    /**
-     * 关闭失败弹窗。失败来自工具代码时，再展开代码框并把光标放进去。
-     *
-     * 展开会顺带拉起键盘（SettingExpandableTextItem 把展开与 requestFocus 绑在一起），
-     * 所以必须等弹窗关掉之后再做：否则键盘会顶在还开着的弹窗上。
-     */
+    // WHY: focus code only after dismissing the dialog because expanding the field opens the IME over any visible dialog.
     private fun dismissSaveFailed() {
         val codeRejected = currentState.saveProgress is CustomPyToolSaveProgress.CodeRejected
         updateState { copy(saveProgress = null) }
@@ -512,7 +492,6 @@ class CustomPyToolSettingsViewModel :
                         validation.message,
                         fallbackResId = R.string.error_custom_py_tool_save_failed
                     ),
-                    // 校验结果一律走行内；弹窗只由反射结果与写盘异常触发
                     saveProgress = null,
                 )
             }
@@ -532,7 +511,6 @@ class CustomPyToolSettingsViewModel :
                 ),
                 isSaving = false,
                 inlineError = null,
-                // 弹窗只能由反射/写盘的结果关闭：校验失败在这里收尾，别把弹窗留在屏幕上
                 saveProgress = null,
             )
         }
@@ -608,7 +586,6 @@ private fun validationToFieldErrors(validation: ToolValidation): CustomPyToolFie
         "code" -> if (validation.message.contains("Required field", ignoreCase = true)) {
             CustomPyToolFieldErrors(codeErrorResId = R.string.custom_py_tool_error_code_required)
         } else {
-            // 反射/安全策略的错误信息直接透传给用户（含行号与原因）
             CustomPyToolFieldErrors(codeErrorMessage = validation.message)
         }
 

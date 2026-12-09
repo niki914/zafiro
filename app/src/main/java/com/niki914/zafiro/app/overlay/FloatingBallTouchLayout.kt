@@ -14,9 +14,6 @@ import com.niki914.zafiro.remoteview.floatingball.FloatingBallGeometry
 import com.niki914.zafiro.remoteview.floatingball.FloatingBallTokens
 import kotlin.math.hypot
 
-/**
- * 小球窗口触摸承载（专职小球拖动、贴边吸附与淹没）。
- */
 @SuppressLint("ViewConstructor")
 internal class FloatingBallTouchLayout(
     context: Context,
@@ -130,7 +127,7 @@ internal class FloatingBallTouchLayout(
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 positionAnimator?.cancel()
-                // 手指按住即回到全不透明：从吸附态往外拖时不会顶着半透明走一路
+                // WHY: restore full opacity on touch-down so dragging out from submerged state is not translucent.
                 alpha = 1f
                 motionPredictor.reset()
                 motionPredictor.recordPoint(ev.rawX, ev.rawY, ev.eventTime)
@@ -256,13 +253,7 @@ internal class FloatingBallTouchLayout(
         }
     }
 
-    /**
-     * 唯一的小球位移动画通道：位置与 alpha 用同一个进度插值。
-     *
-     * alpha 只在这里被写，拖动（[onTouchEvent] 的 ACTION_MOVE）全程不碰它 —— 所以「把球拖到边上」
-     * 不会褪色，只有松手之后真正开始吸附（甩动与落点共用本函数）才渐隐到
-     * [FloatingBallTokens.submergedAlpha]。
-     */
+    // WHY: alpha is mutated only here (never during ACTION_MOVE) so edge fade occurs only after release.
     private fun animateBallTo(
         targetX: Int,
         targetY: Int,

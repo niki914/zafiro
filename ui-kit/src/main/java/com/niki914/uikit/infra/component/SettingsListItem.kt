@@ -11,10 +11,6 @@ import com.niki914.uikit.infra.component.settings.item.SettingsTokens
 import com.niki914.uikit.infra.component.settings.item.SettingTrailingSlot
 import com.niki914.uikit.infra.shape.G2CardShape
 
-/**
- * 基础列表项组件：现已全面统一接入 [SettingCardItem] 底座与 Slot 体系。
- * 彻底消除 BoxWithConstraints 与 maxWidth * 0.66f 硬编码限制。
- */
 @Composable
 fun SettingsListItem(
     title: String,

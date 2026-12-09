@@ -26,8 +26,7 @@ import androidx.compose.ui.unit.Velocity
 import com.niki914.zafiro.app.ui.chat.composable.spacing.ResultScrollMaxHeight
 import com.niki914.zafiro.app.ui.chat.helper.rememberScrollFollowState
 
-// ── nested scroll: pass through user drag, block fling inertia ─────────────
-
+// WHY: consume fling delta in nested scroll so inner text flings do not propagate to the outer chat list.
 private val BlockFlingScrollPropagation: NestedScrollConnection = object : NestedScrollConnection {
     override fun onPostScroll(
         consumed: Offset,
@@ -42,14 +41,11 @@ private val BlockFlingScrollPropagation: NestedScrollConnection = object : Neste
         Velocity(x = 0f, y = available.y)
 }
 
-// ── result text — 共享有界滚动文本（工具结果 / 思考展开共用，高度上限统一 102dp） ───
-
 @Composable
 internal fun ToolResultText(
     text: String,
     style: TextStyle,
     color: Color,
-    /** active 思考块流式更新时自动滚到底跟随；用户手动拖动后暂停，滚回底部后恢复。 */
     autoScrollToEnd: Boolean = false,
 ) {
     var overflow by remember { mutableStateOf(false) }
@@ -60,7 +56,6 @@ internal fun ToolResultText(
         isAtEnd = { !scrollState.canScrollForward },
     )
 
-    // maxValue 更新（内容增长/布局完成）即滚到底；autoScrollToEnd 置位瞬间先跟随当前尾部。
     LaunchedEffect(autoScrollToEnd, shouldFollow, scrollState.maxValue) {
         if (autoScrollToEnd && shouldFollow) {
             scrollState.scrollTo(scrollState.maxValue)

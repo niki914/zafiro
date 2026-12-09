@@ -61,8 +61,6 @@ class AgentRuntimeClient(private val context: Context) : AssistantTextSource,
         private const val RETRY_DELAY_MS = 2000L
     }
 
-    // --- Connection ---
-
     fun connect(): Boolean {
         retryCount = 0
         _connectionState.value = ConnectionState.Connecting
@@ -132,8 +130,6 @@ class AgentRuntimeClient(private val context: Context) : AssistantTextSource,
         retryCount = 0
         _connectionState.value = ConnectionState.Disconnected
     }
-
-    // --- AssistantTextSource ---
 
     override fun submit(query: String): Flow<AssistantFrame> = callbackFlow {
         val svc = service
@@ -245,8 +241,6 @@ class AgentRuntimeClient(private val context: Context) : AssistantTextSource,
         }
     }
 
-    // --- Binder death ---
-
     private fun onBinderUnreachable() {
         Logger.w(LOG_TAG, "binder unreachable, unbinding and scheduling reconnect")
         service = null
@@ -282,8 +276,6 @@ class AgentRuntimeClient(private val context: Context) : AssistantTextSource,
             scheduleReconnect()
         }
     }
-
-    // --- Service connection ---
 
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {

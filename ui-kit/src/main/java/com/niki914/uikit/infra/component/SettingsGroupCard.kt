@@ -22,9 +22,6 @@ import com.niki914.uikit.infra.component.settings.item.SettingsTokens
 import com.niki914.uikit.infra.component.settings.resolveConnectedShape
 import com.niki914.uikit.infra.shape.G2CardShape
 
-/**
- * 设置项自适应分组作用域。
- */
 interface SettingsConnectedGroupScope {
     fun item(content: @Composable (shape: Shape, isStandalone: Boolean, index: Int) -> Unit)
 }
@@ -37,11 +34,6 @@ private class SettingsConnectedGroupScopeImpl : SettingsConnectedGroupScope {
     }
 }
 
-/**
- * 新一代多模自适应设置项分组组件：
- * - [ThemeStyle.LiquidGlass]: 渲染为单体圆角大卡片，内部各子项透明并自动插入 [SettingsItemDivider]；
- * - [ThemeStyle.Material3] / [ThemeStyle.Material3Expressive]: 渲染为接缝卡片集合 (Connected Shapes)，各项具备独立圆角并在纵向保持 3dp 间距。
- */
 @Composable
 fun SettingsConnectedGroup(
     modifier: Modifier = Modifier,
@@ -92,10 +84,6 @@ fun SettingsConnectedGroup(
     }
 }
 
-/**
- * 列表驱动的多模自适应设置项分组卡片：
- * 接收集合数据并在 LiquidGlass 与 M3 / Expressive 之间自动切换接缝形态与内部分割线。
- */
 @Composable
 fun <T> SettingsGroupCard(
     items: List<T>,
@@ -115,14 +103,6 @@ fun <T> SettingsGroupCard(
     }
 }
 
-/**
- * iOS 风分组卡片：外置章节标题 + 圆角卡片容器。
- * 排版抄自 ui/settings/StyledToggle 的 independent=true 分支，颜色走 MaterialTheme，
- * 深浅色由 colorScheme.surfaceContainerLow / onSurfaceVariant 自动适配。
- *
- * 卡片本身 clip 成圆角，方便子项（如 `SettingNavigationItem`）在按压渐变时
- * 不会溢出圆角边界。
- */
 @Composable
 fun SettingsGroupCard(
     title: String? = null,

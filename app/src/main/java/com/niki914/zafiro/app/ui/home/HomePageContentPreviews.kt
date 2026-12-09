@@ -27,10 +27,6 @@ import com.niki914.zafiro.app.ui.model.home.HomeToolState
 import com.niki914.zafiro.app.ui.model.home.HomeToolStatus
 import com.niki914.zafiro.app.ui.model.home.MessageActionsDisplay
 
-/**
- * 真实 UI 预览（无黑条透明间距）：
- * 验证最终在手机真实呈现时的自然视觉呼吸感与信息密度。
- */
 @Preview(
     name = "Chat Screen (Production Spacing)",
     showBackground = true,
@@ -119,10 +115,6 @@ private fun ChatScreenProductionPreview() {
     }
 }
 
-/**
- * 间距条块面预览（保留黑条，无白字）：
- * 用于直观审查各间距所占据的几何色块大小。
- */
 @Preview(
     name = "Chat Spacing Visualizer (Black Bars)",
     showBackground = true,

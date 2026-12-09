@@ -10,11 +10,9 @@ private const val LOG_TAG = "niki914_zafiro_Inspector"
 fun Class<*>.inspect(): String {
     val sb = StringBuilder()
 
-    // Class Name
     sb.append("classname: ${this.name}\n")
     sb.append("---\n")
 
-    // Members (Fields)
     val fields = this.declaredFields
     sb.append("members: ${fields.size}\n")
     fields.forEach { field ->
@@ -24,7 +22,6 @@ fun Class<*>.inspect(): String {
     }
     sb.append("---\n")
 
-    // Methods
     val methods = this.declaredMethods
     sb.append("methods: ${methods.size}\n\n")
     methods.forEach { method ->
@@ -59,12 +56,10 @@ fun Any?.inspectInstance(): String {
     val sb = StringBuilder()
     val clazz = this::class.java
 
-    // Header
     sb.append("instance_of: ${clazz.name}\n")
     sb.append("identity_hash: ${Integer.toHexString(System.identityHashCode(this))}\n")
     sb.append("---\n")
 
-    // Fields with Values
     val fields = clazz.declaredFields
     sb.append("fields_with_values: ${fields.size}\n")
     fields.forEach { field ->
@@ -79,7 +74,6 @@ fun Any?.inspectInstance(): String {
     }
     sb.append("---\n")
 
-    // Methods (复用 Class 检查逻辑)
     sb.append(clazz.inspectMethodsOnly())
 
     return sb.toString()

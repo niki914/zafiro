@@ -57,13 +57,11 @@ fun SwipeDismissSettingsItemCard(
     trailingSlot: SettingTrailingSlot = SettingTrailingSlot.None,
     leadingContent: (@Composable () -> Unit)? = null,
     showChevron: Boolean = false,
-    /** 尾随动作文字（如「编辑」），点击命中由 SettingsItemSurface 统一分发。 */
     trailingActionText: String? = null,
     onTrailingActionClick: (() -> Unit)? = null,
     highlightPulseKey: Any? = null,
     highlightPulseDurationMillis: Int = 500,
     enabled: Boolean = true,
-    /** 仅控制左滑删除手势；false 时保留点击，用于「生效配置不可删」这类行。 */
     swipeEnabled: Boolean = true,
     threshold: Dp = SwipeDismissSettingsItemDefaults.Threshold,
     iconAnchor: Dp = SwipeDismissSettingsItemDefaults.IconAnchor,

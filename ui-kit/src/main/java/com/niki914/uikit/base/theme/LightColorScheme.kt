@@ -1,10 +1,8 @@
-// ui.theme/Theme.kt
 package com.niki914.uikit.base.theme
 
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 
-// 定义浅色和深色颜色方案
 internal val LightColorScheme = lightColorScheme(
     primary = primaryLight,
     onPrimary = onPrimaryLight,

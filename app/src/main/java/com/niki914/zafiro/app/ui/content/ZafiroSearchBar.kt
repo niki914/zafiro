@@ -64,15 +64,6 @@ private val SearchBarLiquidInteractiveStyle =
         maxDragScalePx = 3.dp,
     )
 
-/**
- * 顶栏搜索栏（ZafiroSearchBar）：
- * - 默认常态：居中胶囊，带搜索图标与占位文本，点击切换激活态；
- * - 搜索激活态：左侧叉号图标（清空并退出搜索模式），中间输入框（自动聚焦），
- *   右侧退格图标（仅在有输入内容时显示，点击清空当前文本）。
- * - 同构多主题架构：
- *   - [ThemeStyle.LiquidGlass]：基于 [drawBackdrop] 与 [LiquidGlassPresets.TextField] 渲染离屏毛玻璃与动态高光；
- *   - [ThemeStyle.Material3] / [ThemeStyle.Material3Expressive]：渲染标准容器纯色与弹性微动效。
- */
 @Composable
 internal fun ZafiroSearchBar(
     query: String,
@@ -131,7 +122,6 @@ internal fun ZafiroSearchBar(
                     .fillMaxWidth()
                     .padding(start = 6.dp, end = 12.dp),
             ) {
-                // 左叉按钮：点击退出搜索模式并清空
                 IconButton(
                     onClick = {
                         keyboardController?.hide()
@@ -147,7 +137,6 @@ internal fun ZafiroSearchBar(
                     )
                 }
 
-                // 中间输入框
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -181,7 +170,6 @@ internal fun ZafiroSearchBar(
                     )
                 }
 
-                // 右⌫退格删除按钮：仅在有文字时显示，点击清空文字
                 AnimatedVisibility(
                     visible = query.isNotEmpty(),
                     enter = fadeIn(),

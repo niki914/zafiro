@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""Kotlin 代码规则单元测试。全部是纯函数与内存数据，不碰真实 git。"""
-
 from __future__ import annotations
 
 import sys
@@ -59,18 +57,123 @@ class MonitorLockTest(unittest.TestCase):
         self.assertEqual(rules_hit("@Synchronized\nfun f() {}\n"), ["monitor-lock"])
 
     def test_mention_in_comment_is_not_flagged(self):
-        self.assertEqual(rules_hit("// 不用 synchronized，改用 Mutex\n"), [])
+        self.assertEqual(rules_hit("// WHY: 不用 synchronized，改用 Mutex\n"), [])
+        self.assertEqual(rules_hit("// 不用 synchronized，改用 Mutex\n", {"monitor-lock"}), [])
+
+
+class NoCommentTest(unittest.TestCase):
+    def test_regular_and_trailing_comments_are_flagged(self):
+        src = (
+            "// regular comment\n"
+            'val url = "https://example.invalid/a/b"\n'
+            "val a = 1 // trailing comment\n"
+            "// WHY: Finder requires Class 2 LOCK for read-write\n"
+            "// WHY: previously used runBlocking, fixed ANR\n"
+        )
+        findings, _ = findings_for(src)
+        self.assertEqual(
+            [(f.lineno, f.rule) for f in findings],
+            [
+                (1, "no-comment"),
+                (3, "no-comment"),
+                (5, "legacy-comment"),
+            ],
+        )
+
+    def test_kdoc_and_block_comments_are_flagged(self):
+        src = "/**\n * KDoc summary\n */\nfun f() {}\n"
+        self.assertEqual(rules_hit(src), ["no-comment", "no-comment", "no-comment"])
+
+    def test_tool_directives_are_allowed(self):
+        src = (
+            "// githooks:ignore-file log-api\n"
+            "// ktlint-disable max-line-length\n"
+            "// noinspection UnusedSymbol\n"
+            "fun f() {}\n"
+        )
+        self.assertEqual(rules_hit(src), [])
+
+    def test_inline_why_comment_does_not_trigger_code_rules(self):
+        src = "val x = 1 // WHY: avoid synchronized and RoundedCornerShape here\n"
+        self.assertEqual(rules_hit(src), [])
+
+    def test_python_comments_docstrings_and_why_raft(self):
+        py = "\n".join(
+            [
+                "#!/usr/bin/env python3",
+                '"""module docstring"""',
+                "# regular python comment",
+                'color = "#ff0000"',
+                "x = 1  # trailing",
+                "# WHY: bypass system proxy on loopback",
+                "# WHY: fixed old timeout bug",
+                'template = """',
+                "# inside assigned multiline string",
+                '"""',
+                "def f():",
+                '    """func docstring"""',
+                "    return 1",
+            ]
+        )
+        lines = list(range(1, len(py.splitlines()) + 1))
+        res = check_code_files({"tools/demo.py": py}, {"tools/demo.py": lines})
+        self.assertEqual(
+            [(f.lineno, f.rule) for f in res.findings],
+            [
+                (2, "no-comment"),
+                (3, "no-comment"),
+                (5, "no-comment"),
+                (7, "legacy-comment"),
+                (12, "no-comment"),
+            ],
+        )
+
+    def test_shell_and_kts_comments(self):
+        sh = (
+            "#!/bin/sh\n"
+            "# plain shell comment\n"
+            "# WHY: keep POSIX sh compatibility\n"
+            "while [[ $# -gt 0 ]]; do\n"
+            "  n=${#arr[@]}\n"
+            '  echo "${x#*/}"\n'
+            "  echo ok # trailing shell comment\n"
+            "done\n"
+        )
+        sh_lines = list(range(1, len(sh.splitlines()) + 1))
+        sh_res = check_code_files({"scripts/run.sh": sh}, {"scripts/run.sh": sh_lines})
+        self.assertEqual(
+            [(f.lineno, f.rule) for f in sh_res.findings],
+            [(2, "no-comment"), (7, "no-comment")],
+        )
+
+        kts = "// build comment\n// WHY: pin plugin version\nplugins {}\n"
+        kts_res = check_code_files({"build.gradle.kts": kts}, {"build.gradle.kts": [1, 2, 3]})
+        self.assertEqual([(f.lineno, f.rule) for f in kts_res.findings], [(1, "no-comment")])
+
+    def test_kotlin_spread_operator_and_multiplication_are_not_flagged(self):
+        src = (
+            "val x = call(\n"
+            "    *paramTypes,\n"
+            "    *items.toTypedArray()\n"
+            ")\n"
+            "val y = 2\n"
+            "    * 3\n"
+            "// WHY: /* literal in line comment does not open block\n"
+            "val z = 1\n"
+        )
+        self.assertEqual(rules_hit(src), [])
 
 
 class LegacyCommentTest(unittest.TestCase):
     def test_chinese_change_narration_is_flagged(self):
-        self.assertEqual(rules_hit("// 不再走旧路径\n"), ["legacy-comment"])
+        self.assertEqual(rules_hit("// WHY: 不再走旧路径\n"), ["legacy-comment"])
+        self.assertEqual(rules_hit("// 不再走旧路径\n", {"legacy-comment"}), ["legacy-comment"])
 
     def test_english_change_narration_is_flagged(self):
-        self.assertEqual(rules_hit("// no longer reachable\nexport\n"), ["legacy-comment"])
+        self.assertEqual(rules_hit("// WHY: no longer reachable\nexport\n"), ["legacy-comment"])
 
     def test_ordering_meaning_is_not_flagged(self):
-        self.assertEqual(rules_hit("// 截在下一个条目之前\n"), [])
+        self.assertEqual(rules_hit("// WHY: 截在下一个条目之前\n"), [])
 
     def test_code_line_with_such_word_is_not_flagged(self):
         self.assertEqual(rules_hit('    log("不再")\n'), [])
@@ -91,7 +194,10 @@ class InlineFqnTest(unittest.TestCase):
         self.assertEqual(rules_hit("import java.security.MessageDigest\n"), [])
 
     def test_kdoc_link_is_not_flagged(self):
-        self.assertEqual(rules_hit(" * 见 [com.niki914.zafiro.api.TurnStart]\n"), [])
+        self.assertEqual(
+            rules_hit("/**\n * 见 [com.niki914.zafiro.api.TurnStart]\n */\n", {"inline-fqn"}),
+            [],
+        )
 
 
 class LogApiTest(unittest.TestCase):
@@ -161,7 +267,10 @@ class RunCatchingRequireServiceTest(unittest.TestCase):
         self.assertEqual(rules_hit(source), [])
 
     def test_comment_is_not_flagged(self):
-        self.assertEqual(rules_hit("// val s = runCatchingCancellable { requireService<Foo>() }\n"), [])
+        self.assertEqual(
+            rules_hit("// val s = runCatchingCancellable { requireService<Foo>() }\n", {"run-catching-require-service"}),
+            [],
+        )
 
     def test_string_literal_is_not_flagged(self):
         self.assertEqual(rules_hit('val s = "runCatchingCancellable { requireService<Foo>() }"\n'), [])
@@ -288,7 +397,7 @@ class ContentDescriptionI18nTest(unittest.TestCase):
 
     def test_comment_is_not_flagged(self):
         self.assertEqual(
-            rules_hit('// contentDescription = stringResource(R.string.exit)\n'),
+            rules_hit('// contentDescription = stringResource(R.string.exit)\n', {"content-description-i18n"}),
             [],
         )
 

@@ -20,16 +20,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * 门面 MCP 集成测试（T9b-3）：refreshMcpTools / getMcpDiscoverySnapshot 的
- * 门面契约（closed 检查、回合内刷新允许（issue #125））、默认 registry 装配（config 未
- * 注入时 MCP 工具注册进门面默认实例）、注入 registry 时注册进注入实例、
- * update 热更新后刷新对全部配置生效。
- */
 @OptIn(ExperimentalCoroutinesApi::class)
 class RealOkiaMcpTest {
-
-    // ── fixtures ───────────────────────────────────────────────────────────
 
     private class FakeClient : McpClient {
         var tools: List<McpDiscoveredTool> = listOf(McpDiscoveredTool("search", "find", "{}"))
@@ -62,8 +54,6 @@ class RealOkiaMcpTest {
         enabled = enabled
     )
 
-    // ── 默认 registry 装配 ─────────────────────────────────────────────────
-
     @Test
     fun refreshRegistersToolsIntoDefaultRegistryVisibleToLoop() = runTest {
         val client = FakeClient()
@@ -80,9 +70,8 @@ class RealOkiaMcpTest {
         val result = okia.refreshMcpTools()
 
         assertEquals(listOf("docs"), result.refreshedServers)
-        // config 未注入 toolRegistry → 门面默认实例持有 MCP 工具
         assertTrue(okia.config().toolRegistry == null)
-        okia.send("hi") {} // 触发 loop，检查传给 loop 的 registry
+        okia.send("hi") {}
         assertNotNull(seenRegistry!!.find("mcp__docs__search"))
         assertEquals(
             com.niki914.okia.tooling.ToolKind.Mcp("docs"),
@@ -106,11 +95,9 @@ class RealOkiaMcpTest {
 
         okia.refreshMcpTools()
 
-        assertNotNull(injected.find("mcp__docs__search")) // 注册进注入实例
+        assertNotNull(injected.find("mcp__docs__search"))
         okia.close()
     }
-
-    // ── 并发契约 ───────────────────────────────────────────────────────────
 
     @Test
     fun refreshDuringActiveTurnSucceeds() = runTest {
@@ -126,7 +113,6 @@ class RealOkiaMcpTest {
         val sendJob = launch { okia.send("hi") {} }
         runCurrent()
 
-        // 回合内刷新允许（issue #125）：发现状态与回合独立，不抛异常
         okia.refreshMcpTools()
 
         gate.complete(Unit)
@@ -148,15 +134,12 @@ class RealOkiaMcpTest {
         val sendJob = launch { okia.send("hi") {} }
         runCurrent()
 
-        // 只读快照：活跃回合允许（§8.7 #5 列表不含本方法）
         okia.getMcpDiscoverySnapshot()
 
         gate.complete(Unit)
         sendJob.join()
         okia.close()
     }
-
-    // ── 状态与更新 ─────────────────────────────────────────────────────────
 
     @Test
     fun refreshFailureReflectsInSnapshot() = runTest {
@@ -189,7 +172,7 @@ class RealOkiaMcpTest {
         okia.update { mcpServers = listOf(server("a"), server("b", enabled = false)) }
         okia.refreshMcpTools()
 
-        assertEquals(setOf("a", "b"), okia.getMcpDiscoverySnapshot().servers.keys) // 新配置可见
+        assertEquals(setOf("a", "b"), okia.getMcpDiscoverySnapshot().servers.keys)
         okia.close()
     }
 
@@ -204,7 +187,6 @@ class RealOkiaMcpTest {
             okia.refreshMcpTools()
             throw AssertionError("should have thrown after close")
         } catch (e: IllegalStateException) {
-            // expected
         }
     }
 }

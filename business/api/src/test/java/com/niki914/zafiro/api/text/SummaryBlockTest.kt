@@ -1,4 +1,3 @@
-// 保护：<zfr-summary> 块的结构化编解码、元数据解析容错与前缀剥除契约；畸形格式、缺失标签与多块共存不得引发崩溃或正文污染
 package com.niki914.zafiro.api.text
 
 import com.niki914.zafiro.api.model.FileRef

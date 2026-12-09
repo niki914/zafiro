@@ -40,18 +40,17 @@ class ToolOutputTruncatorTest {
         val result = ToolOutputTruncator.truncateHead(content, maxLines = 100, maxBytes = 7)
 
         assertTrue(result.truncated)
-        // aa(2) + \n(1) + bb(2) = 5 字节；加 cc(2)+\n(1) 到 8 字节超限 → 停在 bb
+        // WHY: "aa\nbb\ncc" is 8 UTF-8 bytes (> 7), so truncation stops at the last complete line ("aa\nbb").
         assertEquals("aa\nbb", result.content)
     }
 
     @Test
     fun head_keepsMultibyteLinesByBytes() {
-        // 多字节行按 UTF-8 字节计数，边界落在整行之间，不切半个字符
-        val content = "a\n中文\nb" // 1 + 1 + 6 + 1 + 1 = 10 字节
+        val content = "a\n中文\nb"
         val result = ToolOutputTruncator.truncateHead(content, maxLines = 100, maxBytes = 9)
 
         assertTrue(result.truncated)
-        // a(1) + 中文(6+1) = 8 字节 ≤ 9；再加 b(1+1) 到 10 超限 → 停在中文行
+        // WHY: "a\n中文" is 8 UTF-8 bytes (<= 9) while adding "\nb" reaches 10 bytes, so truncation keeps "a\n中文".
         assertEquals("a\n中文", result.content)
     }
 
@@ -92,11 +91,9 @@ class ToolOutputTruncatorTest {
         val result = ToolOutputTruncator.truncateTail(content, maxLines = 100, maxBytes = 10)
 
         assertTrue(result.truncated)
-        // 尾部 10 字节 = 第二行（3字×3字节+换行1字节=10字节），边界不切半个字符
+        // WHY: "第二行" is 9 UTF-8 bytes plus 1 byte for the preceding newline, so maxBytes=10 keeps only "第二行" without splitting a character.
         assertEquals("第二行", result.content)
     }
-
-    // ---- filterForAgent（统一入口：截断 + 导出 + 消费）----
 
     private fun tempDir(): File = Files.createTempDirectory("export").toFile()
 
@@ -109,7 +106,7 @@ class ToolOutputTruncatorTest {
         val result = ToolOutputTruncator.filterForAgent("ok\n", transfer, exportDir)
 
         assertEquals("ok\n", result)
-        assertFalse(transfer.exists()) // 未截断：传输文件消费后即删
+        assertFalse(transfer.exists())
         assertEquals(0, exportDir.listFiles()?.size)
     }
 
@@ -124,7 +121,7 @@ class ToolOutputTruncatorTest {
 
         assertTrue(result.contains("[Output truncated"))
         assertTrue(result.contains("[Full output: "))
-        assertFalse(transfer.exists()) // 零拷贝 move
+        assertFalse(transfer.exists())
         val exported = exportDir.listFiles()!!.single()
         assertEquals(big, exported.readText())
     }

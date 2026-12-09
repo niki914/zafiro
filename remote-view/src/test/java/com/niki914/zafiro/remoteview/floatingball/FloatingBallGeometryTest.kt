@@ -10,7 +10,6 @@ class FloatingBallGeometryTest {
         val screenWidth = 1080
         val cardWidth = 150
 
-        // 左半边中心点位于左侧
         assertEquals(
             DockSide.Left,
             FloatingBallGeometry.resolveDockSide(
@@ -19,7 +18,6 @@ class FloatingBallGeometryTest {
                 screenWidthPx = screenWidth
             ),
         )
-        // 右半边中心点位于右侧
         assertEquals(
             DockSide.Right,
             FloatingBallGeometry.resolveDockSide(
@@ -32,7 +30,6 @@ class FloatingBallGeometryTest {
 
     @Test
     fun computeCardStackOffsets_collapsed_stacksAtOriginWithCorrectZIndex() {
-        // 右侧贴边收起态：全部收拢在 0 处，最右侧的 Minimize (收起) 按钮在最顶层
         val rightStack = FloatingBallGeometry.computeCardStackOffsets(DockSide.Right, progress = 0f)
         assertEquals(0f, rightStack.jumpX.value, 0.001f)
         assertEquals(0f, rightStack.stopX.value, 0.001f)
@@ -41,7 +38,6 @@ class FloatingBallGeometryTest {
         assertEquals(2f, rightStack.stopZIndex, 0.001f)
         assertEquals(1f, rightStack.jumpZIndex, 0.001f)
 
-        // 左侧贴边收起态：全部收拢在 0 处，最左侧的 Jump (跳转) 按钮在最顶层
         val leftStack = FloatingBallGeometry.computeCardStackOffsets(DockSide.Left, progress = 0f)
         assertEquals(0f, leftStack.jumpX.value, 0.001f)
         assertEquals(0f, leftStack.stopX.value, 0.001f)
@@ -58,7 +54,6 @@ class FloatingBallGeometryTest {
         assertEquals(FloatingBallTokens.buttonStepDp.value, expanded.stopX.value, 0.001f)
         assertEquals(FloatingBallTokens.buttonStepDp.value * 2f, expanded.minimizeX.value, 0.001f)
 
-        // Minimize 按钮右边界必须严丝合缝匹配卡片内部内容宽度
         val innerContentWidth =
             FloatingBallTokens.expandedWidthDp.value - 2 * FloatingBallTokens.cardPaddingDp.value
         val rightEdge = expanded.minimizeX.value + FloatingBallTokens.buttonDiameterDp.value
@@ -72,7 +67,6 @@ class FloatingBallGeometryTest {
         assertEquals(FloatingBallTokens.buttonStepDp.value * 0.5f, half.stopX.value, 0.001f)
         assertEquals(FloatingBallTokens.buttonStepDp.value, half.minimizeX.value, 0.001f)
 
-        // 卡牌之间距离均匀递增
         val gap1 = half.stopX.value - half.jumpX.value
         val gap2 = half.minimizeX.value - half.stopX.value
         assertEquals(gap1, gap2, 0.001f)
@@ -101,7 +95,6 @@ class FloatingBallGeometryTest {
             ballWidthPx = ballWidth,
             escapeDistancePx = escapeDistance,
         )
-        // 右停靠稳定横坐标：离屏幕右边缘刚好 escapeDistance
         assertEquals(screenWidth - ballWidth - escapeDistance, rightDockX)
 
         val leftDockX = FloatingBallGeometry.calculateStableDockX(
@@ -110,7 +103,6 @@ class FloatingBallGeometryTest {
             ballWidthPx = ballWidth,
             escapeDistancePx = escapeDistance,
         )
-        // 左停靠稳定横坐标：离屏幕左边缘刚好 escapeDistance
         assertEquals(escapeDistance, leftDockX)
     }
 }

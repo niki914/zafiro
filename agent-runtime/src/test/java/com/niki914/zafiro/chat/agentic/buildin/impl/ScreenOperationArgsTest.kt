@@ -43,14 +43,12 @@ class ScreenOperationArgsTest {
         val result = parseArguments("""{"operation": "read", "delay_ms": 1000}""")
         assertTrue(result.isSuccess)
         val args = result.getOrThrow()
-        // Old delay_ms field maps to wait_mode "delay"
         assertEquals("delay", args.waitMode)
         assertEquals(1000L, args.waitMs)
     }
 
     @Test
     fun parse_backwardCompat_delayMsWithWaitMode() {
-        // When both old and new params are present, wait_mode wins
         val result = parseArguments(
             """{"operation": "tap", "token": "x_1", "delay_ms": 2000, "wait_mode": "stable"}"""
         )
