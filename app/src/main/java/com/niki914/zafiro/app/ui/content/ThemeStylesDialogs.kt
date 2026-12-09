@@ -23,7 +23,6 @@ internal fun ThemeStylesDialogs(
     styleOptions: List<ThemeStyleOption>,
     unifiedStyle: ThemeStyle?,
 ) {
-    // 统一风格单选弹窗
     ZafiroSingleChoiceDialog(
         visible = uiState.unifiedDialogVisible,
         onDismissRequest = { viewModel.sendIntent(ThemeStylesIntent.DismissUnifiedDialog) },
@@ -37,7 +36,6 @@ internal fun ThemeStylesDialogs(
         },
     )
 
-    // 单个部件单选弹窗
     val activePart = uiState.activePartDialog
     if (activePart != null) {
         val currentPartStyle = ThemeController.resolvedStyle(activePart)

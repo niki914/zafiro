@@ -22,10 +22,6 @@ import com.niki914.zafiro.app.ui.model.ConfigureViewModel
 import com.niki914.zafiro.app.ui.nav.TopBarActionSpec
 import com.niki914.zafiro.app.ui.settings.form.EditableSettingsDetailChrome
 
-/**
- * Model Configuration 一级页：System Prompt 卡片（点击进整页编辑）+ Saved Configuration 列表。
- * 编辑/新建走 SavedConfigDetailPage 二级页，Prompt 编辑走 PromptEditPage 二级页。
- */
 @Composable
 fun ModelConfigSettingsContent(
     onBack: () -> Unit,

@@ -147,7 +147,6 @@ internal fun ConversationHistoryPageContent(
         )
     }
 
-    // 底部选项单 (OptionSheet)：载入、分叉、重命名、删除
     OptionSheet(
         visible = sheetConversation != null && renamingConversation == null && deleteConfirmation == null,
         onDismissRequest = { sheetConversation = null },
@@ -235,7 +234,6 @@ internal fun ConversationHistoryPageContent(
         )
     }
 
-    // 重命名对话框 (ZafiroDialog)
     ConversationRenameDialog(
         conversation = renamingConversation,
         onDismissRequest = {
@@ -248,7 +246,6 @@ internal fun ConversationHistoryPageContent(
         },
     )
 
-    // 删除确认对话框 (ZafiroConfirmationDialog)
     ConversationDeleteConfirmationDialog(
         conversation = deleteConfirmation,
         onDismissRequest = {
@@ -261,7 +258,6 @@ internal fun ConversationHistoryPageContent(
         },
     )
 
-    // 批量删除确认对话框 (ZafiroConfirmationDialog)
     ConversationBatchDeleteConfirmationDialog(
         visible = uiState.showBatchDeleteConfirmation,
         count = uiState.selectedIds.size,
@@ -312,16 +308,13 @@ private fun ConversationHistoryListContent(
     val listState = rememberLazyListState()
     val overscrollController = rememberZafiroOverscrollController()
 
-    // 折叠信号取自列表自身的整数位置与刚体平移量：壳层累加量是手势增量之和，与真实位置有亚像素
-    // 差，而本页阈值为 0.dp，半像素正残差就会让背景板永久不透明；当列表项较少发生向上超滚时，
-    // 内容推入顶栏区，顶栏也需变实体遮挡，复原后随位移归零恢复透明。
+    // WHY: read exact LazyListState and negative overscroll offset because shell gesture deltas have subpixel drift at a 0.dp threshold and upward overscroll on short lists still enters the top bar.
     ReportTitleBarCollapsed {
         listState.firstVisibleItemIndex > 0 ||
             listState.firstVisibleItemScrollOffset > 0 ||
             overscrollController.overscrollOffset.value < 0f
     }
 
-    // 时间基准定时刷新：每 15 秒更新一次当前时间戳，驱动相对时间自然步进
     var currentTimeMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -364,8 +357,7 @@ private fun ConversationHistoryListContent(
             } else {
                 sections.forEach { section ->
                     val expanded = section.bucket !in collapsedBuckets
-                    // 一个 section = 一个 item：header 与它的行同住一个 item，折叠时靠 item
-                    // 自身的高度动画把下方 section 平滑拉上来（布局推挤，不是各行各自补间，故不会互相穿透）。
+                    // WHY: keep each section header and its rows in a single LazyColumn item so collapse animates container height without sibling items overlapping.
                     item(key = "section_${section.bucket}", contentType = "timeline_section") {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
@@ -445,18 +437,6 @@ private fun ConversationHistoryListContent(
 }
 }
 
-/**
- * 紧凑型会话行：
- * - 常态无卡片容器底色，文字直接呈现在背景上；
- * - 从主页面进入对话列表时，同一个会话短暂高亮（highlightPulseKey 触发 500ms 脉冲渐变）；
- * - 按下/长按时采用设置页同款 SettingsItemSurface 平滑渐变卡片圆角背景（G2CardShape(20.dp)）；
- * - 移除右侧 chevron，标题单行加宽；
- * - 标题右侧展示派生图标（Regenerate / Fork / Rewind）+ 相对更新时间，图标与时间浑然一体（同色、居右）；
- * - 置顶段里的行：独占容器底色 + 右上角只留时间（隐去图钉与派生前缀图标）；
- *   同一会话在时间桶里仍走普通样式，另用一个图钉标识它是置顶项。
- * - 预览单行截断，填满可用宽度，字体适度调小；
- * - 自动剥除重复的派生前缀。
- */
 @Composable
 private fun ConversationHistoryItem(
     conversation: ConversationSummary,
@@ -514,9 +494,7 @@ private fun ConversationHistoryItem(
             AnnotatedString(previewText)
         }
     }
-    // 置顶段独占样式：高亮底色 + 隐去派生前缀图标，右上角只留时间；
-    // 时间桶里的同一会话照旧普通样式，另用图钉标识它是置顶项。
-    // 派生前缀图标只服务 Fork / Rewind：重新生成由分支翻页器表达，不是图标。
+    // WHY: Regenerate is shown by branch pagination rather than a row icon, and pinned-section rows omit origin icons.
     val originKind = parsedTitle.originKind
         ?.takeIf { it != ConversationOriginKind.Regenerate }
     val originIcon =
@@ -541,7 +519,6 @@ private fun ConversationHistoryItem(
     }
 
     val cardShape = remember { G2CardShape(20.dp) }
-    // 选中态 = 描边 + 0.98 微缩，与 bukit 的 item 多选同构；置顶段的底色不动，靠描边区分选中。
     val selectionProgress by animateFloatAsState(
         targetValue = if (selected) 1f else 0f,
         animationSpec = tween(durationMillis = 250),
@@ -571,7 +548,7 @@ private fun ConversationHistoryItem(
         Modifier
     }
 
-    // 描边与底色都画在行外层：SettingsItemSurface 内部自带按压底色，边框放在它外层才不会被盖。
+    // WHY: draw pinned background and selection border on the outer Box so SettingsItemSurface press ripple/fill does not cover the border.
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -645,7 +622,6 @@ private fun ConversationHistoryItem(
                                         .size(13.dp),
                                 )
                             }
-                            // 时间桶里的置顶标识：与派生前缀图标、时间同色同大小
                             if (showPinBadge) {
                                 Icon(
                                     imageVector = Icons.Default.PushPin,
@@ -684,7 +660,6 @@ private fun ConversationHistoryItem(
 }
 
 private fun originKindToIcon(kind: ConversationOriginKind): ImageVector = when (kind) {
-    // 重新生成与 Fork 共用同一图标（前缀里剥出的 Regenerate 也走这里）
     ConversationOriginKind.Regenerate,
     ConversationOriginKind.Fork,
     -> Icons.AutoMirrored.Filled.CallSplit
@@ -692,7 +667,6 @@ private fun originKindToIcon(kind: ConversationOriginKind): ImageVector = when (
     ConversationOriginKind.Rewind -> Icons.AutoMirrored.Filled.Undo
 }
 
-/** 相对时间格式化（刚刚 / X分钟前 / X小时前 / 昨天 / 日期）。 */
 @Composable
 private fun formatRelativeTime(
     updatedAt: Long,
@@ -741,7 +715,6 @@ private fun isYesterday(time: Calendar, now: Calendar): Boolean {
     return sameDay(time, yesterday)
 }
 
-/** 时间线 section header（轻量文本行）：labelLarge 淡色标题 + 右 chevron，整行可点 toggle。 */
 @Composable
 private fun TimelineSectionHeader(
     title: String,
@@ -794,8 +767,6 @@ private fun TimelineSectionHeader(
     }
 }
 
-// ── 时间线分桶 ────────────────────────────────────────────────────────────
-
 enum class TimelineBucket { Pinned, Today, ThisWeek, ThisMonth, Older }
 
 private fun TimelineBucket.labelRes(): Int = when (this) {
@@ -817,7 +788,6 @@ private fun groupByTimeline(
 ): List<TimelineSection> {
     if (conversations.isEmpty()) return emptyList()
     val now = Calendar.getInstance()
-    // 置顶段：按 max(置顶时刻, 最后交互时刻) 倒序 —— 越晚置顶、或置顶后又有新消息的越靠前。
     val pinnedAtById = pinnedConversations.associate { it.id to it.pinnedAt }
     val pinned = conversations
         .mapNotNull { conversation ->

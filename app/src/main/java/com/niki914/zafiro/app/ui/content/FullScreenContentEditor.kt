@@ -19,11 +19,6 @@ import com.niki914.uikit.screen.zafiroActionButtonBottomPadding
 import com.niki914.uikit.screen.zafiroScreenBottomPadding
 import com.niki914.uikit.screen.zafiroScreenTopPadding
 
-/**
- * 整页内容编辑器骨架（infra）：描述文案 + 全页 TextField + 底部保存按钮 + 内联错误。
- * 从 SkillDetailContent 提取；Prompt 编辑页与 Skill 详情页共用。
- * 顶层 chrome（未保存确认、删除确认）仍由调用方经 [com.niki914.zafiro.app.ui.settings.form.EditableSettingsDetailChrome] 提供。
- */
 @Composable
 internal fun FullScreenContentEditor(
     description: String,
@@ -43,7 +38,7 @@ internal fun FullScreenContentEditor(
                 .padding(horizontal = SettingsDetailPageDefaults.HorizontalPadding)
                 .padding(
                     top = zafiroScreenTopPadding(SettingsDetailPageDefaults.VerticalPadding),
-                    // 底部预留 = 底部安全距离 + 按钮位高，与吸底按钮的 bottom 同源，避免最后一行被遮挡
+                    // WHY: reserve the bottom action button height so the last editor line is not obscured.
                     bottom = zafiroScreenBottomPadding() +
                             SettingsDetailPageDefaults.RootVerticalSpacing +
                             SettingsDetailPageDefaults.ActionButtonReservedHeight,

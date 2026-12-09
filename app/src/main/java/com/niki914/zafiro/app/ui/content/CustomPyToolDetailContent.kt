@@ -298,7 +298,6 @@ private fun CustomPyToolDeleteConfirmationDialog(
     )
 }
 
-/** 保存弹窗的文案与按钮配色：三态各一行，避免在 Composable 里堆 when 分支。 */
 private data class CustomPyToolSaveDialogSpec(
     val title: String,
     val body: String,
@@ -308,15 +307,6 @@ private data class CustomPyToolSaveDialogSpec(
     val message: String? = null,
 )
 
-/**
- * 保存进度弹窗：同一个框展示「校验中 → 成功 / 失败」。
- *
- * 流程只由 state（[CustomPyToolSaveProgress]）驱动，不用 effect：反射是秒级操作，
- * 旋转屏幕或重组都不能丢状态。
- *
- * 每个状态只有一个按钮，系统返回键等同那个按钮：
- * 校验中 = 取消（真取消，不写盘）、成功 = 完成（返回列表）、失败 = 关闭（留在原页）。
- */
 @Composable
 private fun CustomPyToolSaveProgressDialog(
     progress: CustomPyToolSaveProgress?,
@@ -324,7 +314,7 @@ private fun CustomPyToolSaveProgressDialog(
     onConfirmSucceeded: () -> Unit,
     onDismissFailed: () -> Unit,
 ) {
-    // 退场动画期间 progress 已置空，用最后一次的值渲染，避免标题与正文闪空
+    // WHY: retain the last non-null progress during exit animation so the dialog title and body do not flash empty.
     var retained by remember { mutableStateOf<CustomPyToolSaveProgress?>(null) }
     LaunchedEffect(progress) {
         if (progress != null) retained = progress
@@ -380,8 +370,6 @@ private fun CustomPyToolSaveProgressDialog(
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                         .padding(10.dp),
                 ) {
-                    // ToolResultText 自带高度上限、溢出才滚动、内容可长按选中复制，
-                    // 报错原文直接用这个共享组件，不另起一套选择逻辑
                     ToolResultText(
                         text = message,
                         style = MaterialTheme.typography.bodySmall.copy(
