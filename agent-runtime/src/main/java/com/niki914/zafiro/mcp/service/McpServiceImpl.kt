@@ -74,8 +74,7 @@ class McpServiceImpl(
             LOG_TAG,
             "starting MCP server on ${config.host}:${config.port} (tokenConfigured=${config.bearerToken.isNotBlank()})"
         )
-        // Ktor 引擎的 accept 循环跑在自己的 CoroutineScope 里，绑定失败会绕过这里的 try/catch
-        // 变成未捕获异常，落到 Thread.uncaughtExceptionHandler（release 下是 CrashRecorder）直接杀进程。
+        // WHY: Ktor's accept loop runs in its own CoroutineScope, so bind failures bypass try/catch and would hit Thread.uncaughtExceptionHandler without this handler.
         val engineScope = CoroutineScope(
             CoroutineExceptionHandler { _, throwable ->
                 Logger.e(LOG_TAG, "MCP server engine failed: ${throwable.message}", throwable)
@@ -87,7 +86,6 @@ class McpServiceImpl(
         )
         try {
             val engine = engineScope.embeddedServer(CIO, port = config.port, host = config.host) {
-                // Bearer Token 拦截验证：当且仅当配置了非空 token 时才强制校验；留空则直接放行
                 intercept(ApplicationCallPipeline.Plugins) {
                     val expectedToken = config.bearerToken.trim()
                     if (expectedToken.isNotEmpty()) {
@@ -108,7 +106,6 @@ class McpServiceImpl(
                     }
                 }
 
-                // 挂载官方 MCP Stateless Streamable HTTP 协议端点
                 mcpStatelessStreamableHttp(
                     path = "/mcp",
                     enableDnsRebindingProtection = (config.host == "127.0.0.1"),

@@ -11,7 +11,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 保护：手势与主副屏按键路由；副屏拦截全局逃逸按键；上一级成功时不调用 shell。
 class A11yDisplayPortTest {
 
     @Test
@@ -65,7 +64,8 @@ class A11yDisplayPortTest {
             true
         }
 
-        val status = port.inject(PointerAction.Key(3)) // KEYCODE_HOME
+        // WHY: 3 is KeyEvent.KEYCODE_HOME.
+        val status = port.inject(PointerAction.Key(3))
 
         assertTrue(status is ActionStatus.Failed)
         assertEquals("UNSUPPORTED_GLOBAL_KEY_ON_VIRTUAL_SCREEN", (status as ActionStatus.Failed).code)
@@ -80,7 +80,8 @@ class A11yDisplayPortTest {
             true
         }
 
-        val status = port.inject(PointerAction.Key(4)) // KEYCODE_BACK
+        // WHY: 4 is KeyEvent.KEYCODE_BACK.
+        val status = port.inject(PointerAction.Key(4))
 
         assertTrue(status is ActionStatus.Done)
         assertEquals("input -d 39 keyevent 4", lastCmd)

@@ -40,7 +40,6 @@ object EnvContextFormatter {
 
         val parts = mutableListOf<String>()
 
-        // 1. Built-in keys in canonical order
         if (config.keys.contains(RuntimeEnvContextConfig.KEY_DATE)) {
             parts += formatDate(timestamp, zoneId, locale)
         }
@@ -60,7 +59,6 @@ object EnvContextFormatter {
             }
         }
 
-        // 2. Custom variables (sorted by key for deterministic output)
         val customKeys = config.keys.filter {
             !isBuiltinKey(it) &&
                 config.variables.containsKey(it)
@@ -71,7 +69,6 @@ object EnvContextFormatter {
             parts += "$key: $value"
         }
 
-        // 3. Unknown keys (neither built-in nor in custom variables)
         val unknownKeys = config.keys.filter {
             !isBuiltinKey(it) &&
                 !config.variables.containsKey(it)

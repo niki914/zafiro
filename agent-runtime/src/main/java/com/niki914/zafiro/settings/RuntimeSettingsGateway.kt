@@ -46,7 +46,7 @@ interface RuntimeSettingsGateway {
         enabled: Boolean,
     ): RuntimeToolValidation?
 
-    // 组定义在 app 层，网关仅透传 groupId；校验由实现完成。
+    // WHY: group definitions live in the app module, so the gateway only forwards groupId.
     suspend fun setBuiltinToolGroupEnabled(
         groupId: String,
         enabled: Boolean,
