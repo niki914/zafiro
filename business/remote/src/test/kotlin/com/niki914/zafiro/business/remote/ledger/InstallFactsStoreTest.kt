@@ -106,6 +106,29 @@ class InstallFactsStoreTest {
             val json = JSONObject(File(directory, "install.json").readText())
             assertEquals("ledger-body", File(directory, "ledger.json").readText())
             assertEquals(INSTALL_KEYS, keys(json))
+            assertTrue(InstallFacts.isValidInstallId(json.getString("install_id")))
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+    @Test
+    fun `legacy v1 file without install_id upgrades in place preserving install facts`() {
+        val directory = createTempDirectory("install").toFile()
+        try {
+            val stamp = Instant.parse("2026-03-02T00:00:00Z").toEpochMilli()
+            File(directory, "install.json").writeText(installJson(stamp))
+            val facts = InstallFactsStore(directory).resolve(
+                firstInstallTimeMs = stamp,
+                lastUpdateTimeMs = Instant.parse("2026-10-26T00:00:00Z").toEpochMilli(),
+                versionCode = 16,
+                isDebug = false,
+                stampedChannel = TelemetryContract.CHANNEL_XPOSED_NAME,
+            )
+            assertEquals(TelemetryContract.CHANNEL_GITHUB_NAME, facts.firstChannel)
+            assertEquals(15, facts.firstVersionCode)
+            assertTrue(InstallFacts.isValidInstallId(facts.installId))
+            val persisted = JSONObject(File(directory, "install.json").readText())
+            assertEquals(facts.installId, persisted.getString("install_id"))
         } finally {
             directory.deleteRecursively()
         }
@@ -118,6 +141,7 @@ private val INSTALL_KEYS = setOf(
     "first_channel",
     "first_version_code",
     "install_day",
+    "install_id",
 )
 
 private fun installJson(stamp: Long): String {

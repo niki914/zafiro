@@ -20,6 +20,7 @@ import com.niki914.zafiro.api.AgentManager
 import com.niki914.zafiro.api.model.Attachment
 import com.niki914.zafiro.api.model.ConversationId
 import com.niki914.zafiro.api.model.DraftImage
+import com.niki914.zafiro.api.telemetry.Metrics
 import com.niki914.zafiro.app.R
 import com.niki914.zafiro.app.conversation.ConversationRepo
 import com.niki914.zafiro.business.application.ApplicationService
@@ -45,6 +46,7 @@ class TextActionActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Metrics.markColdStart("text_action")
 
         val selectedText = TextSelectionInput.parse(
             intent?.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)
@@ -131,6 +133,8 @@ class TextActionActivity : ComponentActivity() {
                 runOnUiThread { finish() }
                 return@launch
             }
+            Metrics.conversationCreate("text_action")
+            Metrics.featureUse("text_action")
 
             val agentManager = requireService<AgentManager>()
             val taskAgent = agentManager.createTaskAgent(isPersistent = true)

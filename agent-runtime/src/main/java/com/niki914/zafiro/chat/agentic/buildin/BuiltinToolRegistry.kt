@@ -24,6 +24,10 @@ class BuiltinToolRegistry(
     }
 
     companion object {
+        val defaultNames: Set<String> by lazy {
+            default().all().mapTo(HashSet()) { it.name }
+        }
+
         fun default(): BuiltinToolRegistry = BuiltinToolRegistry(
             listOf(
                 ExecutePythonBuiltin(),

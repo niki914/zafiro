@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.niki914.logging.Logger
 import com.niki914.uikit.button.ZafiroScrollToBottomButton
+import com.niki914.zafiro.api.telemetry.Metrics
+import com.niki914.zafiro.app.ui.home.composer.suggestion.SlashCategory
 import com.niki914.uikit.screen.ZafiroLocalBackdropContainer
 import com.niki914.uikit.screen.zafiroScreenTopPadding
 import com.niki914.uikit.scroll.ZafiroOverscrollContainer
@@ -331,6 +333,9 @@ internal fun HomePageContentBody(
                 visible = isSuggestionPanelVisible,
                 suggestions = matchingSuggestions,
                 onSelectSuggestion = { suggestion ->
+                    if (suggestion.category == SlashCategory.PROMPT) {
+                        Metrics.featureUse("quick_prompt")
+                    }
                     when (val action = suggestion.action) {
                         is SuggestionAction.Insert -> {
                             pendingSuggestionToApply = suggestion

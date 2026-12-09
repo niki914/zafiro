@@ -205,7 +205,7 @@
     <string name="ui_settings_about_telemetry_title">诊断与使用情况</string>
     <string name="ui_settings_about_telemetry_summary">发送匿名诊断数据，协助改进应用稳定性</string>
     <string name="ui_settings_about_telemetry_dialog_title">诊断与使用情况</string>
-    <string name="ui_settings_about_telemetry_dialog_text">发送匿名诊断与性能数据，协助排查故障并提升稳定性。\n\n绝不收集个人数据、对话内容或敏感凭据。</string>
+    <string name="ui_settings_about_telemetry_dialog_text">使用沙箱内随机安装标识，发送匿名诊断、性能及功能配置统计数据，协助排查故障并改进产品体验。\n\n绝不收集个人数据、对话内容、自定义名称或敏感凭据。</string>
     <string name="ui_settings_about_telemetry_dialog_positive">查看说明</string>
     <string name="ui_settings_about_telemetry_dialog_negative">完成</string>
     <string name="ui_settings_about_version">版本号</string>

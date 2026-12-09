@@ -1,6 +1,7 @@
 // githooks:ignore-file file-token-limit
 package com.niki914.zafiro.app.overlay
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
@@ -28,6 +29,7 @@ import com.niki914.zafiro.api.model.AgentState
 import com.niki914.zafiro.api.model.ApprovalDecision
 import com.niki914.zafiro.api.model.ApprovalRequest
 import com.niki914.zafiro.api.model.isRunning
+import com.niki914.zafiro.api.telemetry.Metrics
 import com.niki914.zafiro.api.text.PreviewMarkers
 import com.niki914.zafiro.app.MainActivity
 import com.niki914.zafiro.app.ui.model.ThemeController
@@ -50,6 +52,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
 // WHY: three constant-size WindowManager windows (ball, card, detail) avoid SurfaceFlinger resize tearing and tween artifacts.
+@SuppressLint("StaticFieldLeak")
 object FloatingBallOverlayManager {
 
     private const val TAG = "niki914_zafiro_FloatingBallOverlay"
@@ -313,6 +316,7 @@ object FloatingBallOverlayManager {
                     ) {
                         FloatingBallCollapsedBall(
                             onClick = {
+                                Metrics.featureUse("floating_ball")
                                 vmInstance.sendIntent(FloatingBallIntent.RequestExpand)
                             },
                         )

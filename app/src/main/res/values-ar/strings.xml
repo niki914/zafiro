@@ -215,7 +215,7 @@
     <string name="ui_settings_about_telemetry_title">التشخيص والاستخدام</string>
     <string name="ui_settings_about_telemetry_summary">إرسال بيانات تشخيص مجهولة للمساعدة في تحسين الاستقرار</string>
     <string name="ui_settings_about_telemetry_dialog_title">التشخيص والاستخدام</string>
-    <string name="ui_settings_about_telemetry_dialog_text">يُرسل بيانات تشخيص وأداء مجهولة للمساعدة في تتبّع الأعطال وتحسين الاستقرار.\n\nلا يجمع بيانات شخصية ولا محتوى المحادثات ولا بيانات اعتماد حساسة.</string>
+    <string name="ui_settings_about_telemetry_dialog_text">يستخدم معرّف تثبيت عشوائيًا محليًا لإرسال بيانات تشخيص وأداء وإحصاءات استخدام الميزات والإعدادات بشكل مجهول للمساعدة في تتبّع الأعطال وتحسين الاستقرار.\n\nلا يجمع أبدًا بيانات شخصية ولا محتوى المحادثات ولا الأسماء المخصّصة ولا بيانات اعتماد حساسة.</string>
     <string name="ui_settings_about_telemetry_dialog_positive">عرض الشرح</string>
     <string name="ui_settings_about_telemetry_dialog_negative">تم</string>
     <string name="ui_settings_about_version">الإصدار</string>

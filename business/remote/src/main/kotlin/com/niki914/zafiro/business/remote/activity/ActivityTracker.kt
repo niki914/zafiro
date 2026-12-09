@@ -17,7 +17,7 @@ internal class ActivityTracker(
     private val versionCode: Int,
     private val scope: CoroutineScope,
     private val onActive: (suspend () -> Unit)? = null,
-    private val onColdStart: (suspend () -> Unit)? = null,
+    private val onColdStartFallback: (() -> Unit)? = null,
     private val telemetryEnabledProvider: suspend () -> Boolean = { true },
 ) : DefaultLifecycleObserver {
     private var observing = false
@@ -27,10 +27,6 @@ internal class ActivityTracker(
     @MainThread
     fun attach() {
         markToday()
-        scope.launch {
-            runCatchingCancellable { onColdStart?.invoke() }
-                .onFailure { error -> Logger.w(LOG_TAG, "冷启动回调执行失败", error) }
-        }
         if (observing) return
         val registered = runCatchingCancellable {
             ProcessLifecycleOwner.get().lifecycle.addObserver(this)
@@ -44,6 +40,7 @@ internal class ActivityTracker(
         foregroundStartMs = SystemClock.elapsedRealtime()
         if (isColdStart) {
             isColdStart = false
+            onColdStartFallback?.invoke()
         } else {
             scope.launch {
                 if (!telemetryEnabledProvider()) return@launch

@@ -63,6 +63,7 @@ internal object TelemetryPayload {
         root.put("app", app)
 
         val install = JSONObject()
+        install.put("install_id", installFacts.installId.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
         install.put("first_channel", installFacts.firstChannel)
         install.put("first_version_code", installFacts.firstVersionCode ?: JSONObject.NULL)
         install.put("install_day", installFacts.installDay)
@@ -151,6 +152,7 @@ internal class TelemetrySender(
     private val signalsProvider: () -> DeviceSignals,
     private val appLangProvider: () -> String? = { ReportedAppLanguage.read() },
     private val clock: Clock = Clock.systemUTC(),
+    private val envelopeCustomProvider: suspend () -> Map<String, CustomValue> = { emptyMap() },
 ) {
     constructor(
         http: OkHttpClient,
@@ -253,13 +255,20 @@ internal class TelemetrySender(
             val profile = DeviceProfileReader.read(signalsProvider(), nowMs)
             val installFacts = installFactsProvider()
             val installer = installerProvider()
+            val dynamicEnvelopeCustom = runCatchingCancellable { envelopeCustomProvider() }
+                .getOrDefault(emptyMap())
+            val mergedSnapshot = if (dynamicEnvelopeCustom.isEmpty()) {
+                snapshot
+            } else {
+                snapshot.copy(envelopeCustom = snapshot.envelopeCustom + dynamicEnvelopeCustom)
+            }
 
-            val candidates = snapshot.days.take(TelemetryContract.LIMIT_DAYS_MAX)
+            val candidates = mergedSnapshot.days.take(TelemetryContract.LIMIT_DAYS_MAX)
             var batchCount = candidates.size
             var payload = ""
             var payloadBytes = ByteArray(0)
             while (batchCount > 0) {
-                val batchSnapshot = snapshot.copy(days = candidates.take(batchCount))
+                val batchSnapshot = mergedSnapshot.copy(days = candidates.take(batchCount))
                 payload = TelemetryPayload.build(
                     snapshot = batchSnapshot,
                     today = today,
@@ -280,7 +289,7 @@ internal class TelemetrySender(
             }
 
             val batchPages = candidates.take(batchCount)
-            val batchSnapshot = snapshot.copy(days = batchPages)
+            val batchSnapshot = mergedSnapshot.copy(days = batchPages)
 
             val request = Request.Builder()
                 .url("$baseUrl/v1/usage")

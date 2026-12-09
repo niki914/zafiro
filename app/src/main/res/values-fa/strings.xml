@@ -207,7 +207,7 @@
     <string name="ui_settings_about_telemetry_title">تشخیص و میزان استفاده</string>
     <string name="ui_settings_about_telemetry_summary">فرستادن داده تشخیص ناشناس برای بهتر شدن پایداری</string>
     <string name="ui_settings_about_telemetry_dialog_title">تشخیص و میزان استفاده</string>
-    <string name="ui_settings_about_telemetry_dialog_text">داده تشخیص و کارایی را به‌صورت ناشناس می‌فرستد تا خرابی‌ها پیدا شوند و پایداری بهتر شود.\n\nهرگز داده شخصی، متن گفتگو یا اطلاعات حساس را جمع نمی‌کند.</string>
+    <string name="ui_settings_about_telemetry_dialog_text">از یک شناسه نصب تصادفی محلی برای ارسال ناشناس داده‌های تشخیص، کارایی و آمار استفاده از قابلیت‌ها و پیکربندی جهت رفع خطا و بهبود پایداری استفاده می‌کند.\n\nهرگز داده شخصی، متن گفتگو، نام‌های سفارشی یا اطلاعات حساس را جمع نمی‌کند.</string>
     <string name="ui_settings_about_telemetry_dialog_positive">دیدن توضیح</string>
     <string name="ui_settings_about_telemetry_dialog_negative">تمام</string>
     <string name="ui_settings_about_version">نسخه</string>

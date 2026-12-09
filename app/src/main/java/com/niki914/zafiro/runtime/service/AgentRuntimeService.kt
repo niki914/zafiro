@@ -71,6 +71,7 @@ class AgentRuntimeService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        Metrics.markColdStart("service")
         when (intent?.action) {
             ResidentNotificationBuilder.ACTION_STOP -> {
                 Logger.i(LOG_TAG, "Resident notification: Stop clicked")
@@ -105,6 +106,9 @@ class AgentRuntimeService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? {
         if (!validateCaller()) return null
+        val callingPackages = packageManager.getPackagesForUid(Binder.getCallingUid())
+        val isHost = callingPackages?.any { HostApp.fromPackageName(it) != null } == true
+        Metrics.markColdStart(if (isHost) "assistant" else "service")
         boundClientsCount++
         return StubImpl()
     }
@@ -231,7 +235,7 @@ class AgentRuntimeService : Service() {
                 agentManager.main
             }
             targetAgent.updateDraft { it.copy(text = q, images = emptyList(), files = emptyList()) }
-            when (targetAgent.stream()) {
+            when (targetAgent.stream("takeover")) {
                 TurnStart.Busy -> {
                     Logger.i(LOG_TAG, "submit preempting activeTurn isolated=$isIsolated")
                     // WHY: register activeTurn before starting job so a fast failure cleanup cannot race and clear it first.
@@ -651,7 +655,7 @@ internal suspend fun preemptPreviousTurn(
             return@repeat
         }
         val streamStartMs = System.currentTimeMillis()
-        val result = agent.stream()
+        val result = agent.stream("takeover")
         Logger.i(
             PREEMPT_TAG,
             "preempt stage attempt=${attempt + 1} stopWaitMs=$stopWaitMs " +

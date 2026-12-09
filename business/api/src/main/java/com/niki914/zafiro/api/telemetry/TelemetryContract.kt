@@ -3,20 +3,21 @@ package com.niki914.zafiro.api.telemetry
 // WHY: every entry must remain a single-line literal matching telemetry-contract/contract.yaml for contract check scripts.
 object TelemetryContract {
     const val SCHEMA_VERSION = 1
-    const val CONTRACT_VERSION = 1
+    const val CONTRACT_VERSION = 2
 
-    const val LIMIT_BODY_BYTES = 32768
+    const val LIMIT_BODY_BYTES = 65536
     const val LIMIT_DAYS_MIN = 1
     const val LIMIT_DAYS_MAX = 8
-    const val LIMIT_COUNTS_PER_DAY = 64
-    const val LIMIT_FIRSTS_PER_DAY = 64
-    const val LIMIT_UNPLANNED_EVENTS_PER_DAY = 8
+    const val LIMIT_COUNTS_PER_DAY = 256
+    const val LIMIT_FIRSTS_PER_DAY = 128
+    const val LIMIT_UNPLANNED_EVENTS_PER_DAY = 32
     const val LIMIT_NAME_LENGTH = 40
+    const val LIMIT_LABEL_LENGTH = 80
     const val LIMIT_COUNT_N_MIN = 1
     const val LIMIT_COUNT_N_MAX = 1000000
-    const val LIMIT_CUSTOM_KEYS = 16
-    const val LIMIT_CUSTOM_UNDECLARED_KEYS = 8
-    const val LIMIT_CUSTOM_STRING_LENGTH = 40
+    const val LIMIT_CUSTOM_KEYS = 64
+    const val LIMIT_CUSTOM_UNDECLARED_KEYS = 32
+    const val LIMIT_CUSTOM_STRING_LENGTH = 80
     const val LIMIT_BRAND_LENGTH = 64
     const val LIMIT_MODEL_LENGTH = 64
     const val LIMIT_INSTALLER_LENGTH = 100
@@ -31,6 +32,7 @@ object TelemetryContract {
     const val LIMIT_APP_LANG_LENGTH = 16
     const val LIMIT_LOCALE_REGION_LENGTH = 2
     const val LIMIT_DAY_KEY_LENGTH = 36
+    const val LIMIT_INSTALL_ID_LENGTH = 36
     const val LIMIT_ACTIVITY_WINDOW_DAYS = 8
     const val LIMIT_CLIENT_RETENTION_PAST_DAYS = 7
     const val LIMIT_CLOCK_ROLLBACK_DAYS = 8
@@ -67,6 +69,6 @@ object TelemetryContract {
     const val SCREEN_DENSITY_BUCKETS = "mdpi:160,hdpi:240,xhdpi:320,xxhdpi:480,xxxhdpi:640"
     const val BUILD_TYPES = "release,debug"
     const val PROFILE_FIELDS = "api_level,brand,model,abi,ram_gb,screen_class,lang,app_lang,locale_region,tz_id,tz_offset_min,installer"
-    const val EVENT_COUNT = 10
-    const val CUSTOM_KEY_COUNT = 1
+    const val EVENT_COUNT = 30
+    const val CUSTOM_KEY_COUNT = 26
 }

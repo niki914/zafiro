@@ -12,6 +12,7 @@ import androidx.core.os.LocaleListCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.niki914.logging.Logger
 import com.niki914.uikit.infra.GlobalTouchDispatcher
+import com.niki914.zafiro.api.telemetry.Metrics
 import com.niki914.zafiro.app.crash.CrashRecorder
 import com.niki914.zafiro.app.ui.ZafiroApp
 import com.niki914.zafiro.app.ui.model.AppLaunchDecision
@@ -44,6 +45,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        Metrics.markColdStart("launcher")
         enableEdgeToEdge()
 
         requireService<ApplicationService>()

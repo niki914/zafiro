@@ -205,7 +205,7 @@
     <string name="ui_settings_about_telemetry_title">診斷與使用情況</string>
     <string name="ui_settings_about_telemetry_summary">發送匿名診斷數據，協助改進應用穩定性</string>
     <string name="ui_settings_about_telemetry_dialog_title">診斷與使用情況</string>
-    <string name="ui_settings_about_telemetry_dialog_text">發送匿名診斷與效能數據，協助排查故障並提升穩定性。\n\n絕不收集個人數據、對話內容或敏感憑證。</string>
+    <string name="ui_settings_about_telemetry_dialog_text">使用沙盒內隨機安裝識別碼，發送匿名診斷、效能與功能設定統計數據，協助排查故障並提升穩定性。\n\n絕不收集個人數據、對話內容、自訂名稱或敏感憑證。</string>
     <string name="ui_settings_about_telemetry_dialog_positive">查看說明</string>
     <string name="ui_settings_about_telemetry_dialog_negative">完成</string>
     <string name="ui_settings_about_version">版本</string>

@@ -6,9 +6,13 @@ internal class PermissionEngine(
     private val currentApi: Int,
     private val handlers: Map<Channel, ChannelHandler>,
 ) {
-    fun status(permission: Permission): PermissionState {
+    fun status(
+        permission: Permission,
+        channels: List<Channel> = handlers.keys.toList(),
+    ): PermissionState {
         var fallback: PermissionState = PermissionState.UNKNOWN
-        for ((_, handler) in handlers) {
+        for (channel in channels) {
+            val handler = handlers[channel] ?: continue
             when (val s = handler.status(permission)) {
                 PermissionState.GRANTED -> return PermissionState.GRANTED
                 PermissionState.UNKNOWN -> Unit

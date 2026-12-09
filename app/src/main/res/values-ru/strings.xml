@@ -200,7 +200,7 @@
     <string name="ui_settings_about_telemetry_title">Диагностика и использование</string>
     <string name="ui_settings_about_telemetry_summary">Отправка анонимных данных диагностики для повышения стабильности</string>
     <string name="ui_settings_about_telemetry_dialog_title">Диагностика и использование</string>
-    <string name="ui_settings_about_telemetry_dialog_text">Отправка анонимных данных диагностики и производительности для устранения неполадок и повышения стабильности.\n\nЛичные данные, диалоги и конфиденциальные учетные данные никогда не собираются.</string>
+    <string name="ui_settings_about_telemetry_dialog_text">Использует случайный локальный идентификатор установки для отправки анонимных данных диагностики, производительности и статистики использования функций и настроек для повышения стабильности.\n\nЛичные данные, диалоги, пользовательские имена и конфиденциальные учётные данные никогда не собираются.</string>
     <string name="ui_settings_about_telemetry_dialog_positive">Документация</string>
     <string name="ui_settings_about_telemetry_dialog_negative">Готово</string>
     <string name="ui_settings_about_version">Версия</string>

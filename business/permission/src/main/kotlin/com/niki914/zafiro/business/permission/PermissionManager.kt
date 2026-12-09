@@ -43,7 +43,7 @@ class PermissionManagerImpl(
     )
 
     override fun status(permission: Permission): PermissionState =
-        engine.status(permission)
+        engine.status(permission, defaultChain(permission))
 
     override suspend fun request(permission: Permission): PermissionResult =
         engine.request(permission, defaultChain(permission))

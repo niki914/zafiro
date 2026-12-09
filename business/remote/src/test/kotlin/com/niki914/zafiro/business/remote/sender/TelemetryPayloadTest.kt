@@ -44,6 +44,7 @@ class TelemetryPayloadTest {
             firstChannel = TelemetryContract.CHANNEL_GITHUB_NAME,
             firstVersionCode = null,
             installDay = "2026-10-25",
+            installId = "9f3b1c2e-8a4d-4e7b-9c12-6f8a0d3b5e21",
         )
 
         val profile = DeviceProfile(
@@ -85,6 +86,7 @@ class TelemetryPayloadTest {
         assertTrue(app.isNull("app_lang"))
 
         val install = root.getJSONObject("install")
+        assertEquals("9f3b1c2e-8a4d-4e7b-9c12-6f8a0d3b5e21", install.getString("install_id"))
         assertEquals(TelemetryContract.CHANNEL_GITHUB_NAME, install.getString("first_channel"))
         assertTrue(install.isNull("first_version_code"))
         assertEquals("2026-10-25", install.getString("install_day"))
@@ -143,6 +145,7 @@ class TelemetryPayloadTest {
             firstChannel = TelemetryContract.CHANNEL_GITHUB_NAME,
             firstVersionCode = null,
             installDay = "2026-10-25",
+            installId = "9f3b1c2e-8a4d-4e7b-9c12-6f8a0d3b5e21",
         )
 
         val profile = DeviceProfile(

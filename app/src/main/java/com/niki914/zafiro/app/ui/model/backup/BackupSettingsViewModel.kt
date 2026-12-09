@@ -2,6 +2,7 @@ package com.niki914.zafiro.app.ui.model.backup
 
 import androidx.lifecycle.viewModelScope
 import com.niki914.uikit.base.ComposeMVIViewModel
+import com.niki914.zafiro.api.telemetry.Metrics
 import com.niki914.zafiro.app.R
 import com.niki914.zafiro.backup.BackupGroup
 import com.niki914.zafiro.backup.BackupStrategy
@@ -161,6 +162,7 @@ class BackupSettingsViewModel internal constructor(
             when (outcome) {
                 ImportOutcome.Cancelled -> finishCancelled(BackupSheetKind.Import)
                 ImportOutcome.Success -> {
+                    Metrics.featureUse("backup_import")
                     discardImport()
                     val current = currentState.sheet ?: return@launch
                     updateState { copy(sheet = current.copy(phase = BackupSheetPhase.RestartRequired)) }
@@ -233,6 +235,7 @@ class BackupSettingsViewModel internal constructor(
     private fun saveCompleted() {
         val sheet = currentState.sheet ?: return
         if (sheet.phase != BackupSheetPhase.Restoring || sheet.kind != BackupSheetKind.Export) return
+        Metrics.featureUse("backup_export")
         discardExport()
         updateState { copy(sheet = null, failure = null) }
         sendEffect(BackupSettingsEffect.ShowToast(R.string.ui_backup_export_done))

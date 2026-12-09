@@ -205,7 +205,7 @@
     <string name="ui_settings_about_telemetry_title">診断と使用状況</string>
     <string name="ui_settings_about_telemetry_summary">匿名の診断データを送信して安定性向上を支援</string>
     <string name="ui_settings_about_telemetry_dialog_title">診断と使用状況</string>
-    <string name="ui_settings_about_telemetry_dialog_text">匿名の診断とパフォーマンスデータを送信し、問題のトラブルシューティングと安定性の向上を支援します。\n\n個人データ、会話内容、機密認証情報は一切収集しません。</string>
+    <string name="ui_settings_about_telemetry_dialog_text">サンドボックス内のランダムなインストールIDを使用し、問題のトラブルシューティングと安定性向上のため、匿名の診断・パフォーマンス・機能設定の利用統計を送信します。\n\n個人データ、会話内容、カスタム名、機密認証情報は一切収集しません。</string>
     <string name="ui_settings_about_telemetry_dialog_positive">ドキュメントを表示</string>
     <string name="ui_settings_about_telemetry_dialog_negative">完了</string>
     <string name="ui_settings_about_version">バージョン</string>

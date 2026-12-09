@@ -20,7 +20,7 @@ internal class ShizukuHandler(
     override fun status(permission: Permission): PermissionState {
         if (!permission.isSupported) return PermissionState.UNAVAILABLE
         return when (permission) {
-            Permission.ROOT, Permission.SHIZUKU -> {
+            Permission.SHIZUKU -> {
                 if (!client.isBinderAlive) {
                     Logger.d(TAG, "status($permission): binder not alive -> UNAVAILABLE")
                     return PermissionState.UNAVAILABLE
@@ -59,7 +59,7 @@ internal class ShizukuHandler(
             if (!authorized) return PermissionState.DENIED_BY_USER
         }
 
-        if (permission == Permission.ROOT || permission == Permission.SHIZUKU) {
+        if (permission == Permission.SHIZUKU) {
             return PermissionState.GRANTED
         }
         val mechanism = PermissionSpec.appLevelMechanism(permission, Build.VERSION.SDK_INT)
@@ -87,8 +87,7 @@ internal class ShizukuHandler(
     }
 
     private val Permission.isSupported: Boolean
-        get() = this == Permission.ROOT ||
-                this == Permission.SHIZUKU ||
+        get() = this == Permission.SHIZUKU ||
                 isAppLevelGrantable(accessibilityService != null)
 
     companion object {
