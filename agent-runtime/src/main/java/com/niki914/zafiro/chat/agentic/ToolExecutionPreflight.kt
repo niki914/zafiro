@@ -40,7 +40,7 @@ class ToolExecutionPreflight(
     },
     private val sandboxRootsProvider: () -> Set<String> = ::defaultSandboxRoots,
 ) {
-    // WHY: root sessions implicitly inject "su" as a match candidate so default \bsu\b rules can block root execution.
+    // WHY: root sessions implicitly inject SU_TOKEN as a match candidate so default \bsu\b rules can block root execution.
     suspend fun evaluate(
         command: String,
         toolName: String,
