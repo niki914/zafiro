@@ -46,7 +46,8 @@ class CoroutinesExtTest {
 
     @Test
     fun runCatchingCancellable_rethrowsInterruptedExceptionAndRestoresInterruptStatus() {
-        Thread.interrupted() // 清空可能残留的中断状态
+        // WHY: clear pre-existing interrupt flag before asserting runCatchingCancellable restores it.
+        Thread.interrupted()
         try {
             runCatchingCancellable {
                 throw InterruptedException("thread interrupted")
@@ -56,7 +57,8 @@ class CoroutinesExtTest {
             assertTrue(e is InterruptedException)
             assertTrue(Thread.currentThread().isInterrupted)
         } finally {
-            Thread.interrupted() // 测试收尾清理中断状态
+            // WHY: clear thread interrupt flag after test so subsequent tests on this thread are unaffected.
+            Thread.interrupted()
         }
     }
 

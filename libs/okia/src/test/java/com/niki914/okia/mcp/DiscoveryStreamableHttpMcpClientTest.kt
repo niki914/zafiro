@@ -20,10 +20,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-/**
- * 2026-07-28 客户端测试：server/discover 握手形态（_meta 自包含元数据）、
- * 版本协商、tools/list 与 tools/call 的 _meta 携带、探测回退信号。
- */
 class DiscoveryStreamableHttpMcpClientTest {
 
     private lateinit var server: MockWebServer
@@ -96,8 +92,6 @@ class DiscoveryStreamableHttpMcpClientTest {
                     """"capabilities":{"tools":{}},"ttlMs":0,"cacheScope":"private"}"""
     }
 
-    // ── server/discover 形态 ─────────────────────────────────────────────
-
     @Test
     fun `discover request carries self-contained meta metadata`() = runBlocking {
         server.dispatcher = discoverServer()
@@ -150,8 +144,6 @@ class DiscoveryStreamableHttpMcpClientTest {
         val tools = client.discoverTools(mcpServer())
         assertEquals(listOf("a", "b"), tools.map { it.name })
     }
-
-    // ── probe ────────────────────────────────────────────────────────────
 
     @Test
     fun `probe returns true when server advertises the version`() = runBlocking {
@@ -209,9 +201,7 @@ class DiscoveryStreamableHttpMcpClientTest {
 
     @Test
     fun `probe discards stale session and retries once after session termination`() = runBlocking {
-        // 服务器重启后的陈旧 session id：第一次 server/discover 拿到 -32000 session
-        // 类错误 → 丢弃旧会话重试；第二次（无会话）成功。此前会一直携带失效 id，
-        // 只能重建整个 Okia 实例恢复。
+        // WHY: a stale session ID after server restart must be discarded on -32000 so the retry omits mcp-session-id.
         var i = 0
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
@@ -231,7 +221,6 @@ class DiscoveryStreamableHttpMcpClientTest {
 
     @Test
     fun `probe returns false on envelope or parameter rejection`() = runBlocking {
-        // -32602 (Invalid params, 如信封缺少 clientCapabilities) 回退 legacy
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val body = Json.parseToJsonElement(request.body.peek().readUtf8()).jsonObject
@@ -243,7 +232,6 @@ class DiscoveryStreamableHttpMcpClientTest {
 
     @Test
     fun `probe returns false on http 4xx error`() = runBlocking {
-        // 服务端直接回 HTTP 400/404/405 等拒绝信封
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse =
                 MockResponse().setResponseCode(400).setBody("Bad Request")
@@ -253,7 +241,6 @@ class DiscoveryStreamableHttpMcpClientTest {
 
     @Test
     fun `probe propagates internal server errors`() = runBlocking {
-        // -32603 内部错误不属于协议协商拒绝，必须向外传播
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val body = Json.parseToJsonElement(request.body.peek().readUtf8()).jsonObject
@@ -268,8 +255,6 @@ class DiscoveryStreamableHttpMcpClientTest {
         assertNotNull(e)
         assertEquals(-32603, e!!.jsonRpcCode)
     }
-
-    // ── tools/call ───────────────────────────────────────────────────────
 
     @Test
     fun `call tool carries meta and arguments`() = runBlocking {
@@ -331,12 +316,11 @@ class DiscoveryStreamableHttpMcpClientTest {
         assertEquals("octocat", req.getHeader("Mcp-Param-owner"))
         assertEquals("hello-world", req.getHeader("Mcp-Param-repo"))
         assertEquals("42", req.getHeader("Mcp-Param-Count"))
-        // 非 ASCII 及带末尾空格的字符串经由 =?base64?...?= sentinel 包装
+        // WHY: non-ASCII or trailing-whitespace header values are wrapped in =?base64?...?= sentinel.
         val msgHeader = req.getHeader("Mcp-Param-Msg")
         assertNotNull(msgHeader)
         assertTrue(msgHeader!!.startsWith("=?base64?"))
         assertTrue(msgHeader.endsWith("?="))
-        // 未注解 x-mcp-header 的参数不生成对应请求头
         assertNull(req.getHeader("Mcp-Param-plain"))
     }
 }

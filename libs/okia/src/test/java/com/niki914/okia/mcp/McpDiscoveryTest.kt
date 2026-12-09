@@ -14,16 +14,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * MCP 发现状态机测试（T9b-2）：状态转换（Idle → Discovering → Available /
- * Failed / UsingStaleCache）、注册幂等（覆盖 / 消失移除）、fingerprint 报告、
- * 冲突（DuplicateInServer）、并发刷新、取消传播。
- * 测试断言公开面可观察行为（快照字段 / registry 内容 / 刷新结果），
- * 不依赖实现内部结构。
- */
 class McpDiscoveryTest {
-
-    // ── fixtures ───────────────────────────────────────────────────────────
 
     private class FakeClient : McpClient {
         var tools: (name: String) -> List<McpDiscoveredTool> = { emptyList() }
@@ -62,10 +53,6 @@ class McpDiscoveryTest {
         registry: DefaultToolRegistry = DefaultToolRegistry()
     ) = McpDiscovery(client, servers = { servers }, registry = { registry })
 
-    // ── 初始状态 ───────────────────────────────────────────────────────────
-
-    // ── 刷新成功 ───────────────────────────────────────────────────────────
-
     @Test
     fun refreshSuccessRegistersToolsAndUpdatesState() = runTest {
         val registry = DefaultToolRegistry()
@@ -85,7 +72,6 @@ class McpDiscoveryTest {
         assertNotNull(state.fingerprint)
         assertEquals(1, state.discoveredToolCount)
         assertEquals("search", state.tools.single().name)
-        // 注册进 registry：线缆名 = mcp__server__tool，name = 原始工具名，kind = Mcp(server)，元数据透传
         val registered = registry.find("mcp__docs__search")
         assertNotNull(registered)
         assertEquals("search", registered!!.descriptor.name)
@@ -110,7 +96,7 @@ class McpDiscoveryTest {
         d.refresh()
 
         assertNotNull(registry.find("mcp__a__keep"))
-        assertNull(registry.find("mcp__a__gone")) // 消失的工具被移除
+        assertNull(registry.find("mcp__a__gone"))
     }
 
     @Test
@@ -134,10 +120,8 @@ class McpDiscoveryTest {
         val d = discovery(client, listOf(server("a")), registry)
         d.refresh()
         d.refresh()
-        assertEquals(1, registry.snapshot().size) // 幂等：不重复注册
+        assertEquals(1, registry.snapshot().size)
     }
-
-    // ── fingerprint ────────────────────────────────────────────────────────
 
     @Test
     fun fingerprintIsStableForSameToolSetAndChangesWithTools() = runTest {
@@ -146,17 +130,13 @@ class McpDiscoveryTest {
         client.tools = { listOf(tool("x", "d1"), tool("y")) }
         d.refresh()
         val first = d.current().servers.getValue("a").fingerprint
-        // 相同工具集（顺序无关）
         client.tools = { listOf(tool("y"), tool("x", "d1")) }
         d.refresh()
         assertEquals(first, d.current().servers.getValue("a").fingerprint)
-        // 工具集变化
         client.tools = { listOf(tool("x", "d2")) }
         d.refresh()
         assertTrue(first != d.current().servers.getValue("a").fingerprint)
     }
-
-    // ── 刷新失败 ───────────────────────────────────────────────────────────
 
     @Test
     fun refreshFailureWithoutCacheIsFailed() = runTest {
@@ -178,7 +158,7 @@ class McpDiscoveryTest {
         val registry = DefaultToolRegistry()
         val client = FakeClient().apply { tools = { listOf(tool("t")) } }
         val d = discovery(client, listOf(server("a")), registry)
-        d.refresh() // 成功：有缓存
+        d.refresh()
 
         client.error = { McpProtocolException("down again") }
         val result = d.refresh()
@@ -187,9 +167,9 @@ class McpDiscoveryTest {
         val state = d.current().servers.getValue("a")
         assertEquals(McpDiscoveryState.UsingStaleCache, state.state)
         assertEquals("down again", state.errorMessage)
-        assertNotNull(state.lastSuccessAtMillis) // 保留上次成功时间
-        assertEquals(listOf("t"), state.tools.map { it.name }) // 旧工具快照保留
-        assertNotNull(registry.find("mcp__a__t")) // 旧注册保留可用
+        assertNotNull(state.lastSuccessAtMillis)
+        assertEquals(listOf("t"), state.tools.map { it.name })
+        assertNotNull(registry.find("mcp__a__t"))
     }
 
     @Test
@@ -204,8 +184,6 @@ class McpDiscoveryTest {
         assertEquals(fp, d.current().servers.getValue("a").fingerprint)
     }
 
-    // ── enabled=false ──────────────────────────────────────────────────────
-
     @Test
     fun disabledServerIsNotDiscovered() = runTest {
         val registry = DefaultToolRegistry()
@@ -214,14 +192,12 @@ class McpDiscoveryTest {
         val result = d.refresh()
 
         assertEquals(listOf("a"), result.refreshedServers)
-        assertTrue(client.discovered.none { it == "b" }) // 跳过，不连接
+        assertTrue(client.discovered.none { it == "b" })
         assertEquals(McpDiscoveryState.Idle, d.current().servers.getValue("b").state)
     }
 
     @Test
     fun disabledServerToolsAreUnregisteredAndServerNotConnected() = runTest {
-        // 状态转换：enabled → disabled → refresh。工具注销（disabled = 不暴露、
-        // 不可调用），服务器不被连接；discovery snapshot / fingerprint 保留。
         val registry = DefaultToolRegistry()
         val client = FakeClient().apply { tools = { listOf(tool("t")) } }
         val servers = mutableListOf(server("a"), server("b"))
@@ -230,16 +206,14 @@ class McpDiscoveryTest {
         assertNotNull(registry.find("mcp__a__t"))
         assertNotNull(registry.find("mcp__b__t"))
 
-        servers[1] = server("b", enabled = false) // 禁用 b
+        servers[1] = server("b", enabled = false)
         client.discovered.clear()
         val result = d.refresh()
 
-        // b 的工具从 registry 注销，a 不受影响；b 不被连接
         assertNull(registry.find("mcp__b__t"))
         assertNotNull(registry.find("mcp__a__t"))
         assertTrue(client.discovered.none { it == "b" })
         assertEquals(listOf("a"), result.refreshedServers)
-        // 诊断信息保留：snapshot 仍显示 b（含 fingerprint / 上次工具集）
         val snap = d.current().servers.getValue("b")
         assertFalse(snap.enabled)
         assertNotNull(snap.fingerprint)
@@ -248,7 +222,6 @@ class McpDiscoveryTest {
 
     @Test
     fun reEnabledServerToolsAreReRegisteredOnRefresh() = runTest {
-        // 状态转换：disabled → enabled → refresh。工具重新注册，状态回 Available。
         val registry = DefaultToolRegistry()
         val client = FakeClient().apply { tools = { listOf(tool("t")) } }
         val servers = mutableListOf(server("a"), server("b"))
@@ -260,13 +233,11 @@ class McpDiscoveryTest {
         d.refresh()
         assertNull(registry.find("mcp__b__t"))
 
-        servers[1] = server("b") // 重新启用
+        servers[1] = server("b")
         d.refresh()
         assertNotNull(registry.find("mcp__b__t"))
         assertEquals(McpDiscoveryState.Available, d.current().servers.getValue("b").state)
     }
-
-    // ── 冲突（DuplicateInServer） ──────────────────────────────────────────
 
     @Test
     fun duplicateToolInServerKeepsFirstAndReportsConflict() = runTest {
@@ -278,10 +249,8 @@ class McpDiscoveryTest {
 
         d.refresh()
 
-        // 保留第一个
         assertEquals("first", registry.find("mcp__docs__search")!!.descriptor.description)
         assertEquals(2, registry.snapshot().size)
-        // 冲突报告
         val conflict = d.current().conflicts.single()
         assertEquals("mcp__docs__search", conflict.name)
         assertEquals(ToolConflictReason.DuplicateInServer, conflict.reason)
@@ -295,8 +264,6 @@ class McpDiscoveryTest {
         d.refresh()
         assertTrue(d.current().conflicts.isEmpty())
     }
-
-    // ── 并发与取消 ─────────────────────────────────────────────────────────
 
     @Test
     fun concurrentServersAllRefreshedAndRegistered() = runTest {
@@ -362,8 +329,6 @@ class McpDiscoveryTest {
         assertEquals(McpDiscoveryState.Available, d.current().servers.getValue("a").state)
     }
 
-    // ── 快照一致性 ─────────────────────────────────────────────────────────
-
     @Test
     fun removedServerDisappearsFromSnapshot() {
         val client = FakeClient()
@@ -372,15 +337,12 @@ class McpDiscoveryTest {
         assertEquals(setOf("a", "b"), d.current().servers.keys)
 
         servers.removeAt(1)
-        assertEquals(setOf("a"), d.current().servers.keys) // config 删除的服务器不出现
+        assertEquals(setOf("a"), d.current().servers.keys)
     }
 
     @Test
     fun removedServerToolsAreCleanedFromRegistry() = runTest {
-        // 评审发现（P2）：服务器从配置删除后，其已注册工具不应残留——否则模型仍
-        // 被暴露旧工具，执行时却找不到服务器（McpExecutor 返回 Failure）。
-        // 当前 refresh 只处理 enabled 服务器，清理只针对「本次仍被刷新」的服务器
-        // （registerAll 按 registeredNames 差异移除），被删服务器的旧注册永久残留。
+        // WHY: removing a server from config must unregister its tools on refresh so the model cannot invoke dead tools.
         val registry = DefaultToolRegistry()
         val client = FakeClient().apply { tools = { listOf(tool("t")) } }
         val servers = mutableListOf(server("a"))
@@ -389,7 +351,7 @@ class McpDiscoveryTest {
         d.refresh()
         assertNotNull(registry.find("mcp__a__t"))
 
-        servers.removeAt(0) // 配置删除服务器 a
+        servers.removeAt(0)
         d.refresh()
 
         assertNull("被删服务器的旧工具应从 registry 清理", registry.find("mcp__a__t"))

@@ -17,11 +17,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Before
 import org.junit.Test
 
-/**
- * AutoDetect 包装类测试：2000 探测（server/discover）成功 → 2026 模式；
- * -32601 / -32000-not-initialized → legacy 模式；模式按服务器缓存；
- * 服务器名校验 fail-fast。
- */
 class AutoDetectMcpClientTest {
 
     private lateinit var server: MockWebServer
@@ -76,7 +71,6 @@ class AutoDetectMcpClientTest {
             """{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"t","version":"1"}}"""
     }
 
-    /** 可编程服务器：discover 阶段与 legacy 阶段各自独立可配；其余方法（tools/call）走 legacy 分支。 */
     private fun programmableServer(
         onDiscover: (JsonObject) -> MockResponse,
         onLegacy: (JsonObject) -> MockResponse
@@ -102,8 +96,6 @@ class AutoDetectMcpClientTest {
         return out
     }
 
-    // ── 探测与模式选择 ───────────────────────────────────────────────────
-
     @Test
     fun `discovery-capable server uses discovery mode`() = runBlocking {
         server.dispatcher = programmableServer(
@@ -111,7 +103,6 @@ class AutoDetectMcpClientTest {
             onLegacy = { b -> rpcResult(b, """{"tools":[]}""") }
         )
         auto.discoverTools(mcpServer())
-        // probe(1) + discover(2) + tools/list(3)
         assertEquals(
             listOf("server/discover", "server/discover", "tools/list"),
             methodsOf(awaitRequests(3))
@@ -172,8 +163,6 @@ class AutoDetectMcpClientTest {
         assertEquals(-32603, e!!.jsonRpcCode)
     }
 
-    // ── 模式缓存 ─────────────────────────────────────────────────────────
-
     @Test
     fun `mode is cached for the server after first probe`() = runBlocking {
         server.dispatcher = programmableServer(
@@ -189,7 +178,6 @@ class AutoDetectMcpClientTest {
         auto.discoverTools(mcpServer())
         awaitRequests(4)
         auto.discoverTools(mcpServer())
-        // 第二次：模式已缓存，不再发 server/discover，直接 legacy 握手
         assertEquals(
             listOf("initialize", "notifications/initialized", "tools/list"),
             methodsOf(awaitRequests(3))

@@ -14,8 +14,6 @@ class SessionCodecTest {
 
     private val codec = JsonSessionCodec()
 
-    // ── fixtures ───────────────────────────────────────────────────────────
-
     private fun user(text: String) = Message.User(listOf(ContentBlock.Text(text)))
 
     private fun assistant(text: String) =
@@ -50,8 +48,6 @@ class SessionCodecTest {
         ConversationEntry("e3", "e2", 300L, toolResult("c1"))
     )
 
-    // ── 往返 ───────────────────────────────────────────────────────────────
-
     @Test
     fun emptySessionRoundTrip() {
         val snapshot = SessionSnapshot("s1", null, version = 1, entries = emptyList())
@@ -72,7 +68,6 @@ class SessionCodecTest {
 
     @Test
     fun rewindPositionSurvivesRoundTrip() {
-        // leafId 指向中间条目（rewind 后的位置），重载后必须保持
         val snapshot = SessionSnapshot("s1", "e1", version = 2, entries = fullEntries())
 
         val decoded = codec.decode(codec.encode(snapshot))
@@ -81,8 +76,6 @@ class SessionCodecTest {
         assertEquals(2, decoded.version)
         assertEquals(fullEntries(), decoded.entries)
     }
-
-    // ── 失败路径 ───────────────────────────────────────────────────────────
 
     @Test
     fun malformedJsonThrows() {
@@ -106,27 +99,23 @@ class SessionCodecTest {
         assertNotNull(exception)
     }
 
-    // ── 恢复重建（codec + 树集成）───────────────────────────────────────────
-
     @Test
     fun restoreRebuildsEquivalentTree() = runBlocking {
         val original = RealConversation("s1", emptyList(), null)
         val first = original.append(user("q1"))
         original.append(assistant("a1"))
         original.append(user("q2"))
-        original.rewind(first.id) // 停在中间
+        original.rewind(first.id)
 
         val snapshot =
             SessionSnapshot(original.id, original.leafId, version = 1, entries = original.entries)
         val decoded = codec.decode(codec.encode(snapshot))
         val restored = RealConversation(decoded.id, decoded.entries, decoded.leafId)
 
-        // 投影与 leaf 位置一致
         assertEquals(original.history, restored.history)
         assertEquals(original.leafId, restored.leafId)
         assertEquals(original.entries, restored.entries)
 
-        // 恢复后继续 append 形成新分支，历史 id 不冲突
         val branched = restored.append(user("q1b"))
         assertEquals(listOf<Message>(user("q1"), user("q1b")), restored.history)
         assertEquals(first.id, branched.parentId)
