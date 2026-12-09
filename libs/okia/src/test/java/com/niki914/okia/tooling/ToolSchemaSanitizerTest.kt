@@ -1,4 +1,3 @@
-// 保护：清洗 Tool JSON Schema 中的非法正则/NUL字符，并为缺少或为 null 的 required 补齐空数组，防止模型端或中继校验失败
 package com.niki914.okia.tooling
 
 import kotlinx.serialization.json.Json
@@ -39,10 +38,9 @@ class ToolSchemaSanitizerTest {
         val pathProp = properties["path"]!!.jsonObject
         val safeProp = properties["safe"]!!.jsonObject
 
-        // 包含 \0 的 pattern 必须被剔除，避免 OpenAI 报错 is not a regex
+        // WHY: OpenAI rejects patterns containing NUL (\0) with "is not a regex".
         assertFalse(pathProp.containsKey("pattern"))
 
-        // 合法的普通 pattern 必须保留
         assertTrue(safeProp.containsKey("pattern"))
         assertEquals("^[a-zA-Z0-9_-]+$", safeProp["pattern"]!!.jsonPrimitive.content)
     }

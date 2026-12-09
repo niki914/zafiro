@@ -1,4 +1,3 @@
-// 保护：Okia.append 的单条追加拓扑、StateFlow 广播联动以及活跃回合/关闭态的互斥防御
 package com.niki914.okia
 
 import com.niki914.okia.fake.FakeAgentLoop
@@ -102,7 +101,6 @@ class RealOkiaAppendTest {
             okia.send("hi") {}
         }
 
-        // 等待回合确已进入 active 状态
         while (okia.conversation.value.history.isEmpty()) {
             kotlinx.coroutines.delay(10)
         }
