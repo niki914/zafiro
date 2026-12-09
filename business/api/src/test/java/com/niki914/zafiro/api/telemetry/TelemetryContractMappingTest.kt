@@ -1,4 +1,4 @@
-// 保护：字面量写成表达式、藏进注释，或 LIMIT_/CHANNEL_/CONFIG_KEY_ 不在核对名单里时，服务端核对失败但本地编译仍然通过
+// WHY: guards against server check script failures that still compile locally (expressions, commented consts, unmapped watched prefixes).
 package com.niki914.zafiro.api.telemetry
 
 import org.junit.Assert.assertEquals
