@@ -29,15 +29,18 @@ internal class RealShizukuClient(
 
     @Suppress("DEPRECATION")
     override val isInstalled: Boolean
-        get() = runCatchingCancellable {
-            val ctx = context ?: findApplicationContext()
-            if (ctx != null) {
-                ctx.packageManager.getPackageInfo(ShizukuProvider.MANAGER_APPLICATION_ID, 0)
-                true
-            } else {
-                isBinderAlive
-            }
-        }.getOrDefault(false)
+        get() {
+            if (isBinderAlive) return true
+            return runCatchingCancellable {
+                val ctx = context ?: findApplicationContext()
+                if (ctx != null) {
+                    ctx.packageManager.getPackageInfo(ShizukuProvider.MANAGER_APPLICATION_ID, 0)
+                    true
+                } else {
+                    false
+                }
+            }.getOrDefault(false)
+        }
 
     private fun findApplicationContext(): Context? {
         return runCatchingCancellable {

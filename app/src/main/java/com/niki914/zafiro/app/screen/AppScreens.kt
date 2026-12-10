@@ -344,9 +344,9 @@ object AppScreens : Screens {
         }
         when (vdController.prepare()) {
             VirtualDisplayPrepareResult.Ready -> Unit
-            VirtualDisplayPrepareResult.Denied,
-            VirtualDisplayPrepareResult.Unavailable,
-            VirtualDisplayPrepareResult.BindFailed -> return OpenResult.Rejected("SHIZUKU_UNAVAILABLE")
+            VirtualDisplayPrepareResult.Unavailable -> return OpenResult.Rejected("SHIZUKU_UNAVAILABLE")
+            VirtualDisplayPrepareResult.Denied -> return OpenResult.Rejected("SHIZUKU_PERMISSION_DENIED")
+            VirtualDisplayPrepareResult.BindFailed -> return OpenResult.Rejected("SHIZUKU_BIND_FAILED")
         }
         return runCatchingCancellable {
             val (width, height, dpi) = virtualDisplaySize(applicationContext())

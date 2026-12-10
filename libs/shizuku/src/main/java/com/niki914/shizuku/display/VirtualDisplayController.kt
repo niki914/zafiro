@@ -2,6 +2,7 @@ package com.niki914.shizuku.display
 
 import android.content.Context
 import android.os.Binder
+import android.os.IBinder
 import android.view.MotionEvent
 import android.view.Surface
 import com.niki914.logging.Logger
@@ -42,24 +43,45 @@ interface VirtualDisplayController {
             context: Context,
             client: ShizukuClient = ShizukuClient.create(context),
         ): VirtualDisplayController {
-            return RealVirtualDisplayController(context.applicationContext, client)
+            val appContext = context.applicationContext
+            return RealVirtualDisplayController(
+                client = client,
+                bindService = {
+                    ShizukuUserServiceManager.bind(
+                        context = appContext,
+                        serviceClass = ShizukuVirtualDisplayService::class.java,
+                        processSuffix = RealVirtualDisplayController.PROCESS_SUFFIX,
+                        asInterface = IShizukuVirtualDisplayService.Stub::asInterface,
+                    )
+                },
+            )
         }
     }
 }
 
 internal class RealVirtualDisplayController(
-    private val context: Context,
     private val client: ShizukuClient,
+    private val bindService: suspend () -> ShizukuUserServiceConnection<IShizukuVirtualDisplayService>?,
+    private val createHostToken: () -> IBinder = { Binder() },
 ) : VirtualDisplayController {
 
-    private val hostToken = Binder()
+    private val hostToken: IBinder by lazy(createHostToken)
     private var connection: ShizukuUserServiceConnection<IShizukuVirtualDisplayService>? = null
 
     override suspend fun prepare(): VirtualDisplayPrepareResult {
-        if (!client.isInstalled) return VirtualDisplayPrepareResult.Unavailable
+        if (!client.isBinderAlive) {
+            if (!client.isInstalled) return VirtualDisplayPrepareResult.Unavailable
+            if (!client.awaitBinder()) return VirtualDisplayPrepareResult.Unavailable
+        }
         if (!client.isAuthorized) {
             val granted = client.requestPermission()
-            if (!granted) return VirtualDisplayPrepareResult.Denied
+            if (!granted) {
+                return if (client.isBinderAlive) {
+                    VirtualDisplayPrepareResult.Denied
+                } else {
+                    VirtualDisplayPrepareResult.Unavailable
+                }
+            }
         }
         if (!client.isBinderAlive) return VirtualDisplayPrepareResult.Unavailable
 
@@ -68,12 +90,7 @@ internal class RealVirtualDisplayController(
             return VirtualDisplayPrepareResult.Ready
         }
 
-        val newConnection = ShizukuUserServiceManager.bind(
-            context = context,
-            serviceClass = ShizukuVirtualDisplayService::class.java,
-            processSuffix = PROCESS_SUFFIX,
-            asInterface = IShizukuVirtualDisplayService.Stub::asInterface,
-        ) ?: return VirtualDisplayPrepareResult.BindFailed
+        val newConnection = bindService() ?: return VirtualDisplayPrepareResult.BindFailed
 
         runCatchingCancellable { newConnection.service.registerClient(hostToken) }
         connection = newConnection
@@ -127,6 +144,6 @@ internal class RealVirtualDisplayController(
 
     companion object {
         private const val TAG = "niki914_zafiro_RealVirtualDisplayController"
-        private const val PROCESS_SUFFIX = "vd_service"
+        internal const val PROCESS_SUFFIX = "vd_service"
     }
 }

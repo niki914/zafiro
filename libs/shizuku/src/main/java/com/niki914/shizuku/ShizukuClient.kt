@@ -8,7 +8,7 @@ import com.niki914.shizuku.internal.RealShizukuClient
  */
 interface ShizukuClient {
 
-    /** Shizuku 客户端应用是否已安装 */
+    /** Shizuku 客户端应用是否已安装，或当前环境已存在可用的 Shizuku/Sui Binder */
     val isInstalled: Boolean
 
     /** Shizuku 服务端 Binder 是否可用 */
