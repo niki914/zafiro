@@ -4,6 +4,8 @@ import com.niki914.logging.Logger
 import com.niki914.zafiro.api.McpService
 import com.niki914.zafiro.api.McpServiceStatus
 import com.niki914.zafiro.api.telemetry.Metrics
+import com.niki914.zafiro.api.util.runCatchingCancellable
+import com.niki914.zafiro.settings.model.RuntimeCustomPyTool
 import com.niki914.zafiro.settings.model.RuntimeMcpServiceConfig
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -14,6 +16,7 @@ import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.request.header
 import io.ktor.server.response.respondText
+import io.ktor.util.AttributeKey
 import io.modelcontextprotocol.kotlin.sdk.server.mcpStatelessStreamableHttp
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -25,11 +28,13 @@ import kotlinx.coroutines.sync.withLock
 
 class McpServiceImpl(
     private val toolAdapter: McpToolAdapter = McpToolAdapter(),
+    private val customPyToolsProvider: suspend () -> List<RuntimeCustomPyTool> = { emptyList() },
     private val configProvider: suspend () -> RuntimeMcpServiceConfig,
 ) : McpService {
 
     private companion object {
         private const val LOG_TAG = "niki914_zafiro_McpService"
+        private val CUSTOM_PY_TOOLS_KEY = AttributeKey<List<RuntimeCustomPyTool>>("mcp_custom_py_tools")
     }
 
     private val lifecycleMutex = Mutex()
@@ -105,6 +110,13 @@ class McpServiceImpl(
                             return@intercept
                         }
                     }
+                    // WHY: mcpStatelessStreamableHttp factory lambda is non-suspend, so preload custom Python tools here in Ktor's suspend pipeline per request without blocking CIO threads.
+                    val customPyTools = runCatchingCancellable { customPyToolsProvider() }
+                        .onFailure { error ->
+                            Logger.w(LOG_TAG, "failed to load custom python tools: ${error.message}")
+                        }
+                        .getOrDefault(emptyList())
+                    call.attributes.put(CUSTOM_PY_TOOLS_KEY, customPyTools)
                 }
 
                 mcpStatelessStreamableHttp(
@@ -112,7 +124,8 @@ class McpServiceImpl(
                     enableDnsRebindingProtection = (config.host == "127.0.0.1"),
                 ) {
                     Metrics.featureUse("mcp_service_req")
-                    toolAdapter.buildServer(config)
+                    val customPyTools = call.attributes.getOrNull(CUSTOM_PY_TOOLS_KEY).orEmpty()
+                    toolAdapter.buildServer(config, customPyTools)
                 }
             }
             engine.start(wait = false)

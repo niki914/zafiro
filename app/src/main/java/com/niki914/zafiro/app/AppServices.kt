@@ -59,7 +59,12 @@ object AppServices {
 
         installService<DeviceStateProvider>(AndroidDeviceStateProvider(application))
 
-        installService<McpService>(McpServiceImpl { XRepo.mcpService.get() })
+        installService<McpService>(
+            McpServiceImpl(
+                customPyToolsProvider = { XRepo.customPyTools.list() },
+                configProvider = { XRepo.mcpService.get() },
+            ),
+        )
 
         val telemetry = TelemetryImpl(
             context = application,
