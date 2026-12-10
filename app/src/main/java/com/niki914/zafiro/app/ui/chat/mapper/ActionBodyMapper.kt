@@ -5,7 +5,7 @@ import com.niki914.zafiro.app.ui.model.ToolPresentation
 import com.niki914.zafiro.app.ui.model.home.HomeToolState
 import com.niki914.zafiro.app.ui.model.home.HomeToolStatus
 
-private val CommandToolNames = setOf("shell", "ssh", "execute_python")
+private val CommandToolNames = setOf("shell", "ssh", "execute_python", "codemode")
 
 internal fun HomeToolStatus.toActionBodyUi(alwaysShowDetailed: Boolean): ActionBodyUi {
     val isCustomPy = name == "py_meta_tools" && !inputText.isNullOrBlank()

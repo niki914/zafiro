@@ -834,4 +834,10 @@
     <string name="masking_rules_error_delete_failed">تعذّر حذف قاعدة الإخفاء: %1$s</string>
     <string name="masking_rules_delete_dialog_title">حذف قاعدة الإخفاء</string>
     <string name="masking_rules_delete_dialog_text">حذف قاعدة الإخفاء «%1$s»؟ لا يمكن التراجع عن هذا.</string>
+    <string name="ui_tool_display_codemode">CodeMode</string>
+    <string name="tool_codemode_title">CodeMode</string>
+    <string name="tool_codemode_summary">تشغيل JavaScript داخل بيئة معزولة لربط الأدوات واكتشاف القدرات تدريجياً</string>
+    <string name="mcp_service_codemode_warning_title">تحذير تفعيل CodeMode</string>
+    <string name="mcp_service_codemode_warning_message">قد يسمح تعريض CodeMode لعملاء MCP الخارجيين باستدعاء أدوات أخرى غير مفعلة في MCP Service بشكل غير مباشر عبر نصوص البيئة المعزولة. هل تريد التفعيل على أي حال؟</string>
+    <string name="mcp_service_codemode_warning_confirm">التفعيل على أي حال</string>
 </resources>

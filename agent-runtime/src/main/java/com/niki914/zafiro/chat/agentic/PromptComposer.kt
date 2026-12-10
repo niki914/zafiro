@@ -1,6 +1,8 @@
 package com.niki914.zafiro.chat.agentic
 
 import com.niki914.zafiro.chat.ResolvedTools
+import com.niki914.zafiro.chat.ToolRegistrySynchronizer
+import com.niki914.zafiro.chat.agentic.buildin.impl.CodeModeBuiltin
 import com.niki914.zafiro.settings.model.RuntimeLlmConfig
 import com.niki914.zafiro.settings.model.RuntimeSkillMetadata
 
@@ -55,12 +57,45 @@ class PromptComposer {
     private fun renderToolContext(
         tools: ResolvedTools,
     ): String? {
+        val codeModeEnabled = tools.builtinTools.any { it.name == CodeModeBuiltin.NAME }
+        if (codeModeEnabled) {
+            val directBuiltins = tools.builtinTools
+                .map { it.name }
+                .filter { it !in ToolRegistrySynchronizer.COLLAPSED_BUILTIN_NAMES }
+            val collapsedBuiltins = tools.builtinTools
+                .map { it.name }
+                .filter { it in ToolRegistrySynchronizer.COLLAPSED_BUILTIN_NAMES }
+                .distinct()
+                .sorted()
+            val builtinBlock = renderNameBlock("builtin_tools", directBuiltins)
+            val codemodeBlock = renderCodeModeSection(collapsedBuiltins)
+            val blocks = listOfNotNull(builtinBlock, codemodeBlock)
+            if (blocks.isEmpty()) return null
+            return "## Tool Context\n\n${blocks.joinToString(separator = "\n\n")}"
+        }
+
         val blocks = listOfNotNull(
             renderNameBlock("builtin_tools", tools.builtinTools.map { it.name }),
             renderNameBlock("custom_py_tools", tools.customPyTools.map { it.name }),
         )
         if (blocks.isEmpty()) return null
         return "## Tool Context\n\n${blocks.joinToString(separator = "\n\n")}"
+    }
+
+    private fun renderCodeModeSection(collapsedBuiltins: List<String>): String {
+        return buildString {
+            appendLine("## CodeMode")
+            appendLine()
+            appendLine(
+                "Additional tools are collapsed inside `codemode` to keep the tool schema compact. " +
+                    "Use `await api(...)` inside `codemode` to discover signatures before calling:"
+            )
+            if (collapsedBuiltins.isNotEmpty()) {
+                appendLine("- Built-in tools (call directly as `tools.<name>(args)`): ${collapsedBuiltins.joinToString(", ")}")
+            }
+            appendLine("- Custom Python tools: discover with `api(\"custom_py\")`, call directly as `tools.<name>(args)`")
+            append("- MCP server tools (`mcp__<server>` namespaces): `api(\"mcp__<server>\")`")
+        }
     }
 
     private fun renderNameBlock(tag: String, names: List<String>): String? {

@@ -11,9 +11,12 @@ import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolExecutor
 import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolResult
 import com.niki914.zafiro.chat.agentic.buildin.TextToolResult
 import com.niki914.zafiro.chat.agentic.buildin.TextToolResultCodec
+import com.niki914.zafiro.chat.agentic.codemode.CodeModeSessionContext
 import com.niki914.zafiro.chat.agentic.python.CustomPyToolExecutor
 import com.niki914.zafiro.chat.agentic.stream.LocalToolResultClassifier
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.CoroutineContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
@@ -32,6 +35,7 @@ class LocalToolExecutor(
     private val tenantId: String = "",
     private val conversationIdProvider: (() -> String?)? = null,
     private val agentControlProvider: (() -> AgentControl?)? = null,
+    private val codeModeContextProvider: (() -> CodeModeSessionContext?)? = null,
 ) : ToolExecutor {
 
     private companion object {
@@ -43,7 +47,7 @@ class LocalToolExecutor(
     override suspend fun execute(call: ToolCallContext): ToolCallOutcome {
         val control = agentControlProvider?.invoke()
         val convId = conversationIdProvider?.invoke()
-        val context = if (tenantId.isNotBlank() || convId != null || control != null) {
+        val tenantContext = if (tenantId.isNotBlank() || convId != null || control != null) {
             AgentTenantContext(
                 tenantId = tenantId,
                 conversationId = convId,
@@ -52,8 +56,13 @@ class LocalToolExecutor(
         } else {
             null
         }
-        val raw = if (context != null) {
-            kotlinx.coroutines.withContext(context) {
+        val codeModeContext = codeModeContextProvider?.invoke()
+        val combinedContext = listOfNotNull(tenantContext, codeModeContext)
+            .fold<CoroutineContext.Element, CoroutineContext?>(null) { acc, element ->
+                acc?.plus(element) ?: element
+            }
+        val raw = if (combinedContext != null) {
+            withContext(combinedContext) {
                 executeLocal(name = call.name, argumentsJson = call.argumentsJson)
             }
         } else {

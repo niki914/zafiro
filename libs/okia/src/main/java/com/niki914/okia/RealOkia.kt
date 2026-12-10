@@ -89,7 +89,8 @@ internal class RealOkia(
             client = dependencies.mcpClient,
             servers = { config.mcpServers },
             registry = { effectiveRegistry(config) },
-            imageSaver = config.imageSaver
+            imageSaver = config.imageSaver,
+            exposure = { config.mcpToolExposure }
         )
     }
 

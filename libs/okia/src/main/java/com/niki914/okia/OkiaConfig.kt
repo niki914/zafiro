@@ -6,6 +6,7 @@ import com.niki914.okia.loop.RepetitionConfig
 import com.niki914.okia.loop.RequestLogger
 import com.niki914.okia.mcp.McpServer
 import com.niki914.okia.message.ThinkingLevel
+import com.niki914.okia.tooling.ToolExposure
 import com.niki914.okia.tooling.ToolRegistry
 import com.niki914.okia.transport.HttpEngine
 import com.niki914.okia.transport.redactHeaders
@@ -35,7 +36,8 @@ data class OkiaConfig(
     val proxy: String = "",
     val requestLogger: RequestLogger? = null,
     // WHY: null uses library defaults; disabling detection requires host to pass unreachable thresholds.
-    val repetitionConfig: RepetitionConfig? = null
+    val repetitionConfig: RepetitionConfig? = null,
+    val mcpToolExposure: ToolExposure = ToolExposure.Direct
 ) {
 
     override fun toString(): String =
@@ -69,6 +71,7 @@ data class OkiaConfig(
         var proxy: String = ""
         var requestLogger: RequestLogger? = null
         var repetitionConfig: RepetitionConfig? = null
+        var mcpToolExposure: ToolExposure = ToolExposure.Direct
 
         fun build(): OkiaConfig = OkiaConfig(
             endpoint = endpoint,
@@ -92,7 +95,8 @@ data class OkiaConfig(
             thinkingLevel = thinkingLevel,
             proxy = proxy,
             requestLogger = requestLogger,
-            repetitionConfig = repetitionConfig
+            repetitionConfig = repetitionConfig,
+            mcpToolExposure = mcpToolExposure
         )
         internal fun copyFrom(other: OkiaConfig): Builder {
             endpoint = other.endpoint
@@ -117,6 +121,7 @@ data class OkiaConfig(
             proxy = other.proxy
             requestLogger = other.requestLogger
             repetitionConfig = other.repetitionConfig
+            mcpToolExposure = other.mcpToolExposure
             return this
         }
     }

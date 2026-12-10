@@ -809,4 +809,10 @@
     <string name="masking_rules_error_delete_failed">刪除脫敏規則失敗：%1$s</string>
     <string name="masking_rules_delete_dialog_title">刪除脫敏規則</string>
     <string name="masking_rules_delete_dialog_text">確定要刪除脫敏規則「%1$s」嗎？此操作不可撤銷。</string>
+    <string name="ui_tool_display_codemode">CodeMode</string>
+    <string name="tool_codemode_title">CodeMode</string>
+    <string name="tool_codemode_summary">在沙箱中透過 JavaScript 編排呼叫工具並漸進式探索能力</string>
+    <string name="mcp_service_codemode_warning_title">啟用 CodeMode 風險提示</string>
+    <string name="mcp_service_codemode_warning_message">將 CodeMode 暴露給外部 MCP 用戶端後，呼叫方可能透過沙箱腳本間接呼叫目前未在 MCP Service 中開啟的其他工具。確定要開啟嗎？</string>
+    <string name="mcp_service_codemode_warning_confirm">仍然開啟</string>
 </resources>

@@ -32,6 +32,7 @@ data class McpServiceSettingsUiState(
     val exposedTools: Set<String> = RuntimeMcpServiceConfig.DEFAULT_EXPOSED_TOOLS,
     val keepScreenOn: Boolean = true,
     val tools: List<McpServiceToolItemUi> = emptyList(),
+    val showCodemodeWarningDialog: Boolean = false,
 )
 
 sealed interface McpServiceSettingsIntent {
@@ -41,6 +42,8 @@ sealed interface McpServiceSettingsIntent {
     data class TokenChanged(val token: String) : McpServiceSettingsIntent
     data object ToggleTokenVisibility : McpServiceSettingsIntent
     data class ToggleTool(val toolName: String, val checked: Boolean) : McpServiceSettingsIntent
+    data object ConfirmEnableCodemode : McpServiceSettingsIntent
+    data object DismissCodemodeWarning : McpServiceSettingsIntent
     data class ToggleKeepScreenOn(val enabled: Boolean) : McpServiceSettingsIntent
 }
 
@@ -80,6 +83,7 @@ class McpServiceSettingsViewModel :
             "ssh" to ("SSH" to "Remote SSH persistent terminal"),
             "execute_python" to ("Execute Python" to "Execute arbitrary Python code in python process"),
             "py_meta_tools" to ("Python Meta Tools" to "Dynamically register and manage custom python tools"),
+            "codemode" to ("CodeMode" to "Run JavaScript in QuickJS sandbox to orchestrate tools"),
         )
     }
 
@@ -119,6 +123,10 @@ class McpServiceSettingsViewModel :
             }
 
             is McpServiceSettingsIntent.ToggleTool -> toggleTool(intent.toolName, intent.checked)
+            McpServiceSettingsIntent.ConfirmEnableCodemode -> confirmEnableCodemode()
+            McpServiceSettingsIntent.DismissCodemodeWarning -> updateState {
+                copy(showCodemodeWarningDialog = false)
+            }
             is McpServiceSettingsIntent.ToggleKeepScreenOn -> toggleKeepScreenOn(intent.enabled)
         }
     }
@@ -179,12 +187,22 @@ class McpServiceSettingsViewModel :
     }
 
     private suspend fun toggleTool(toolName: String, checked: Boolean) {
+        if (toolName == "codemode" && checked) {
+            updateState { copy(showCodemodeWarningDialog = true) }
+            return
+        }
         val current = currentState.exposedTools
         val updated = if (checked) {
             current + toolName
         } else {
             current - toolName
         }
+        XRepo.mcpService.setExposedTools(updated)
+    }
+
+    private suspend fun confirmEnableCodemode() {
+        updateState { copy(showCodemodeWarningDialog = false) }
+        val updated = currentState.exposedTools + "codemode"
         XRepo.mcpService.setExposedTools(updated)
     }
 
@@ -220,7 +238,7 @@ class McpServiceSettingsViewModel :
             }
         }
 
-        val pythonTools = listOf("execute_python", "py_meta_tools").mapNotNull { name ->
+        val pythonTools = listOf("execute_python", "py_meta_tools", "codemode").mapNotNull { name ->
             registeredBuiltins[name]?.let { tool ->
                 val (displayTitle, displayDesc) = TOOL_DISPLAY_INFO[name]
                     ?: (tool.name to tool.description)

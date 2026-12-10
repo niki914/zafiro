@@ -824,4 +824,10 @@
     <string name="masking_rules_error_delete_failed">マスキングルールの削除に失敗しました：%1$s</string>
     <string name="masking_rules_delete_dialog_title">マスキングルールの削除</string>
     <string name="masking_rules_delete_dialog_text">マスキングルール「%1$s」を削除してもよろしいですか？この操作は取り消せません。</string>
+    <string name="ui_tool_display_codemode">CodeMode</string>
+    <string name="tool_codemode_title">CodeMode</string>
+    <string name="tool_codemode_summary">サンドボックス内で JavaScript を実行してツールを連携し、機能を段階的に探索します</string>
+    <string name="mcp_service_codemode_warning_title">CodeMode 有効化の警告</string>
+    <string name="mcp_service_codemode_warning_message">CodeMode を外部 MCP クライアントに公開すると、サンドボックススクリプト経由で MCP Service で無効になっている他のツールが間接的に呼び出される可能性があります。それでも有効にしますか？</string>
+    <string name="mcp_service_codemode_warning_confirm">有効にする</string>
 </resources>

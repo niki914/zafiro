@@ -92,8 +92,9 @@ object ToolOutputTruncator {
         fullContent: String,
         existingFile: File? = null,
         exportDir: File? = null,
+        maxBytes: Int = DEFAULT_MAX_BYTES,
     ): String {
-        val truncation = truncateTail(fullContent)
+        val truncation = truncateTail(fullContent, maxBytes = maxBytes)
         if (!truncation.truncated) {
             // WHY: delete the transfer file once consumed when output is not truncated.
             existingFile?.takeIf { it.exists() }?.delete()

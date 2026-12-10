@@ -824,4 +824,10 @@
     <string name="masking_rules_error_delete_failed">删除脱敏规则失败：%1$s</string>
     <string name="masking_rules_delete_dialog_title">删除脱敏规则</string>
     <string name="masking_rules_delete_dialog_text">确定要删除脱敏规则「%1$s」吗？此操作不可撤销。</string>
+    <string name="ui_tool_display_codemode">CodeMode</string>
+    <string name="tool_codemode_title">CodeMode</string>
+    <string name="tool_codemode_summary">在沙箱中通过 JavaScript 编排调用工具并渐进式发现能力</string>
+    <string name="mcp_service_codemode_warning_title">启用 CodeMode 风险提示</string>
+    <string name="mcp_service_codemode_warning_message">将 CodeMode 暴露给外部 MCP 客户端后，调用方可能通过沙箱脚本间接调用当前未在 MCP Service 中开启的其他工具。确定要开启吗？</string>
+    <string name="mcp_service_codemode_warning_confirm">仍然开启</string>
 </resources>

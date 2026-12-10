@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import com.niki914.uikit.dialog.ZafiroConfirmationDialog
 import com.niki914.uikit.infra.component.SettingToggleItem
 import com.niki914.uikit.infra.component.SettingsConnectedGroup
 import com.niki914.uikit.infra.component.SettingsGroupCard
@@ -235,5 +236,22 @@ fun McpServiceSettingsContent(
                 },
             )
         }
+
+        ZafiroConfirmationDialog(
+            visible = uiState.showCodemodeWarningDialog,
+            onDismissRequest = {
+                viewModel.sendIntent(McpServiceSettingsIntent.DismissCodemodeWarning)
+            },
+            title = stringResource(R.string.mcp_service_codemode_warning_title),
+            text = stringResource(R.string.mcp_service_codemode_warning_message),
+            negativeButtonText = stringResource(R.string.dialog_cancel),
+            positiveButtonText = stringResource(R.string.mcp_service_codemode_warning_confirm),
+            onNegativeClick = {
+                viewModel.sendIntent(McpServiceSettingsIntent.DismissCodemodeWarning)
+            },
+            onPositiveClick = {
+                viewModel.sendIntent(McpServiceSettingsIntent.ConfirmEnableCodemode)
+            },
+        )
     }
 }

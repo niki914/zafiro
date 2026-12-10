@@ -19,6 +19,7 @@ import com.niki914.okia.message.Usage
 import com.niki914.okia.protocol.ProtocolEvent
 import com.niki914.okia.tooling.ToolCallContext
 import com.niki914.okia.tooling.ToolExecutor
+import com.niki914.okia.tooling.ToolExposure
 import com.niki914.okia.transport.HttpRequest
 import com.niki914.okia.transport.SseLine
 import com.niki914.okia.transport.StreamResponse
@@ -127,7 +128,9 @@ internal class RealAgentLoop : AgentLoop {
                 // WHY: snapshot tools from toolRegistry on every segment attempt so external MCP/config updates take effect between segments.
                 val serializationHolder = SerializationHolder(
                     request.snapshot.copy(
-                        tools = request.toolRegistry.snapshot().map { it.descriptor }),
+                        tools = request.toolRegistry.snapshot()
+                            .map { it.descriptor }
+                            .filter { it.exposure != ToolExposure.Collapsed }),
                     history
                 )
                 hookStep(request, onEvent, "beforeSerialization") {

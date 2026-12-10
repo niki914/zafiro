@@ -93,9 +93,22 @@ private fun BuiltinToolsSettingsContentBody(
 
 @Composable
 private fun builtinToolsSettingsSpec(uiState: BuiltinToolSettingsUiState): SettingsPageSpec {
-    val rows = uiState.groups.map { group ->
+    val codemodeItem = uiState.standaloneTools.firstOrNull { it.name == "codemode" }
+    val otherStandalone = uiState.standaloneTools.filterNot { it.name == "codemode" }
+    val codemodeRows = listOfNotNull(
+        codemodeItem?.let { item ->
+            SettingsRowSpec.Toggle(
+                id = item.name,
+                title = stringResource(R.string.tool_codemode_title),
+                summary = stringResource(R.string.tool_codemode_summary),
+                checked = item.enabled,
+                enabled = !uiState.isSaving,
+            )
+        }
+    )
+    val rows = codemodeRows + uiState.groups.map { group ->
         group.toRow(enabled = !uiState.isSaving)
-    } + uiState.standaloneTools.map { item ->
+    } + otherStandalone.map { item ->
         SettingsRowSpec.Toggle(
             id = item.name,
             title = item.name,

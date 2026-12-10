@@ -9,6 +9,7 @@ import com.niki914.okia.message.ContentBlock
 import com.niki914.okia.message.Message
 import com.niki914.okia.message.ThinkingLevel
 import com.niki914.okia.message.contextTokens
+import com.niki914.okia.tooling.ToolExposure
 import com.niki914.okia.tooling.ToolRegistry
 import com.niki914.zafiro.api.AgentControl
 import com.niki914.zafiro.api.model.FileRef
@@ -18,6 +19,7 @@ import com.niki914.zafiro.chat.agentic.IngestedImage
 import com.niki914.zafiro.chat.agentic.PromptComposer
 import com.niki914.zafiro.chat.agentic.PromptComposerInput
 import com.niki914.zafiro.chat.agentic.ToolManager
+import com.niki914.zafiro.chat.agentic.buildin.impl.CodeModeBuiltin
 import com.niki914.zafiro.chat.agentic.shell.TerminalSessionPool
 import com.niki914.zafiro.settings.RuntimeEnvironment
 import com.niki914.zafiro.settings.model.DEFAULT_CONTEXT_WINDOW_TOKENS
@@ -71,6 +73,7 @@ class AgentSessionEngine {
         imageLoader = imageManager.imageLoader,
         ensureImageSaver = imageManager::ensureImageSaver,
         conversationIdProvider = { conversationIdProvider?.invoke() },
+        onBeforeStop = { toolSynchronizer.codeModeRuntime.abortActive() },
     )
     internal val streamPipeline = LlmStreamPipeline()
 
@@ -205,6 +208,9 @@ class AgentSessionEngine {
             headers = llmConfig.headers,
         )
 
+        val codeModeEnabled = resolvedTools.builtinTools.any { it.name == CodeModeBuiltin.NAME }
+        val mcpExposure = if (codeModeEnabled) ToolExposure.Collapsed else ToolExposure.Direct
+
         val previousSession = runtimeState?.okia
         val activeSession = sessionAssembler.obtainSession(
             protocol = protocol,
@@ -229,8 +235,10 @@ class AgentSessionEngine {
             supportsImages =
                 sessionAssembler.isImageSupported(configWithoutRuntimePrompt.supportsImages)
             mcpServers = toolSynchronizer.toOkiaMcpServers(resolvedTools.mcpServers)
+            mcpToolExposure = mcpExposure
         }
         toolSynchronizer.syncLocalTools(resolvedTools)
+        toolSynchronizer.syncMcpToolExposure(mcpExposure)
         val mcpSignature = toolSynchronizer.mcpServersSignature(resolvedTools.mcpServers)
         mcpRefreshScheduler.schedule(
             activeSession,
@@ -332,7 +340,16 @@ class AgentSessionEngine {
 
             val notifications = TerminalSessionPool.drainPendingNotifications()
             val mcpNotice = prefixComposer.mcpNotice(state.okia)
-            val injection = prefixComposer.buildInjectionPrefixes(files, mcpNotice, notifications)
+            val codemodeNotice = prefixComposer.codemodeNamespaceNotice(
+                codeModeEnabled = toolSynchronizer.isCodeModeEnabled(state.snapshot.tools),
+                tools = state.snapshot.tools,
+            )
+            val injection = prefixComposer.buildInjectionPrefixes(
+                files = files,
+                mcpNotice = mcpNotice,
+                notifications = notifications,
+                codemodeNotice = codemodeNotice,
+            )
             if (injection != null) {
                 Logger.i(
                     LOG_TAG,
@@ -389,6 +406,7 @@ class AgentSessionEngine {
 
     suspend fun closeSession() {
         Logger.i(LOG_TAG, "close session requested tenantId=$tenantId")
+        toolSynchronizer.codeModeRuntime.reset()
         TerminalSessionPool.closeTenantSessions(tenantId)
         sessionAssembler.closeSession()
         prefixComposer.reset()
@@ -399,6 +417,7 @@ class AgentSessionEngine {
 
     suspend fun resetConversation() {
         Logger.i(LOG_TAG, "reset conversation requested")
+        toolSynchronizer.codeModeRuntime.reset()
         sessionAssembler.resetConversation()
         prefixComposer.reset()
         runtimeState = null

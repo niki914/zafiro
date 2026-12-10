@@ -46,6 +46,7 @@ dependencies {
     implementation(project(":xposed-api"))
     implementation(project(":libs:logging"))
     implementation(project(":libs:okia"))
+    implementation(project(":libs:codemode"))
     implementation(project(":libs:libterm-runtime"))
     implementation(project(":business:api"))
     implementation(project(":business:screen"))

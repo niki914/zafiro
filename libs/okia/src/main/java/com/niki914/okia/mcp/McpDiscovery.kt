@@ -2,6 +2,7 @@ package com.niki914.okia.mcp
 
 import com.niki914.okia.ImageSaver
 import com.niki914.okia.tooling.ToolDescriptor
+import com.niki914.okia.tooling.ToolExposure
 import com.niki914.okia.tooling.ToolKind
 import com.niki914.okia.tooling.ToolRegistry
 import com.niki914.okia.tooling.ToolWireName
@@ -21,7 +22,8 @@ internal class McpDiscovery(
     private val client: McpClient,
     private val servers: () -> List<McpServer>,
     private val registry: () -> ToolRegistry,
-    private val imageSaver: ImageSaver? = null
+    private val imageSaver: ImageSaver? = null,
+    private val exposure: () -> ToolExposure = { ToolExposure.Direct }
 ) {
 
     private val executor = McpExecutor(client, { name ->
@@ -138,7 +140,8 @@ internal class McpDiscovery(
                     description = tool.description ?: "",
                     inputSchemaJson = tool.inputSchemaJson,
                     kind = ToolKind.Mcp(server.name),
-                    wireName = wireName
+                    wireName = wireName,
+                    exposure = exposure()
                 ),
                 executor
             )

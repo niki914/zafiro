@@ -1,5 +1,6 @@
 package com.niki914.zafiro.chat.agentic.buildin
 
+import com.niki914.zafiro.chat.agentic.buildin.impl.CodeModeBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.ExecutePythonBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.FindInstalledAppsBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.LoadSkillBuiltin
@@ -30,6 +31,7 @@ class BuiltinToolRegistry(
 
         fun default(): BuiltinToolRegistry = BuiltinToolRegistry(
             listOf(
+                CodeModeBuiltin(),
                 ExecutePythonBuiltin(),
                 PyMetaToolsBuiltin(),
                 MemoryBuiltin(),
