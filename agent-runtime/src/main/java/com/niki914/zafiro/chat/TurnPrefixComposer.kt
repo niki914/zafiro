@@ -16,8 +16,12 @@ internal class TurnPrefixComposer {
     @Volatile
     private var mcpNoticeSignature: String? = null
 
+    @Volatile
+    private var codemodeNamespaceSignature: String? = null
+
     fun reset() {
         mcpNoticeSignature = null
+        codemodeNamespaceSignature = null
     }
 
     // WHY: deduplicates injected MCP status notices by state signature so identical loading/failed states are not repeated every turn.
@@ -46,12 +50,44 @@ internal class TurnPrefixComposer {
         return buildMcpNotice(loading = loading, failed = failed)
     }
 
+    // WHY: deduplicates injected codemode namespace hints by signature so they are sent on cold start/new session/config changes without polluting every turn.
+    fun codemodeNamespaceNotice(
+        codeModeEnabled: Boolean,
+        tools: ResolvedTools,
+    ): String? {
+        if (!codeModeEnabled) {
+            codemodeNamespaceSignature = null
+            return null
+        }
+        val namespaces = buildList {
+            tools.mcpServers
+                .filter { it.enabled }
+                .map { "mcp__${it.name}" }
+                .distinct()
+                .sorted()
+                .forEach { add(it) }
+            if (tools.customPyTools.isNotEmpty()) {
+                add("custom_py")
+            }
+        }
+        if (namespaces.isEmpty()) {
+            codemodeNamespaceSignature = null
+            return null
+        }
+        val signature = namespaces.joinToString(",")
+        if (signature == codemodeNamespaceSignature) return null
+        codemodeNamespaceSignature = signature
+        return "[Note: Available codemode namespaces: ${namespaces.joinToString(", ")} " +
+            "(call `api(\"<namespace>\")` inside codemode to discover tools)]"
+    }
+
     fun buildInjectionPrefixes(
         files: List<FileRef>,
         mcpNotice: String?,
         notifications: List<String>,
+        codemodeNotice: String? = null,
     ): String? {
-        val noticeBody = (listOfNotNull(mcpNotice) + notifications)
+        val noticeBody = (listOfNotNull(mcpNotice, codemodeNotice) + notifications)
             .filter { it.isNotBlank() }
             .joinToString("\n\n")
         val notificationsBlock = noticeBody.takeIf { it.isNotEmpty() }

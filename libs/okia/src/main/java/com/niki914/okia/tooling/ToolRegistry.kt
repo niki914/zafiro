@@ -17,13 +17,20 @@ data class RegisteredTool(
     val executor: ToolExecutor
 )
 
+enum class ToolExposure {
+    Direct,
+    Collapsed,
+    ModelOnly,
+}
+
 // WHY: name is the raw local/MCP name for display and MCP dispatch; wireName is the provider-safe identifier.
 data class ToolDescriptor(
     val name: String,
     val description: String,
     val inputSchemaJson: String? = null,
     val kind: ToolKind,
-    val wireName: String = ToolWireName.forLocal(name)
+    val wireName: String = ToolWireName.forLocal(name),
+    val exposure: ToolExposure = ToolExposure.Direct
 )
 
 sealed interface ToolKind {

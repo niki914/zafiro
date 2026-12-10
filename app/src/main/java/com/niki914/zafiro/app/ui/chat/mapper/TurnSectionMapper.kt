@@ -18,6 +18,7 @@ private val AutoExpandToolNames = setOf(
     "shell",
     "ssh",
     "execute_python",
+    "codemode",
     "load_skill",
 )
 

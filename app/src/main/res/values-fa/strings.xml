@@ -826,4 +826,10 @@
     <string name="masking_rules_error_delete_failed">حذف قانون پوشاندن نشد: %1$s</string>
     <string name="masking_rules_delete_dialog_title">حذف قانون پوشاندن</string>
     <string name="masking_rules_delete_dialog_text">قانون پوشاندن «%1$s» حذف شود؟ این کار برگشت‌ناپذیر است.</string>
+    <string name="ui_tool_display_codemode">CodeMode</string>
+    <string name="tool_codemode_title">CodeMode</string>
+    <string name="tool_codemode_summary">اجرای JavaScript در محیط ایزوله برای زنجیره‌سازی ابزارها و کشف تدریجی قابلیت‌ها</string>
+    <string name="mcp_service_codemode_warning_title">هشدار فعال‌سازی CodeMode</string>
+    <string name="mcp_service_codemode_warning_message">در دسترس قرار دادن CodeMode برای کلاینت‌های خارجی MCP ممکن است به آن‌ها اجازه دهد ابزارهای غیرفعال در MCP Service را به‌صورت غیرمستقیم از طریق اسکریپت‌های سندباکس فراخوانی کنند. با این حال فعال شود؟</string>
+    <string name="mcp_service_codemode_warning_confirm">فعال‌سازی در هر حال</string>
 </resources>

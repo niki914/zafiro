@@ -826,4 +826,10 @@
     <string name="masking_rules_error_delete_failed">Failed to delete masking rule: %1$s</string>
     <string name="masking_rules_delete_dialog_title">Delete Masking Rule</string>
     <string name="masking_rules_delete_dialog_text">Are you sure you want to delete the masking rule \"%1$s\"? This action cannot be undone.</string>
+    <string name="ui_tool_display_codemode">CodeMode</string>
+    <string name="tool_codemode_title">CodeMode</string>
+    <string name="tool_codemode_summary">Run JavaScript in a sandbox to chain tools and discover capabilities progressively</string>
+    <string name="mcp_service_codemode_warning_title">Enable CodeMode Warning</string>
+    <string name="mcp_service_codemode_warning_message">Exposing CodeMode to external MCP clients may allow callers to indirectly invoke other tools that are not enabled in MCP Service through sandbox scripts. Enable anyway?</string>
+    <string name="mcp_service_codemode_warning_confirm">Enable Anyway</string>
 </resources>

@@ -142,6 +142,10 @@ fun LiquidToggle(
                         progressAnimation.animateTo(0f, progressAnimationSpec)
                     }
                 }
+                // WHY: controlled contract — the parent may veto an optimistic settle (e.g. show a confirm dialog instead of applying), so once the animation finishes snap back to the external value if it never caught up.
+                if (interactionState == current && current.checked != currentChecked) {
+                    applyTransition(stateMachine.onExternalCheckedChange(currentChecked))
+                }
             }
 
             is LiquidToggleInteractionState.Pressed -> {

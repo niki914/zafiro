@@ -62,7 +62,7 @@ object ToolPresentation {
         name in PHONE_USE_TOOLS || name == "screenshot" -> IconSource.Vector(Phone)
         name in OPEN_TOOLS -> IconSource.Vector(OpenInNew)
         name.contains("python", ignoreCase = true) -> IconSource.DrawableRes(R.drawable.python_logo)
-        name.contains("shell", ignoreCase = true) || name.contains("ssh", ignoreCase = true) ->
+        name == "codemode" || name.contains("shell", ignoreCase = true) || name.contains("ssh", ignoreCase = true) ->
             IconSource.Vector(TerminalIcon)
         name == "view_image" -> IconSource.Vector(ImageTool)
         name.contains("skill", ignoreCase = true) -> IconSource.Vector(Skill)
@@ -74,6 +74,7 @@ object ToolPresentation {
         "ssh" -> R.string.ui_tool_display_ssh
         "load_skill" -> R.string.ui_tool_display_load_skill
         "execute_python" -> R.string.ui_tool_display_execute_python
+        "codemode" -> R.string.ui_tool_display_codemode
         // WHY: retained so persisted historical messages still resolve a localized tool name.
         "create_custom_tool" -> R.string.ui_tool_display_create_custom_tool
         in PHONE_USE_TOOLS -> R.string.ui_tool_display_phone_use
@@ -141,7 +142,7 @@ object ToolPresentation {
         return when (name) {
             "shell", "ssh" -> args["command"] ?: args["action"]
             "load_skill" -> args["id"]
-            "execute_python" -> args["code"]
+            "execute_python", "codemode" -> args["code"]
             "open" -> args["app_name"] ?: args["package_name"] ?: args["name"] ?: args["uri"] ?: args["url"] ?: args["app"]
             "open_uri" -> args["uri"] ?: args["url"]
             "launch_app" -> args["name"] ?: args["package_name"] ?: args["app"]
