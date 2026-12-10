@@ -39,6 +39,12 @@ class DefaultChainTest {
     }
 
     @Test
+    fun `battery optimization defaults to root-shizuku-jump`() {
+        val expected = listOf(Channel.ROOT_SHELL, Channel.SHIZUKU, Channel.JUMP_SETTINGS)
+        assertEquals(expected, PermissionManagerImpl.defaultChain(Permission.BATTERY_OPTIMIZATION))
+    }
+
+    @Test
     fun `capability permissions default to own channel`() {
         assertEquals(
             listOf(Channel.ROOT_SHELL),

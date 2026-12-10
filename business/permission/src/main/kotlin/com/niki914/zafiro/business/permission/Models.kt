@@ -9,6 +9,8 @@ enum class Permission {
 
     // WHY: semantic file-access goal; uses MANAGE_EXTERNAL_STORAGE on API 30+ and runtime storage permissions below 30.
     STORAGE,
+
+    BATTERY_OPTIMIZATION,
 }
 
 enum class Channel {

@@ -1,10 +1,12 @@
 package com.niki914.zafiro.business.permission
 
+import android.app.ActivityManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Environment
+import android.os.PowerManager
 import android.provider.Settings
 
 internal object TargetStatus {
@@ -25,6 +27,7 @@ internal object TargetStatus {
             }
 
             GrantMechanism.Accessibility -> accessibility(context, accessibilityService)
+            GrantMechanism.BatteryOptimization -> batteryOptimization(context)
         }
 
     private fun runtimePermission(
@@ -50,6 +53,22 @@ internal object TargetStatus {
         } else {
             PermissionState.DENIED_BY_USER
         }
+
+    // WHY: ActivityManager.isBackgroundRestricted requires API 28; API 26-27 only checks PowerManager.
+    fun batteryOptimization(context: Context): PermissionState {
+        val power = context.getSystemService(PowerManager::class.java)
+        val ignoring = power?.isIgnoringBatteryOptimizations(context.packageName) == true
+        val restricted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            context.getSystemService(ActivityManager::class.java)?.isBackgroundRestricted == true
+        } else {
+            false
+        }
+        return if (ignoring && !restricted) {
+            PermissionState.GRANTED
+        } else {
+            PermissionState.DENIED_BY_USER
+        }
+    }
 
     // WHY: system settings store accessibility services in either short (pkg/.Cls) or full (pkg/pkg.Cls) form.
     fun accessibility(context: Context, service: ComponentName?): PermissionState {
