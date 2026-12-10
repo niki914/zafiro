@@ -49,7 +49,7 @@ class OpenAIChatCompletionProtocol(
         HttpRequest(
             url = snapshot.endpoint,
             method = "POST",
-            headers = snapshot.headers + useApiKey(snapshot.apiKey),
+            headers = mergeHeadersCaseInsensitive(useApiKey(snapshot.apiKey), snapshot.headers),
             body = codec.encodeToString(
                 JsonObject.serializer(),
                 buildRequestBody(snapshot, history)

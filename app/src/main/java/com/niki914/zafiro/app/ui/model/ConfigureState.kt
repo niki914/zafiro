@@ -12,6 +12,7 @@ import com.niki914.zafiro.app.ui.settings.form.buildFormSpec
 import com.niki914.zafiro.repo.AvailableModelItem
 import com.niki914.zafiro.repo.AvailableModelSource
 import com.niki914.zafiro.repo.CloudModelFacts
+import com.niki914.zafiro.repo.LlmConfigSanitizer
 import com.niki914.zafiro.repo.LlmConfigsDocument
 import com.niki914.zafiro.repo.ModelCatalog
 import com.niki914.zafiro.repo.ModelCatalogApi
@@ -97,6 +98,8 @@ data class ConfigureUiState(
     @param:StringRes val endpointErrorResId: Int? = null,
     @param:StringRes val modelErrorResId: Int? = null,
     @param:StringRes val apiKeyErrorResId: Int? = null,
+    val headersInput: String = "",
+    @param:StringRes val headersErrorResId: Int? = null,
     val promptInput: String = "",
     val proxyInput: String = "",
     @param:StringRes val proxyErrorResId: Int? = null,
@@ -137,6 +140,8 @@ data class ConfigureSnapshot(
     val proxy: String,
     val maxTokens: String,
     val contextWindow: String,
+    val headers: Map<String, String>? = emptyMap(),
+    val headersInputFallback: String = "",
     val availableModels: List<AvailableModelItem> = emptyList(),
 )
 
@@ -147,6 +152,7 @@ val ConfigureFormSpec = buildFormSpec<ConfigureSnapshot, String> {
     field("endpoint", R.string.ui_onboard_configure_endpoint_label) { it.endpoint }
     field("model", R.string.ui_onboard_configure_model_label) { it.model }
     field("apiKey", R.string.ui_onboard_configure_api_key_label) { it.apiKey }
+    field("headers", R.string.mcp_field_headers) { it.headers to it.headersInputFallback }
     field("protocol", R.string.ui_settings_configure_protocol_label) { it.protocolWireId }
     field("thinking", R.string.ui_settings_configure_thinking_label) { it.thinkingLevelWire }
     field("vision", R.string.ui_settings_configure_vision_label) { it.supportsImages }
@@ -187,6 +193,7 @@ sealed interface ConfigureIntent {
     data class UpdateEndpoint(val value: String) : ConfigureIntent
     data class UpdateModel(val value: String) : ConfigureIntent
     data class UpdateApiKey(val value: String) : ConfigureIntent
+    data class UpdateHeaders(val value: String) : ConfigureIntent
     data class SelectProtocol(val wireId: String) : ConfigureIntent
     data class UpdateThinkingLevel(val wireValue: String) : ConfigureIntent
     data class UpdateSupportsImages(val enabled: Boolean) : ConfigureIntent
@@ -218,6 +225,7 @@ sealed interface ConfigureEffect {
     data object FocusApiKey : ConfigureEffect
     data object FocusEndpoint : ConfigureEffect
     data object FocusProxy : ConfigureEffect
+    data object FocusHeaders : ConfigureEffect
     data object ConfigDeleted : ConfigureEffect
 }
 
@@ -238,7 +246,12 @@ internal data class ConfigureViewModelDependencies(
     },
     val deleteConfig: suspend (String) -> Unit,
     val setActiveConfig: suspend (String) -> Unit,
-    val fetchModelCatalog: suspend (modelsUrl: String, apiKey: String, protocol: LlmProtocol) -> ModelCatalog,
+    val fetchModelCatalog: suspend (
+        modelsUrl: String,
+        apiKey: String,
+        protocol: LlmProtocol,
+        headers: Map<String, String>,
+    ) -> ModelCatalog,
     val saveModelFacts: suspend (endpoint: String, factsByModel: Map<String, CloudModelFacts>) -> Unit,
     val revisions: Flow<Long> = emptyFlow(),
 ) {
@@ -248,8 +261,8 @@ internal data class ConfigureViewModelDependencies(
             upsertConfig = { XRepo.llmConfigs.upsert(it) },
             deleteConfig = { XRepo.llmConfigs.delete(it) },
             setActiveConfig = { XRepo.llmConfigs.setActive(it) },
-            fetchModelCatalog = { modelsUrl, apiKey, protocol ->
-                ModelCatalogApi.fetch(modelsUrl, apiKey, protocol)
+            fetchModelCatalog = { modelsUrl, apiKey, protocol, headers ->
+                ModelCatalogApi.fetch(modelsUrl, apiKey, protocol, headers)
             },
             saveModelFacts = { endpoint, factsByModel ->
                 XRepo.cloudFacts.saveProviderFacts(endpoint, factsByModel)
@@ -317,6 +330,10 @@ class ConfigureViewModel internal constructor(
 
             is ConfigureIntent.UpdateApiKey -> updateState {
                 copy(apiKeyInput = intent.value, apiKeyErrorResId = null, inlineError = null)
+            }.also { scheduleCatalogFetch() }
+
+            is ConfigureIntent.UpdateHeaders -> updateState {
+                copy(headersInput = intent.value, headersErrorResId = null, inlineError = null)
             }.also { scheduleCatalogFetch() }
 
             is ConfigureIntent.SelectProtocol -> handleProtocolSwitch(intent.wireId)
@@ -488,6 +505,8 @@ class ConfigureViewModel internal constructor(
                 endpointErrorResId = null,
                 modelErrorResId = null,
                 apiKeyErrorResId = null,
+                headersInput = "",
+                headersErrorResId = null,
                 promptInput = "",
                 proxyInput = "",
                 proxyErrorResId = null,
@@ -542,6 +561,8 @@ class ConfigureViewModel internal constructor(
                 endpointErrorResId = null,
                 modelErrorResId = null,
                 apiKeyErrorResId = null,
+                headersInput = "",
+                headersErrorResId = null,
                 promptInput = "",
                 proxyInput = "",
                 proxyErrorResId = null,
@@ -593,6 +614,8 @@ class ConfigureViewModel internal constructor(
                 endpointErrorResId = null,
                 modelErrorResId = null,
                 apiKeyErrorResId = null,
+                headersInput = HeadersJsonCodec.format(target.headers),
+                headersErrorResId = null,
                 promptInput = target.prompt,
                 proxyInput = target.proxy,
                 proxyErrorResId = null,
@@ -621,10 +644,13 @@ class ConfigureViewModel internal constructor(
         val delayMs = if (immediate) 0L else CATALOG_DEBOUNCE_MS
         catalogDebouncer.debounce(delayMs) {
             val state = currentState
+            val headers = (HeadersJsonCodec.parse(state.headersInput, validateHttpChars = true) as? HeadersParseResult.Success)
+                ?.headers.orEmpty()
             val key = CatalogKey(
-                endpoint = state.endpointInput.trim(),
-                apiKey = state.apiKeyInput.trim(),
+                endpoint = LlmConfigSanitizer.sanitizeEndpoint(state.endpointInput),
+                apiKey = LlmConfigSanitizer.sanitizeApiKey(state.apiKeyInput),
                 protocolWireId = state.protocolWireId,
+                headers = headers,
             )
             if (key == lastCatalogKey) return@debounce
             if (key.endpoint.isBlank() || key.apiKey.isBlank()) return@debounce
@@ -633,7 +659,7 @@ class ConfigureViewModel internal constructor(
                 ?: return@debounce
             lastCatalogKey = key
             runCatchingCancellable {
-                val catalog = dependencies.fetchModelCatalog(modelsUrl, key.apiKey, protocol)
+                val catalog = dependencies.fetchModelCatalog(modelsUrl, key.apiKey, protocol, key.headers)
                 // WHY: persist cloud model facts per endpoint+model independently of Save; skip empty facts to preserve existing cache.
                 if (catalog.facts.isNotEmpty()) {
                     runCatchingCancellable {
@@ -679,8 +705,10 @@ class ConfigureViewModel internal constructor(
         if (currentState.catalogFetchStatus == ModelCatalogFetchStatus.Loading) return
         updateState { copy(catalogFetchStatus = ModelCatalogFetchStatus.Loading) }
         val state = currentState
-        val endpoint = state.endpointInput.trim()
-        val apiKey = state.apiKeyInput.trim()
+        val endpoint = LlmConfigSanitizer.sanitizeEndpoint(state.endpointInput)
+        val apiKey = LlmConfigSanitizer.sanitizeApiKey(state.apiKeyInput)
+        val headers = (HeadersJsonCodec.parse(state.headersInput, validateHttpChars = true) as? HeadersParseResult.Success)
+            ?.headers.orEmpty()
         val protocolWireId = state.protocolWireId
         if (endpoint.isBlank() || apiKey.isBlank()) {
             updateState { copy(catalogFetchStatus = ModelCatalogFetchStatus.Failure) }
@@ -693,7 +721,7 @@ class ConfigureViewModel internal constructor(
             return
         }
         runCatchingCancellable {
-            val catalog = dependencies.fetchModelCatalog(modelsUrl, apiKey, protocol)
+            val catalog = dependencies.fetchModelCatalog(modelsUrl, apiKey, protocol, headers)
             if (catalog.facts.isNotEmpty()) {
                 runCatchingCancellable {
                     dependencies.saveModelFacts(endpoint, catalog.facts)
@@ -741,6 +769,7 @@ class ConfigureViewModel internal constructor(
         val endpoint: String,
         val apiKey: String,
         val protocolWireId: String,
+        val headers: Map<String, String> = emptyMap(),
     )
 
     private fun setEndpointOverride(enabled: Boolean) {
@@ -962,6 +991,12 @@ class ConfigureViewModel internal constructor(
 
             null -> Unit
         }
+        val headersResult = HeadersJsonCodec.parse(currentState.headersInput, validateHttpChars = true)
+        if (headersResult is HeadersParseResult.Error) {
+            updateState { copy(headersErrorResId = headersResult.messageResId) }
+            sendEffect(ConfigureEffect.FocusHeaders)
+            return false
+        }
         return true
     }
 
@@ -1020,12 +1055,14 @@ class ConfigureViewModel internal constructor(
 }
 
 private fun ConfigureUiState.toSavedLlmConfig(): SavedLlmConfig {
+    val parsedHeaders = (HeadersJsonCodec.parse(headersInput, validateHttpChars = true) as? HeadersParseResult.Success)
+        ?.headers.orEmpty()
     return SavedLlmConfig(
         id = editingConfigId.orEmpty(),
         name = configNameInput,
         provider = providerSpec.id,
-        endpoint = resolvedEndpoint(),
-        apiKey = apiKeyInput,
+        endpoint = LlmConfigSanitizer.sanitizeEndpoint(resolvedEndpoint()),
+        apiKey = LlmConfigSanitizer.sanitizeApiKey(apiKeyInput),
         model = modelInput,
         availableModels = availableModels,
         protocol = protocolWireId,
@@ -1035,22 +1072,24 @@ private fun ConfigureUiState.toSavedLlmConfig(): SavedLlmConfig {
         proxy = proxyInput,
         maxTokensText = maxTokensInput.trim(),
         contextWindowText = contextWindowInput.trim(),
+        headers = parsedHeaders,
         createdAt = 0L,
         updatedAt = 0L,
     )
 }
 
 private fun ConfigureUiState.resolvedEndpoint(): String {
-    return endpointInput.trim().ifBlank { providerSpec.officialEndpoint }
+    return LlmConfigSanitizer.sanitizeEndpoint(endpointInput).ifBlank { providerSpec.officialEndpoint }
 }
 
 private fun ConfigureUiState.toSettingsSnapshot(): ConfigureSnapshot {
+    val headersResult = HeadersJsonCodec.parse(headersInput, validateHttpChars = true)
     return ConfigureSnapshot(
         configName = configNameInput.trim(),
         providerId = providerSpec.id,
         endpoint = resolvedEndpoint(),
         model = modelInput.trim(),
-        apiKey = apiKeyInput,
+        apiKey = LlmConfigSanitizer.sanitizeApiKey(apiKeyInput),
         protocolWireId = protocolWireId,
         thinkingLevelWire = thinkingLevelWire,
         supportsImages = supportsImages,
@@ -1058,6 +1097,8 @@ private fun ConfigureUiState.toSettingsSnapshot(): ConfigureSnapshot {
         proxy = proxyInput.trim(),
         maxTokens = maxTokensInput.trim(),
         contextWindow = contextWindowInput.trim(),
+        headers = (headersResult as? HeadersParseResult.Success)?.headers,
+        headersInputFallback = if (headersResult is HeadersParseResult.Success) "" else headersInput,
         availableModels = availableModels,
     )
 }

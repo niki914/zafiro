@@ -25,6 +25,7 @@ data class ResolvedLlmConfig(
     // WHY: null omits the thinking field so the provider uses its default behavior.
     val thinkingLevel: ThinkingLevel? = null,
     val repetitionSensitivity: RepetitionSensitivity = RepetitionSensitivity.DEFAULT,
+    val headers: Map<String, String> = emptyMap(),
 )
 
 data class ResolvedTools(

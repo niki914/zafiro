@@ -56,6 +56,7 @@ class SettingsDomainCodecsTest {
                     proxy = "http://proxy",
                     maxTokensText = "32k",
                     contextWindowText = "1M",
+                    headers = mapOf("x-opencode-session" to "sess-1"),
                     createdAt = 1L,
                     updatedAt = 2L,
                 ),
@@ -75,6 +76,36 @@ class SettingsDomainCodecsTest {
         val parsed = LlmConfigsSettingsCodec.encode(document).let(LlmConfigsSettingsCodec::parse)
 
         assertEquals(document, parsed)
+    }
+
+    @Test
+    fun llmConfigsParseSanitizesDirtyEndpointApiKeyAndHeaders() {
+        val rawJson = """
+            {
+              "configs": [
+                {
+                  "id": "cfg-dirty",
+                  "name": "Dirty",
+                  "provider": "openai",
+                  "endpoint": "  https://api.example.com/v1/\r\n ",
+                  "api_key": " sk-test\n123 \r",
+                  "model": "gpt-4o",
+                  "protocol": "openai-chat-completions",
+                  "proxy": "",
+                  "headers": {
+                    "x-opencode-session": " sess-1\n ",
+                    "Bad Header": "ignored",
+                    "x-ctrl": "bad\u0000val"
+                  }
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val config = LlmConfigsSettingsCodec.parse(rawJson).configs.single()
+        assertEquals("https://api.example.com/v1", config.endpoint)
+        assertEquals("sk-test123", config.apiKey)
+        assertEquals(mapOf("x-opencode-session" to "sess-1"), config.headers)
     }
 
     @Test

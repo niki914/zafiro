@@ -5,6 +5,7 @@ enum class ConfigureEditableField {
     Endpoint,
     Model,
     ApiKey,
+    Headers,
     Proxy,
     MaxTokens,
     ContextWindow,

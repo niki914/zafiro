@@ -660,4 +660,27 @@ class AnthropicMessagesProtocolTest {
         assertEquals("disabled", thinking["type"]!!.jsonPrimitive.content)
         assertTrue(body(request)["output_config"] == null)
     }
+
+    @Test
+    fun customHeadersOverrideBuiltInAnthropicHeadersCaseInsensitively() = runBlocking {
+        val request = protocol.buildRequest(
+            snapshot(
+                apiKey = "sk-builtin",
+                headers = mapOf(
+                    "X-Api-Key" to "sk-custom",
+                    "anthropic-version" to "2024-01-01",
+                    "x-opencode-session" to "sess-1"
+                )
+            ),
+            emptyList()
+        )
+        assertEquals(
+            mapOf(
+                "X-Api-Key" to "sk-custom",
+                "anthropic-version" to "2024-01-01",
+                "x-opencode-session" to "sess-1"
+            ),
+            request.headers
+        )
+    }
 }

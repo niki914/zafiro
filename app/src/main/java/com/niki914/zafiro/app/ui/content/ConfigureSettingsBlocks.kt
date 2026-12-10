@@ -103,6 +103,7 @@ internal fun ConfigureConnectionSettingsBlock(
     onModelChange: (String) -> Unit,
     onApiKeyChange: (String) -> Unit,
     onToggleApiKeyVisibility: () -> Unit,
+    onHeadersChange: ((String) -> Unit)? = null,
     onShowModelCatalogSheet: () -> Unit = {},
     onShowAddModelDialog: () -> Unit = {},
 ) {
@@ -219,6 +220,24 @@ internal fun ConfigureConnectionSettingsBlock(
                         },
                     )
                 }
+            }
+        }
+        if (onHeadersChange != null) {
+            item { shape, isStandalone, _ ->
+                SettingControlledExpandableTextItem(
+                    field = ConfigureEditableField.Headers,
+                    controller = fieldController,
+                    title = stringResource(R.string.mcp_field_headers),
+                    value = uiState.headersInput,
+                    onValueChange = onHeadersChange,
+                    placeholder = stringResource(R.string.mcp_field_headers_hint),
+                    description = uiState.headersErrorResId?.let { stringResource(it) },
+                    enabled = !uiState.isSaving,
+                    shape = shape,
+                    isStandaloneCard = isStandalone,
+                    minLines = 4,
+                    maxLines = 10,
+                )
             }
         }
     }
