@@ -30,6 +30,7 @@ data class RuntimeLlmConfig(
     // WHY: percentage (e.g. 70 = 70%); 0 disables auto-compaction.
     val compactionThresholdPercent: Int = 70,
     val envContext: RuntimeEnvContextConfig = RuntimeEnvContextConfig(),
+    val headers: Map<String, String> = emptyMap(),
 )
 
 data class RuntimeEnvContextConfig(

@@ -252,6 +252,7 @@
     <string name="ui_settings_configure_error_required">Los campos obligatorios no pueden estar vacíos</string>
     <string name="ui_settings_configure_error_name_duplicate">El nombre de la configuración ya existe. Elija otro nombre.</string>
     <string name="ui_settings_configure_error_proxy_invalid">La dirección del proxy no es un URI válido</string>
+    <string name="ui_settings_configure_error_headers_invalid_chars">El nombre o valor del encabezado contiene caracteres no válidos</string>
     <string name="ui_settings_mcp_config">Configuración de MCP</string>
 
     <!-- Context Injection -->

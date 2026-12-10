@@ -71,8 +71,8 @@ class XRepoRuntimeGateway(
         )
         return RuntimeLlmConfig(
             provider = active?.provider.orEmpty(),
-            endpoint = active?.endpoint.orEmpty(),
-            apiKey = active?.apiKey.orEmpty(),
+            endpoint = LlmConfigSanitizer.sanitizeEndpoint(active?.endpoint.orEmpty()),
+            apiKey = LlmConfigSanitizer.sanitizeApiKey(active?.apiKey.orEmpty()),
             model = active?.model.orEmpty(),
             protocol = active?.protocol.orEmpty(),
             supportsImages = active?.supportsImages ?: false,
@@ -89,6 +89,7 @@ class XRepoRuntimeGateway(
             maxTokens = maxTokens,
             contextWindowTokens = contextWindowLimit.first,
             envContext = doc.envContext,
+            headers = active?.headers.orEmpty(),
         )
     }
 

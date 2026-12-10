@@ -29,21 +29,27 @@ internal object ModelCatalogApi {
         modelsUrl: String,
         apiKey: String,
         protocol: LlmProtocol,
+        headers: Map<String, String> = emptyMap(),
     ): ModelCatalog = withContext(Dispatchers.IO) {
+        val mergedHeaders = linkedMapOf<String, Pair<String, String>>()
+        mergedHeaders["accept"] = "Accept" to "application/json"
+        val key = LlmConfigSanitizer.sanitizeApiKey(apiKey)
+        if (key.isNotEmpty()) {
+            if (protocol == LlmProtocol.AnthropicMessages) {
+                mergedHeaders["x-api-key"] = "x-api-key" to key
+                mergedHeaders["anthropic-version"] = "anthropic-version" to "2023-06-01"
+            } else {
+                mergedHeaders["authorization"] = "Authorization" to "Bearer $key"
+            }
+        }
+        LlmConfigSanitizer.sanitizeHeaders(headers).forEach { (name, value) ->
+            mergedHeaders[name.lowercase()] = name to value
+        }
         val request = Request.Builder()
             .url(modelsUrl)
             .get()
-            .header("Accept", "application/json")
             .apply {
-                val key = apiKey.trim()
-                if (key.isNotEmpty()) {
-                    if (protocol == LlmProtocol.AnthropicMessages) {
-                        header("x-api-key", key)
-                        header("anthropic-version", "2023-06-01")
-                    } else {
-                        header("Authorization", "Bearer $key")
-                    }
-                }
+                mergedHeaders.values.forEach { (name, value) -> header(name, value) }
             }
             .build()
         // WHY: short timeouts for settings UI catalog probe; clones SharedHttp to reuse connection pool.

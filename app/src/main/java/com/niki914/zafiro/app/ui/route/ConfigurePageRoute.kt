@@ -66,6 +66,8 @@ internal fun ConfigurePageRoute(
                     pendingFocusField = ConfigureEditableField.Proxy
                 }
 
+                ConfigureEffect.FocusHeaders -> Unit
+
                 is ConfigureEffect.SaveFailed -> Unit
             }
         }

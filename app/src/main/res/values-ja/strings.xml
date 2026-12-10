@@ -250,6 +250,7 @@
     <string name="ui_settings_configure_error_required">必須項目を入力してください</string>
     <string name="ui_settings_configure_error_name_duplicate">この設定名は既に存在します。別の名前を試してください</string>
     <string name="ui_settings_configure_error_proxy_invalid">プロキシアドレスが有効な URI ではありません</string>
+    <string name="ui_settings_configure_error_headers_invalid_chars">ヘッダー名または値に無効な文字が含まれています</string>
     <string name="ui_settings_mcp_config">MCP 設定</string>
 
     <!-- Context Injection -->

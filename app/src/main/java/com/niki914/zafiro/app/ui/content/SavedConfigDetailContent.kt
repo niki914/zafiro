@@ -66,6 +66,7 @@ fun SavedConfigDetailContent(
                 ConfigureEffect.FocusApiKey -> pendingFocusField = ConfigureEditableField.ApiKey
                 ConfigureEffect.FocusEndpoint -> pendingFocusField = ConfigureEditableField.Endpoint
                 ConfigureEffect.FocusProxy -> pendingFocusField = ConfigureEditableField.Proxy
+                ConfigureEffect.FocusHeaders -> pendingFocusField = ConfigureEditableField.Headers
 
                 ConfigureEffect.OnboardingSaveSucceeded,
                 is ConfigureEffect.SaveFailed,
@@ -100,6 +101,7 @@ fun SavedConfigDetailContent(
             onEndpointChange = { viewModel.sendIntent(ConfigureIntent.UpdateEndpoint(it)) },
             onModelChange = { viewModel.sendIntent(ConfigureIntent.UpdateModel(it)) },
             onApiKeyChange = { viewModel.sendIntent(ConfigureIntent.UpdateApiKey(it)) },
+            onHeadersChange = { viewModel.sendIntent(ConfigureIntent.UpdateHeaders(it)) },
             onProtocolSelected = { viewModel.sendIntent(ConfigureIntent.SelectProtocol(it)) },
             onThinkingLevelSelected = { viewModel.sendIntent(ConfigureIntent.UpdateThinkingLevel(it)) },
             onSupportsImagesChange = { enabled ->
@@ -184,6 +186,7 @@ private fun SavedConfigDetailContentBody(
     onEndpointChange: (String) -> Unit,
     onModelChange: (String) -> Unit,
     onApiKeyChange: (String) -> Unit,
+    onHeadersChange: (String) -> Unit,
     onProtocolSelected: (String) -> Unit,
     onThinkingLevelSelected: (String) -> Unit,
     onSupportsImagesChange: (Boolean) -> Unit,
@@ -235,6 +238,7 @@ private fun SavedConfigDetailContentBody(
             onModelChange = onModelChange,
             onApiKeyChange = onApiKeyChange,
             onToggleApiKeyVisibility = onToggleApiKeyVisibility,
+            onHeadersChange = onHeadersChange,
             onShowModelCatalogSheet = onShowModelCatalogSheet,
             onShowAddModelDialog = onShowAddModelDialog,
         )

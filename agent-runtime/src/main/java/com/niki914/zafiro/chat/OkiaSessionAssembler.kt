@@ -229,6 +229,7 @@ internal class OkiaSessionAssembler(
             supportsImages = imageLoader != null && config.supportsImages
             thinkingLevel = config.thinkingLevel
             proxy = config.proxy
+            headers = config.headers
             requestLogger = androidRequestLogger
             repetitionConfig = config.repetitionSensitivity.toRepetitionConfig()
         }
@@ -279,6 +280,7 @@ internal class OkiaSessionAssembler(
             maxTokens = config.maxTokens
             thinkingLevel = config.thinkingLevel
             proxy = config.proxy
+            headers = config.headers
             requestLogger = androidRequestLogger
             repetitionConfig = config.repetitionSensitivity.toRepetitionConfig()
         }

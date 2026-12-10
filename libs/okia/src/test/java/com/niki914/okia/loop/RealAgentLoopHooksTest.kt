@@ -376,4 +376,23 @@ class RealAgentLoopHooksTest {
         assertEquals("h:beforeRequest", calls[4])
         assertEquals(TurnEvent.TurnCompleted::class, emitted.last()::class)
     }
+
+    @Test
+    fun illegalArgumentExceptionFromRequestBuildDoesNotRetry() = runTest {
+        val engine = FakeHttpEngine().apply {
+            streamError = IllegalArgumentException("Unexpected char in header")
+        }
+        val emitted = mutableListOf<TurnEvent>()
+        val result = runLoop(
+            loopRequest(emptyList(), engine = engine).copy(
+                retryPolicy = RetryPolicy(maxAttempts = 3, baseDelayMs = 1L)
+            ),
+            emitted
+        )
+
+        assertEquals(1, engine.streamedRequests.size)
+        assertTrue(emitted.none { it is TurnEvent.RetryScheduled })
+        val failed = result as TurnResult.Failed
+        assertEquals(LLMErrorCode.Parse, failed.error.code)
+    }
 }

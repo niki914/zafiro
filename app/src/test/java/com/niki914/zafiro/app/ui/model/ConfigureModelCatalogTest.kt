@@ -66,7 +66,7 @@ class ConfigureModelCatalogTest {
                     activatedIds += id
                     document = document.copy(activeId = id)
                 },
-                fetchModelCatalog = { _, _, _ ->
+                fetchModelCatalog = { _, _, _, _ ->
                     catalogError?.let { throw it }
                     catalogResult
                 },

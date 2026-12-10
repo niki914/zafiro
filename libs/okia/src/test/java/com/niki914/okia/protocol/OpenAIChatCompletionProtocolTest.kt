@@ -840,4 +840,25 @@ class OpenAIChatCompletionProtocolTest {
         )
         assertEquals("none", body(request)["reasoning_effort"]!!.jsonPrimitive.content)
     }
+
+    @Test
+    fun customHeadersOverrideBuiltInAuthorizationCaseInsensitively() = runBlocking {
+        val request = protocol.buildRequest(
+            snapshot(
+                apiKey = "sk-builtin",
+                headers = mapOf(
+                    "authorization" to "Bearer custom-override",
+                    "x-opencode-session" to "sess-1"
+                )
+            ),
+            emptyList()
+        )
+        assertEquals(
+            mapOf(
+                "authorization" to "Bearer custom-override",
+                "x-opencode-session" to "sess-1"
+            ),
+            request.headers
+        )
+    }
 }

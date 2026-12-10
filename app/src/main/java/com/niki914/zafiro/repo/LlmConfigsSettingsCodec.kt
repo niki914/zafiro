@@ -46,9 +46,42 @@ data class SavedLlmConfig(
     val thinkingLevel: String = "",
     val maxTokensText: String = "",
     val contextWindowText: String = "",
+    val headers: Map<String, String> = emptyMap(),
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
 )
+
+internal object LlmConfigSanitizer {
+    fun sanitizeApiKey(raw: String): String {
+        return raw.replace("\r", "").replace("\n", "").trim()
+    }
+
+    fun sanitizeEndpoint(raw: String): String {
+        return raw.replace("\r", "").replace("\n", "").trim().trimEnd('/')
+    }
+
+    fun isValidHeaderName(name: String): Boolean {
+        if (name.isEmpty()) return false
+        return name.all { ch -> ch in '\u0021'..'\u007e' }
+    }
+
+    fun isValidHeaderValue(value: String): Boolean {
+        return value.all { ch -> ch == '\t' || ch in '\u0020'..'\u007e' || ch in '\u0080'..'\u00ff' }
+    }
+
+    fun sanitizeHeaders(raw: Map<String, String>): Map<String, String> {
+        if (raw.isEmpty()) return emptyMap()
+        val byLowerKey = linkedMapOf<String, Pair<String, String>>()
+        for ((rawKey, rawValue) in raw) {
+            val key = rawKey.replace("\r", "").replace("\n", "").trim()
+            val value = rawValue.replace("\r", "").replace("\n", "").trim()
+            if (isValidHeaderName(key) && isValidHeaderValue(value)) {
+                byLowerKey[key.lowercase()] = key to value
+            }
+        }
+        return byLowerKey.values.toMap()
+    }
+}
 
 data class LlmConfigsDocument(
     val activeId: String? = null,
@@ -146,8 +179,8 @@ internal object LlmConfigsSettingsCodec {
             id = id,
             name = obj.string(NAME_KEY).trim(),
             provider = obj.string(PROVIDER_KEY),
-            endpoint = obj.string(ENDPOINT_KEY),
-            apiKey = obj.string(API_KEY_KEY),
+            endpoint = LlmConfigSanitizer.sanitizeEndpoint(obj.string(ENDPOINT_KEY)),
+            apiKey = LlmConfigSanitizer.sanitizeApiKey(obj.string(API_KEY_KEY)),
             model = obj.string(MODEL_KEY),
             availableModels = (obj[AVAILABLE_MODELS_KEY] as? JsonArray)?.mapNotNull { element ->
                 when (element) {
@@ -172,6 +205,16 @@ internal object LlmConfigsSettingsCodec {
             maxTokensText = obj.string(MAX_TOKENS_KEY).trim().takeUnless { it == "0" }.orEmpty(),
             contextWindowText = obj.string(CONTEXT_WINDOW_TOKENS_KEY).trim()
                 .takeUnless { it == "0" }.orEmpty(),
+            headers = LlmConfigSanitizer.sanitizeHeaders(
+                obj.obj(HEADERS_KEY)
+                    ?.mapNotNull { (key, value) ->
+                        val primitive = value as? JsonPrimitive ?: return@mapNotNull null
+                        if (!primitive.isString) return@mapNotNull null
+                        primitive.contentOrNull?.let { headerValue -> key to headerValue }
+                    }
+                    ?.toMap()
+                    .orEmpty()
+            ),
             createdAt = obj.long(CREATED_AT_KEY, 0L),
             updatedAt = obj.long(UPDATED_AT_KEY, 0L),
         )
@@ -183,8 +226,8 @@ internal object LlmConfigsSettingsCodec {
                 ID_KEY to JsonPrimitive(config.id),
                 NAME_KEY to JsonPrimitive(config.name),
                 PROVIDER_KEY to JsonPrimitive(config.provider),
-                ENDPOINT_KEY to JsonPrimitive(config.endpoint),
-                API_KEY_KEY to JsonPrimitive(config.apiKey),
+                ENDPOINT_KEY to JsonPrimitive(LlmConfigSanitizer.sanitizeEndpoint(config.endpoint)),
+                API_KEY_KEY to JsonPrimitive(LlmConfigSanitizer.sanitizeApiKey(config.apiKey)),
                 MODEL_KEY to JsonPrimitive(config.model),
                 AVAILABLE_MODELS_KEY to JsonArray(
                     config.availableModels.map { item ->
@@ -203,6 +246,10 @@ internal object LlmConfigsSettingsCodec {
                 THINKING_LEVEL_KEY to JsonPrimitive(config.thinkingLevel),
                 MAX_TOKENS_KEY to JsonPrimitive(config.maxTokensText),
                 CONTEXT_WINDOW_TOKENS_KEY to JsonPrimitive(config.contextWindowText),
+                HEADERS_KEY to JsonObject(
+                    LlmConfigSanitizer.sanitizeHeaders(config.headers)
+                        .mapValues { (_, value) -> JsonPrimitive(value) }
+                ),
                 CREATED_AT_KEY to JsonPrimitive(config.createdAt),
                 UPDATED_AT_KEY to JsonPrimitive(config.updatedAt),
             )
@@ -229,6 +276,7 @@ internal object LlmConfigsSettingsCodec {
     private const val THINKING_LEVEL_KEY = "thinking_level"
     private const val MAX_TOKENS_KEY = "max_tokens"
     private const val CONTEXT_WINDOW_TOKENS_KEY = "context_window_tokens"
+    private const val HEADERS_KEY = "headers"
     private const val CREATED_AT_KEY = "created_at"
     private const val UPDATED_AT_KEY = "updated_at"
 }

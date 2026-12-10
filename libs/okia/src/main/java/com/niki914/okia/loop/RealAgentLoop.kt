@@ -302,7 +302,12 @@ internal class RealAgentLoop : AgentLoop {
                     }
                 }
             }.getOrElse { e ->
-                LLMError(LLMErrorCode.Transport, "stream failed", e)
+                // WHY: IllegalArgumentException from URL/header construction is deterministic; retrying masks the root cause.
+                if (e is IllegalArgumentException) {
+                    LLMError(LLMErrorCode.Parse, e.message ?: "invalid request", e)
+                } else {
+                    LLMError(LLMErrorCode.Transport, "stream failed", e)
+                }
             }
 
             if (failure.code.isRetryable && attempt < max) {

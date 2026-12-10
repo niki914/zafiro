@@ -252,6 +252,7 @@
     <string name="ui_settings_configure_error_required">This field cannot be empty</string>
     <string name="ui_settings_configure_error_name_duplicate">Configuration name already exists. Please use a different name.</string>
     <string name="ui_settings_configure_error_proxy_invalid">Proxy address is not a valid URI</string>
+    <string name="ui_settings_configure_error_headers_invalid_chars">Header name or value contains invalid characters</string>
     <string name="ui_settings_mcp_config">MCP Configuration</string>
 
     <!-- Context Injection -->

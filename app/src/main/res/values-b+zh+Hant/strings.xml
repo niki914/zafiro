@@ -250,6 +250,7 @@
     <string name="ui_settings_configure_error_required">必填欄位不能為空</string>
     <string name="ui_settings_configure_error_name_duplicate">配置名稱已存在，請更換後重試</string>
     <string name="ui_settings_configure_error_proxy_invalid">代理位址不是有效的 URI</string>
+    <string name="ui_settings_configure_error_headers_invalid_chars">請求標頭名稱或值包含無效字元</string>
     <string name="ui_settings_mcp_config">MCP 設定</string>
 
     <!-- Context Injection -->

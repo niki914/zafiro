@@ -46,7 +46,7 @@ class AnthropicMessagesProtocol(
         HttpRequest(
             url = snapshot.endpoint,
             method = "POST",
-            headers = snapshot.headers + ANTHROPIC_HEADERS + useApiKey(snapshot.apiKey),
+            headers = mergeHeadersCaseInsensitive(ANTHROPIC_HEADERS, useApiKey(snapshot.apiKey), snapshot.headers),
             body = codec.encodeToString(
                 JsonObject.serializer(),
                 buildRequestBody(snapshot, history)

@@ -896,11 +896,13 @@ class LlmConfigsApi internal constructor(
             val normalizedConfig = config.copy(
                 id = normalizedId,
                 name = config.name.trim().ifBlank { config.provider },
-                endpoint = config.endpoint.trim(),
+                endpoint = LlmConfigSanitizer.sanitizeEndpoint(config.endpoint),
+                apiKey = LlmConfigSanitizer.sanitizeApiKey(config.apiKey),
                 model = config.model.trim(),
                 protocol = config.protocol.trim().lowercase(),
                 prompt = config.prompt.trim(),
                 proxy = config.proxy.trim(),
+                headers = LlmConfigSanitizer.sanitizeHeaders(config.headers),
                 createdAt = createdAt,
                 updatedAt = nowMillis,
             )

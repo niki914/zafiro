@@ -60,3 +60,14 @@ internal inline fun String.withImageNotes(
     val notes = images.joinToString("\n") { note(it) }
     return if (isBlank()) notes else "$this\n$notes"
 }
+
+// WHY: HTTP headers are case-insensitive; later layers (e.g. user overrides) replace earlier keys regardless of casing.
+internal fun mergeHeadersCaseInsensitive(vararg layers: Map<String, String>): Map<String, String> {
+    val byLowerKey = linkedMapOf<String, Pair<String, String>>()
+    for (layer in layers) {
+        for ((name, value) in layer) {
+            byLowerKey[name.lowercase()] = name to value
+        }
+    }
+    return byLowerKey.values.toMap()
+}

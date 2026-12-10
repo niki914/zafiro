@@ -252,6 +252,7 @@
     <string name="ui_settings_configure_error_required">مورد الزامی نباید خالی باشد</string>
     <string name="ui_settings_configure_error_name_duplicate">این نام پیکربندی از قبل وجود دارد. نام را عوض کنید و دوباره تلاش کنید</string>
     <string name="ui_settings_configure_error_proxy_invalid">نشانی پروکسی یک URI معتبر نیست</string>
+    <string name="ui_settings_configure_error_headers_invalid_chars">نام یا مقدار سرآیند شامل نویسه‌های نامعتبر است</string>
     <string name="ui_settings_mcp_config">پیکربندی MCP</string>
 
     <!-- Context Injection -->

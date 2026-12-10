@@ -202,6 +202,7 @@ class AgentSessionEngine {
             thinkingLevel = llmConfig.thinkingLevel.takeIf(String::isNotBlank)
                 ?.let(ThinkingLevel::fromWire),
             repetitionSensitivity = llmConfig.repetitionSensitivity,
+            headers = llmConfig.headers,
         )
 
         val previousSession = runtimeState?.okia
@@ -224,6 +225,7 @@ class AgentSessionEngine {
             thinkingLevel = configWithoutRuntimePrompt.thinkingLevel
             repetitionConfig = configWithoutRuntimePrompt.repetitionSensitivity.toRepetitionConfig()
             proxy = configWithoutRuntimePrompt.proxy
+            headers = configWithoutRuntimePrompt.headers
             supportsImages =
                 sessionAssembler.isImageSupported(configWithoutRuntimePrompt.supportsImages)
             mcpServers = toolSynchronizer.toOkiaMcpServers(resolvedTools.mcpServers)

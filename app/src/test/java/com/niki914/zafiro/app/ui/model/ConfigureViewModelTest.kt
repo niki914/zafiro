@@ -33,6 +33,7 @@ class ConfigureViewModelTest {
     private class RecordingDeps {
         var document = LlmConfigsDocument()
         val upserted = mutableListOf<SavedLlmConfig>()
+        val fetchedHeaders = mutableListOf<Map<String, String>>()
         val deletedIds = mutableListOf<String>()
         val activatedIds = mutableListOf<String>()
         var catalogResult: ModelCatalog = ModelCatalog(emptyList())
@@ -70,7 +71,8 @@ class ConfigureViewModelTest {
                     activatedIds += id
                     document = document.copy(activeId = id)
                 },
-                fetchModelCatalog = { _, _, _ ->
+                fetchModelCatalog = { _, _, _, headers ->
+                    fetchedHeaders += headers
                     catalogError?.let { throw it }
                     catalogResult
                 },
@@ -466,5 +468,47 @@ class ConfigureViewModelTest {
         assertEquals("sk-onboarding", viewModel.uiStateFlow.value.apiKeyInput)
         assertEquals(savedId, viewModel.uiStateFlow.value.editingConfigId)
         assertEquals(ConfigureEffect.OnboardingSaveSucceeded, effectDeferred.await())
+    }
+
+    @Test
+    fun invalidHeadersInputBlocksSaveAndEmitsFocusHeaders() = runTest {
+        val deps = RecordingDeps()
+        val viewModel = ConfigureViewModel(deps.toDependencies())
+        viewModel.sendIntent(ConfigureIntent.Initialize(ConfigureScene.SettingsNew, providerId = "volcengine"))
+        advanceUntilIdle()
+        viewModel.sendIntent(ConfigureIntent.UpdateApiKey("sk-valid"))
+        viewModel.sendIntent(ConfigureIntent.UpdateHeaders("""{"Bad Header": "v"}"""))
+
+        val effectDeferred = async { viewModel.uiEffect.first() }
+        viewModel.sendIntent(ConfigureIntent.Save)
+        advanceUntilIdle()
+
+        assertTrue(deps.upserted.isEmpty())
+        assertEquals(
+            com.niki914.zafiro.app.R.string.ui_settings_configure_error_headers_invalid_chars,
+            viewModel.uiStateFlow.value.headersErrorResId,
+        )
+        assertEquals(ConfigureEffect.FocusHeaders, effectDeferred.await())
+    }
+
+    @Test
+    fun validHeadersSaveNormalizedAndForwardToModelCatalog() = runTest {
+        val deps = RecordingDeps()
+        val viewModel = ConfigureViewModel(deps.toDependencies())
+        viewModel.sendIntent(ConfigureIntent.Initialize(ConfigureScene.SettingsNew, providerId = "volcengine"))
+        advanceUntilIdle()
+        viewModel.sendIntent(ConfigureIntent.SetEndpointOverride(true))
+        viewModel.sendIntent(ConfigureIntent.UpdateApiKey("  sk-1\n "))
+        viewModel.sendIntent(ConfigureIntent.UpdateEndpoint("https://ark.cn-beijing.volces.com/api/coding/v3/responses/\n"))
+        viewModel.sendIntent(ConfigureIntent.UpdateHeaders("""{"x-opencode-session": "sess-9"}"""))
+        viewModel.sendIntent(ConfigureIntent.RefreshModelCatalog)
+        viewModel.sendIntent(ConfigureIntent.Save)
+        advanceUntilIdle()
+
+        val saved = deps.upserted.single()
+        assertEquals("sk-1", saved.apiKey)
+        assertEquals("https://ark.cn-beijing.volces.com/api/coding/v3/responses", saved.endpoint)
+        assertEquals(mapOf("x-opencode-session" to "sess-9"), saved.headers)
+        assertEquals(mapOf("x-opencode-session" to "sess-9"), deps.fetchedHeaders.last())
     }
 }

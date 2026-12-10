@@ -5,17 +5,12 @@ import androidx.lifecycle.viewModelScope
 import com.niki914.logging.Logger
 import com.niki914.uikit.base.ComposeMVIViewModel
 import com.niki914.zafiro.api.util.tryOrDefault
-import com.niki914.zafiro.api.util.tryOrNull
 import com.niki914.zafiro.app.R
 import com.niki914.zafiro.app.ui.settings.form.buildFormSpec
 import com.niki914.zafiro.repo.XRepo
 import com.niki914.zafiro.api.util.runCatchingCancellable
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 import java.net.URI
 import com.niki914.zafiro.settings.model.RuntimeMcpServer as McpServer
 
@@ -211,7 +206,7 @@ class McpSettingsViewModel :
             name = item.name,
             url = item.url,
             enabled = item.enabled,
-            headersInput = headersToInput(item.headers),
+            headersInput = HeadersJsonCodec.format(item.headers),
         )
         updateState {
             copy(
@@ -285,7 +280,7 @@ class McpSettingsViewModel :
         val trimmedName = formState.name.trim()
         val trimmedUrl = formState.url.trim()
         val editingIndex = formState.editingIndex
-        val headersResult = normalizedHeadersOrError(formState.headersInput)
+        val headersResult = HeadersJsonCodec.parse(formState.headersInput)
         val nameErrorResId = when {
             trimmedName.isBlank() -> R.string.mcp_error_name_required
             currentState.items.anyIndexed { index, item ->
@@ -299,7 +294,7 @@ class McpSettingsViewModel :
             !isValidUrl(trimmedUrl) -> R.string.mcp_error_url_invalid
             else -> null
         }
-        val headersErrorResId = (headersResult as? McpHeadersParseResult.Error)?.messageResId
+        val headersErrorResId = (headersResult as? HeadersParseResult.Error)?.messageResId
         if (nameErrorResId != null || urlErrorResId != null || headersErrorResId != null) {
             Logger.w(
                 LOG_TAG,
@@ -329,7 +324,7 @@ class McpSettingsViewModel :
             return
         }
 
-        val headers = (headersResult as McpHeadersParseResult.Success).headers
+        val headers = (headersResult as HeadersParseResult.Success).headers
         updateState {
             copy(
                 formState = formState.copy(
@@ -372,7 +367,7 @@ class McpSettingsViewModel :
                         editingIndex = updatedItems.indexOf(nextItem),
                         name = trimmedName,
                         url = trimmedUrl,
-                        headersInput = headersToInput(headers),
+                        headersInput = HeadersJsonCodec.format(headers),
                         nameErrorResId = null,
                         urlErrorResId = null,
                         headersErrorResId = null,
@@ -460,41 +455,14 @@ class McpSettingsViewModel :
     }
 }
 
-private sealed interface McpHeadersParseResult {
-    data class Success(val headers: Map<String, String>) : McpHeadersParseResult
-    data class Error(@param:StringRes val messageResId: Int) : McpHeadersParseResult
-}
-
-private fun normalizedHeadersOrError(input: String): McpHeadersParseResult {
-    if (input.isBlank()) {
-        return McpHeadersParseResult.Success(emptyMap())
-    }
-    val element = tryOrNull { Json.parseToJsonElement(input) }
-        ?: return McpHeadersParseResult.Error(R.string.mcp_error_headers_invalid_json)
-    val jsonObject = element as? JsonObject
-        ?: return McpHeadersParseResult.Error(R.string.mcp_error_headers_not_object)
-    val headers = linkedMapOf<String, String>()
-    jsonObject.forEach { (key, value) ->
-        if (key.isBlank()) {
-            return McpHeadersParseResult.Error(R.string.mcp_error_headers_empty_key)
-        }
-        val primitive = value as? JsonPrimitive
-            ?: return McpHeadersParseResult.Error(R.string.mcp_error_headers_non_string)
-        val content = primitive.contentOrNull
-            ?: return McpHeadersParseResult.Error(R.string.mcp_error_headers_non_string)
-        headers[key] = content
-    }
-    return McpHeadersParseResult.Success(headers.toSortedMap())
-}
-
 private fun McpServerFormState.toSnapshot(): McpServerFormSnapshot {
-    val headersResult = normalizedHeadersOrError(headersInput)
+    val headersResult = HeadersJsonCodec.parse(headersInput)
     return McpServerFormSnapshot(
         name = name.trim(),
         url = url.trim(),
         enabled = enabled,
-        headers = (headersResult as? McpHeadersParseResult.Success)?.headers,
-        headersInputFallback = if (headersResult is McpHeadersParseResult.Success) {
+        headers = (headersResult as? HeadersParseResult.Success)?.headers,
+        headersInputFallback = if (headersResult is HeadersParseResult.Success) {
             ""
         } else {
             headersInput
@@ -504,25 +472,6 @@ private fun McpServerFormState.toSnapshot(): McpServerFormSnapshot {
 
 private fun McpServerFormState.withCurrentSnapshotAsInitial(): McpServerFormState {
     return copy(initialSnapshot = toSnapshot())
-}
-
-private fun headersToInput(headers: Map<String, String>): String {
-    if (headers.isEmpty()) return ""
-    val normalizedEntries = headers.toSortedMap().entries.toList()
-    return buildString {
-        appendLine("{")
-        normalizedEntries.forEachIndexed { index, (key, value) ->
-            append("  ")
-            append(JsonPrimitive(key).toString())
-            append(": ")
-            append(JsonPrimitive(value).toString())
-            if (index != normalizedEntries.lastIndex) {
-                append(',')
-            }
-            appendLine()
-        }
-        append("}")
-    }
 }
 
 private fun isValidUrl(value: String): Boolean {

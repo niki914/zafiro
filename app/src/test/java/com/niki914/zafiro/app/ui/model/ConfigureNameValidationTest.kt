@@ -64,7 +64,7 @@ class ConfigureNameValidationTest {
                     activatedIds += id
                     document = document.copy(activeId = id)
                 },
-                fetchModelCatalog = { _, _, _ -> ModelCatalog(emptyList()) },
+                fetchModelCatalog = { _, _, _, _ -> ModelCatalog(emptyList()) },
                 saveModelFacts = { _, _ -> },
             )
     }
