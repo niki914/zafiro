@@ -119,6 +119,9 @@ dependencies {
 
     implementation("com.mikepenz:multiplatform-markdown-renderer-m3:0.41.0")
 
+    // WHY: pinned to the Kotlin 2.1 compatibility variant because 1.7.0+ requires Kotlin 2.4 while Zafiro uses 2.2.0.
+    implementation("io.github.huarangmeng:latex-renderer:1.6.3-kt2.1.0")
+    implementation("io.github.huarangmeng:latex-fonts-katex:1.6.3-kt2.1.0")
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.core:core-splashscreen:1.0.1")
     implementation("androidx.annotation:annotation:1.9.1")
