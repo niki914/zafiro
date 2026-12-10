@@ -58,6 +58,9 @@ fun AssistantOutputText(
     // WHY: use surfaceContainerLow for code plates so they stay visually distinct from the composer's surfaceContainerHigh.
     val codePlate = MaterialTheme.colorScheme.surfaceContainerLow
 
+    val mathAnnotator = rememberMathAnnotator()
+    val mathInlineContent = rememberMathInlineContent(text)
+
     CompositionLocalProvider(LocalUriHandler provides previewUriHandler) {
         SelectionContainer(modifier = modifier.fillMaxWidth()) {
             Markdown(
@@ -68,6 +71,8 @@ fun AssistantOutputText(
                     inlineCodeBackground = codePlate,
                 ),
                 typography = assistantMarkdownTypography(),
+                annotator = mathAnnotator,
+                inlineContent = mathInlineContent,
                 components = assistantMarkdownComponents(),
             )
         }
@@ -109,6 +114,7 @@ private fun assistantMarkdownComponents(): MarkdownComponents = remember {
             }
         },
         checkbox = { model -> MarkdownCheckBox(model.content, model.node, model.typography.text) },
+        paragraph = { model -> MathParagraph(model) },
     )
 }
 
