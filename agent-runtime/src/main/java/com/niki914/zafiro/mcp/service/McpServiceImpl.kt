@@ -3,6 +3,7 @@ package com.niki914.zafiro.mcp.service
 import com.niki914.logging.Logger
 import com.niki914.zafiro.api.McpService
 import com.niki914.zafiro.api.McpServiceStatus
+import com.niki914.zafiro.api.telemetry.Metrics
 import com.niki914.zafiro.settings.model.RuntimeMcpServiceConfig
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -110,6 +111,7 @@ class McpServiceImpl(
                     path = "/mcp",
                     enableDnsRebindingProtection = (config.host == "127.0.0.1"),
                 ) {
+                    Metrics.featureUse("mcp_service_req")
                     toolAdapter.buildServer(config)
                 }
             }

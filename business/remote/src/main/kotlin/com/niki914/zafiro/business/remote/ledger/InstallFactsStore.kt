@@ -121,6 +121,7 @@ internal class InstallFactsStore(private val directory: File) {
             .put("first_channel", facts.firstChannel)
             .put("first_version_code", version ?: JSONObject.NULL)
             .put("install_day", facts.installDay)
+            .put("install_id", facts.installId.takeIf { it.isNotEmpty() } ?: JSONObject.NULL)
             .toString()
     }
 
@@ -129,12 +130,18 @@ internal class InstallFactsStore(private val directory: File) {
             val obj = JSONObject(text)
             val version = obj.getInt("v")
             if (version != InstallFacts.VERSION) return null
+            val rawInstallId = if (obj.has("install_id") && !obj.isNull("install_id")) {
+                obj.optString("install_id").takeIf { InstallFacts.isValidInstallId(it) }.orEmpty()
+            } else {
+                ""
+            }
             InstallFacts(
                 v = version,
                 installStampMs = obj.getLong("install_stamp_ms"),
                 firstChannel = obj.getString("first_channel"),
                 firstVersionCode = if (obj.isNull("first_version_code")) null else obj.getInt("first_version_code"),
                 installDay = obj.getString("install_day"),
+                installId = rawInstallId,
             )
         } catch (_: JSONException) {
             null

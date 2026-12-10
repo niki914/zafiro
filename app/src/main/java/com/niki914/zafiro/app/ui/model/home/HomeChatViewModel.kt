@@ -15,6 +15,7 @@ import com.niki914.zafiro.api.model.DraftImage
 import com.niki914.zafiro.api.model.FileRef
 import com.niki914.zafiro.api.model.isRunning
 import com.niki914.zafiro.api.screen.Screens
+import com.niki914.zafiro.api.telemetry.Metrics
 import com.niki914.zafiro.app.screen.AppScreens
 import com.niki914.zafiro.app.screen.VirtualDisplayCard
 import com.niki914.zafiro.app.screen.VirtualDisplayStage
@@ -731,6 +732,9 @@ class HomeChatViewModel internal constructor(
         }
 
         val expandedInput = expandQuickPrompts(trimmedInput, configDependencies.loadQuickPrompts())
+        if (expandedInput != trimmedInput) {
+            Metrics.featureUse("quick_prompt")
+        }
         agent.updateDraft { it.copy(text = expandedInput) }
         // WHY: wait for all Pending images to finish ingest before synchronous agent.stream() consumes the draft.
         agent.draft.first { draft -> draft.images.none { it is DraftImage.Pending } }

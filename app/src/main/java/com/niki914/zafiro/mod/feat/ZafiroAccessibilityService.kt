@@ -6,6 +6,7 @@ import android.os.Build
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import com.niki914.zafiro.accessibility.driver.SystemAccessibilityDriver
+import com.niki914.zafiro.api.telemetry.Metrics
 import com.niki914.zafiro.app.screen.AppScreens
 import com.niki914.zafiro.app.screen.PhonePointer
 import com.niki914.zafiro.app.screen.VirtualDisplayCard
@@ -14,6 +15,7 @@ class ZafiroAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        Metrics.markColdStart("service")
         serviceInfo = serviceInfo?.apply {
             flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS or
                 AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS or

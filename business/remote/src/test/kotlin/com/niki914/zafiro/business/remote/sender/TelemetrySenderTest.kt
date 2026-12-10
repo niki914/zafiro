@@ -433,7 +433,7 @@ class TelemetrySenderTest {
         val clock = Clock.fixed(Instant.ofEpochMilli(now), ZoneOffset.UTC)
 
         val customMap = (1..15).associate { "k$it" to CustomValue.Str("v".repeat(40)) }
-        val counts = (1..30).map { PageCount("chat_turn_start", "label$it", 1, customMap) }
+        val counts = (1..50).map { PageCount("chat_turn_start", "label$it", 1, customMap) }
 
         val page1 = DayPage(
             day = today.minusDays(1),

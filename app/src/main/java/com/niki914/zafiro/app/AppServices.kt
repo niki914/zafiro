@@ -21,6 +21,7 @@ import com.niki914.zafiro.api.screen.Screens
 import com.niki914.zafiro.business.permission.PermissionManager
 import com.niki914.zafiro.business.permission.PermissionManagerImpl
 import com.niki914.zafiro.app.screen.AppScreens
+import com.niki914.zafiro.app.telemetry.TelemetryEnvSnapshot
 import com.niki914.zafiro.business.remote.TelemetryImpl
 import com.niki914.zafiro.app.env.AndroidDeviceStateProvider
 import com.niki914.zafiro.envcontext.DeviceStateProvider
@@ -46,11 +47,10 @@ object AppServices {
         installService<ApplicationService>(appService)
 
         // WHY: AccessibilityService component name must come from app module so it stays invariant across applicationId suffixes.
-        installService<PermissionManager>(
-            PermissionManagerImpl(
-                ComponentName(application, ZafiroAccessibilityService::class.java),
-            )
+        val permissionManager = PermissionManagerImpl(
+            ComponentName(application, ZafiroAccessibilityService::class.java),
         )
+        installService<PermissionManager>(permissionManager)
         installService<Screens>(AppScreens)
         installService<FilesService>(FilesServiceImpl())
         installService<NotificationChannelManager>(NotificationChannelManagerImpl(application))
@@ -70,6 +70,10 @@ object AppServices {
             },
             telemetryEnabledProvider = {
                 runCatchingCancellable { XRepo.telemetryEnabled() }.getOrDefault(true)
+            },
+            envelopeCustomProvider = {
+                val enabled = runCatchingCancellable { XRepo.telemetryEnabled() }.getOrDefault(true)
+                if (!enabled) emptyMap() else TelemetryEnvSnapshot.collect(permissionManager)
             },
         )
         telemetry.attach()

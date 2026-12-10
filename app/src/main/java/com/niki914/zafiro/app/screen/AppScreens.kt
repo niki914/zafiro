@@ -15,6 +15,7 @@ import com.niki914.zafiro.api.screen.Screens
 import com.niki914.zafiro.api.screen.ShowResult
 import com.niki914.zafiro.api.screen.ShowTarget
 import com.niki914.zafiro.api.screen.VirtualDisplayContext
+import com.niki914.zafiro.api.telemetry.Metrics
 import com.niki914.zafiro.api.util.runCatchingCancellable
 import com.niki914.zafiro.app.R
 import com.niki914.zafiro.app.ui.helper.ZafiroToast
@@ -365,6 +366,7 @@ object AppScreens : Screens {
             // WHY: new virtual displays start paused (0 FPS) until explicitly opened by the user.
             screen.setPaused(true)
             refreshForegroundState()
+            Metrics.screenOpen("virtual_display")
 
             OpenResult.Opened(screen.info())
         }.getOrElse { error ->

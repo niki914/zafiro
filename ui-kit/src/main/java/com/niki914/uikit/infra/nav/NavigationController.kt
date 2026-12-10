@@ -50,10 +50,15 @@ data class NavigationEntry<P : Page>(
 class NavigationController<P : Page>(
     initialPage: P,
     private val debounceMillis: Long = 300L,
+    private val onPageEntered: ((P) -> Unit)? = null,
 ) {
     private var nextEntryIndex by mutableIntStateOf(0)
     private val entryStack = mutableStateListOf(createEntry(initialPage))
     private var lastNavigationAtMillis: Long? = null
+
+    init {
+        onPageEntered?.invoke(initialPage)
+    }
 
     var lastDirection by mutableStateOf(TitleDirection.None)
         private set
@@ -76,6 +81,7 @@ class NavigationController<P : Page>(
         if (!tryConsumeNavigationDebounce()) return
         entryStack += createEntry(page)
         lastDirection = direction
+        onPageEntered?.invoke(page)
     }
 
     fun pop(
@@ -113,6 +119,7 @@ class NavigationController<P : Page>(
         entryStack.clear()
         entryStack += createEntry(page)
         lastDirection = TitleDirection.Forward
+        onPageEntered?.invoke(page)
     }
 
     fun clear() {
@@ -154,12 +161,16 @@ class NavigationControllerHolderViewModel : ViewModel() {
 @Composable
 fun <P : Page> rememberNavigationController(
     initialPage: P,
+    onPageEntered: ((P) -> Unit)? = null,
 ): NavigationController<P> {
     val holder = viewModel<NavigationControllerHolderViewModel>()
     return remember(holder, initialPage.routeKey) {
         @Suppress("UNCHECKED_CAST")
         (holder.controller as? NavigationController<P>)
-            ?: NavigationController(initialPage = initialPage).also {
+            ?: NavigationController(
+                initialPage = initialPage,
+                onPageEntered = onPageEntered,
+            ).also {
                 holder.controller = it
             }
     }

@@ -9,6 +9,7 @@ import com.niki914.okia.tooling.ToolKind
 import com.niki914.okia.tooling.ToolRegistry
 import com.niki914.zafiro.api.AgentControl
 import com.niki914.zafiro.chat.agentic.LocalToolExecutor
+import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolRegistry
 
 internal class ToolRegistrySynchronizer(
     private val tenantId: String = "",
@@ -76,6 +77,19 @@ internal class ToolRegistrySynchronizer(
             LOG_TAG,
             "custom py tool registered in-turn name=${tool.name}"
         )
+    }
+
+    fun isCustomPyTool(name: String): Boolean {
+        return name in inlineCustomPyTools || currentTools()?.customPyTools?.any { it.name == name } == true
+    }
+
+    fun classifyToolForTelemetry(name: String): String {
+        if (name in BuiltinToolRegistry.defaultNames) return name
+        if (name.startsWith("mcp__") || toolRegistry.find(name)?.descriptor?.kind is ToolKind.Mcp) {
+            return "mcp"
+        }
+        if (isCustomPyTool(name)) return "custom_py"
+        return "other"
     }
 
     fun toOkiaMcpServers(servers: List<McpServerDefinition>): List<McpServer> {

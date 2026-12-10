@@ -12,6 +12,7 @@ import com.niki914.okia.message.contextTokens
 import com.niki914.okia.tooling.ToolRegistry
 import com.niki914.zafiro.api.AgentControl
 import com.niki914.zafiro.api.model.FileRef
+import com.niki914.zafiro.api.telemetry.Metrics
 import com.niki914.zafiro.chat.compaction.Compactor
 import com.niki914.zafiro.chat.agentic.IngestedImage
 import com.niki914.zafiro.chat.agentic.PromptComposer
@@ -104,6 +105,9 @@ class AgentSessionEngine {
     private val contextWindowFlow = MutableStateFlow(DEFAULT_CONTEXT_WINDOW_TOKENS)
     val contextWindowTokens: StateFlow<Long> = contextWindowFlow.asStateFlow()
 
+    private val activeModelFlow = MutableStateFlow<String?>(null)
+    val activeModel: StateFlow<String?> = activeModelFlow.asStateFlow()
+
     @Volatile
     var boundConfigId: String = ""
         private set
@@ -119,6 +123,7 @@ class AgentSessionEngine {
         mcpRefreshScheduler.reset()
         prefixComposer.reset()
         contextWindowFlow.value = DEFAULT_CONTEXT_WINDOW_TOKENS
+        activeModelFlow.value = null
         boundConfigId = ""
         compactor = Compactor(
             summaryGenerator = { systemPrompt, userPrompt ->
@@ -147,6 +152,7 @@ class AgentSessionEngine {
             sessionAssembler.validateLlmConfig(llmConfig)
         }
         contextWindowFlow.value = llmConfig.contextWindowTokens
+        activeModelFlow.value = llmConfig.model.trim().takeIf { it.isNotEmpty() }
         compactor.thresholdRatio = llmConfig.compactionThresholdPercent / 100f
         Logger.i(
             LOG_TAG,
@@ -342,12 +348,15 @@ class AgentSessionEngine {
             val currentSession = state.okia
             val contextTokens = contextTokensOf(currentSession.conversation.value) ?: 0L
             val contextWindow = contextWindowTokens.value
-            compactor.compact(
+            val autoCompacted = compactor.compact(
                 session = currentSession,
                 force = false,
                 contextTokens = contextTokens,
                 contextWindow = contextWindow,
             )
+            if (autoCompacted) {
+                Metrics.chatCompact("auto")
+            }
 
             streamPipeline.execute(
                 session = state.okia,
@@ -391,6 +400,7 @@ class AgentSessionEngine {
         sessionAssembler.resetConversation()
         prefixComposer.reset()
         runtimeState = null
+        activeModelFlow.value = null
         boundConfigId = ""
         Logger.i(LOG_TAG, "reset conversation done")
     }
@@ -443,6 +453,9 @@ class AgentSessionEngine {
             (entry.message as? Message.Assistant)?.message?.usage?.contextTokens
         }
     }
+
+    fun classifyToolForTelemetry(toolName: String): String =
+        toolSynchronizer.classifyToolForTelemetry(toolName)
 
     internal fun validateLlmConfig(config: RuntimeLlmConfig) =
         sessionAssembler.validateLlmConfig(config)

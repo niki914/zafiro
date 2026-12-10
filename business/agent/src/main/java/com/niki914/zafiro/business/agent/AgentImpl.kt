@@ -17,6 +17,7 @@ import com.niki914.zafiro.api.model.Conversation
 import com.niki914.zafiro.api.model.ConversationId
 import com.niki914.zafiro.api.model.Draft
 import com.niki914.zafiro.api.model.DraftImage
+import com.niki914.zafiro.api.model.TurnBlock
 import com.niki914.zafiro.api.model.isRunning
 import com.niki914.zafiro.api.telemetry.Metrics
 import com.niki914.zafiro.business.agent.AgentImpl.Companion.STATUS_TEXT_THROTTLE_MS
@@ -82,6 +83,10 @@ class AgentImpl(
     private var streamJob: Job? = null
     private var roundToken = 0
     private var roundEndedReportedToken = 0
+    private var isCompactRound = false
+    private var turnToolCount = 0
+    private var turnHasThinking = false
+    private var turnHasUsage = false
     private var lastStatusEmitMs = 0L
 
     private var reduced = Reduced(Conversation())
@@ -139,7 +144,9 @@ class AgentImpl(
         }
     }
 
-    override fun stream(): TurnStart {
+    override fun stream(): TurnStart = stream("chat")
+
+    override fun stream(source: String): TurnStart {
         val draft = draftFlow.value
         if (draft.text.isBlank() && draft.images.isEmpty() && draft.files.isEmpty()) {
             return TurnStart.DraftEmpty
@@ -152,6 +159,7 @@ class AgentImpl(
                 query.trim().equals("/compact", ignoreCase = true)
 
         if (isCompactCommand) {
+            isCompactRound = true
             draftFlow.value = Draft()
             val token = ++roundToken
             reducedStatus = AgentStateReducer.startRound()
@@ -161,9 +169,10 @@ class AgentImpl(
             streamJob = scope.launch {
                 try {
                     runCatchingCancellable {
-                        ensureConversation(query)
+                        ensureConversation(query, source)
                         val compacted = engine.compact(force = true)
                         if (compacted) {
+                            Metrics.chatCompact("manual")
                             foldWith(ConversationReducer.markCompacted(conversationFlow.value))
                         } else {
                             foldWith(Reduced(previousConversation))
@@ -176,6 +185,9 @@ class AgentImpl(
                     foldWith(Reduced(previousConversation))
                     throw e
                 } finally {
+                    if (roundToken == token) {
+                        isCompactRound = false
+                    }
                     if (roundToken == token && statusFlow.value !is AgentState.Stopping) {
                         reducedStatus = AgentStateReducer.reset()
                         emitStatus(reducedStatus.status)
@@ -187,6 +199,11 @@ class AgentImpl(
             return TurnStart.Started
         }
 
+        isCompactRound = false
+        turnToolCount = 0
+        turnHasThinking = false
+        turnHasUsage = false
+
         val images = draft.images.mapNotNull { image ->
             when (image) {
                 is DraftImage.Pending -> null
@@ -197,17 +214,26 @@ class AgentImpl(
         val contentImages = images.map {
             ContentBlock.Image(it.path, it.mimeType ?: USER_IMAGE_MIME)
         }
+        val hasText = query.isNotBlank()
+        val hasImages = images.isNotEmpty() || draft.images.isNotEmpty()
+        val hasFiles = files.isNotEmpty()
+        val modality = when {
+            listOf(hasText, hasImages, hasFiles).count { it } > 1 -> "mixed"
+            hasImages -> "image"
+            hasFiles -> "file"
+            else -> "text"
+        }
         draftFlow.value = Draft()
         reducedStatus = AgentStateReducer.startRound()
         emitStatus(reducedStatus.status)
         foldWith(ConversationReducer.startTurn(conversationFlow.value, query, images, files))
-        Metrics.chatTurnStart(hasAttachment = images.isNotEmpty() || files.isNotEmpty())
+        Metrics.chatTurnStart(modality)
 
         val token = ++roundToken
         streamJob = scope.launch {
             try {
                 runCatchingCancellable {
-                    val conversationId = ensureConversation(query)
+                    val conversationId = ensureConversation(query, source)
                     Logger.i(
                         LOG_TAG,
                         "round started conversationId=${conversationId.value} queryLength=${query.length}"
@@ -226,7 +252,7 @@ class AgentImpl(
                     else {
                         reducedStatus = AgentStateReducer.interrupt(reducedStatus)
                         emitStatus(reducedStatus.status)
-                        notifyTurnEnd(token, "error_model")
+                        notifyTurnEnd(token, "error_unknown")
                     }
                 }
             } finally {
@@ -245,7 +271,9 @@ class AgentImpl(
 
     override fun stop() {
         if (!roundActive.value || statusFlow.value is AgentState.Stopping) return
-        notifyTurnEnd(roundToken, "stopped")
+        if (!isCompactRound) {
+            notifyTurnEnd(roundToken, stopTurnStatus())
+        }
 
         activeApproval?.result?.complete(ApprovalDecision.Deny)
 
@@ -350,8 +378,12 @@ class AgentImpl(
                         val decision = app.decide(request)
                         decisions[app] = decision
                         if (decision != ApprovalDecision.Abstain) {
-                            result.complete(decision)
-                            onSettled(decision)
+                            if (result.complete(decision)) {
+                                Metrics.approvalDecision(
+                                    if (decision == ApprovalDecision.Allow) "allow" else "deny"
+                                )
+                                onSettled(decision)
+                            }
                         } else {
                             checkAllAbstained()
                         }
@@ -370,7 +402,9 @@ class AgentImpl(
 
         private fun checkAllAbstained() {
             if (jobs.isNotEmpty() && jobs.keys.all { decisions[it] == ApprovalDecision.Abstain } && !result.isCompleted) {
-                result.complete(ApprovalDecision.Deny)
+                if (result.complete(ApprovalDecision.Deny)) {
+                    Metrics.approvalDecision("abstain")
+                }
             }
         }
     }
@@ -439,9 +473,10 @@ class AgentImpl(
 
     // WHY: advancing roundToken invalidates the previous round's finally block so it cannot clobber the new round.
     private fun releaseRound() {
-        if (roundActive.value) {
-            notifyTurnEnd(roundToken, "stopped")
+        if (roundActive.value && !isCompactRound) {
+            notifyTurnEnd(roundToken, stopTurnStatus())
         }
+        isCompactRound = false
         roundToken++
         roundActive.value = false
         activeApproval?.result?.complete(ApprovalDecision.Deny)
@@ -449,17 +484,24 @@ class AgentImpl(
         streamJob = null
     }
 
-    private suspend fun ensureConversation(firstUserInput: String): ConversationId {
+    private suspend fun ensureConversation(firstUserInput: String, source: String): ConversationId {
         conversationFlow.value.id?.let { return it }
         val sessionId = ConversationId(engine.ensureSession())
+        var created = false
         if (isPersistent) {
             if (store().exists(sessionId)) {
                 Logger.i(LOG_TAG, "conversation reused id=${sessionId.value}")
             } else {
                 store().create(sessionId, firstUserInput, engine.boundConfigId)
                 Logger.i(LOG_TAG, "conversation created id=${sessionId.value}")
+                created = true
             }
             store().setLastOpened(sessionId)
+        } else {
+            created = true
+        }
+        if (created) {
+            Metrics.conversationCreate(source)
         }
         applySessionId(sessionId)
         return sessionId
@@ -486,29 +528,81 @@ class AgentImpl(
         publishStatus(reducedStatus.status, event)
 
         when (event) {
+            is LlmStreamEvent.ThinkingStarted,
+            is LlmStreamEvent.ThinkingEnded -> {
+                turnHasThinking = true
+            }
+            is LlmStreamEvent.Retrying -> {
+                Metrics.llmRetry()
+            }
+            is LlmStreamEvent.ToolSucceeded -> {
+                turnToolCount++
+                Metrics.toolCall(engine.classifyToolForTelemetry(event.call.name))
+            }
+            is LlmStreamEvent.ToolFailed -> {
+                if (statusFlow.value !is AgentState.Stopping) {
+                    turnToolCount++
+                    Metrics.toolFail(engine.classifyToolForTelemetry(event.call.name))
+                }
+            }
             LlmStreamEvent.Completed -> {
+                turnHasUsage = true
                 if (statusFlow.value !is AgentState.Stopping) {
                     notifyTurnEnd(roundToken, "success")
                 }
             }
             is LlmStreamEvent.Error -> {
+                if (event.code == LlmErrorCode.OutputTruncated) {
+                    turnHasUsage = true
+                }
                 if (statusFlow.value !is AgentState.Stopping) {
-                    val status = when (event.code) {
-                        LlmErrorCode.Auth, LlmErrorCode.Quota -> "error_auth_quota"
-                        LlmErrorCode.Transport, LlmErrorCode.IdleTimeout, LlmErrorCode.RetryExhausted -> "error_network"
-                        else -> "error_model"
-                    }
-                    notifyTurnEnd(roundToken, status)
+                    notifyTurnEnd(roundToken, errorStatusOf(event.code))
                 }
             }
             else -> Unit
         }
     }
 
+    private fun stopTurnStatus(): String {
+        val hadTool = turnToolCount > 0 ||
+            approvalFlow.value != null ||
+            reduced.conversation.turns.lastOrNull()?.blocks?.any { it is TurnBlock.Tool } == true
+        return if (hadTool) "stopped_tool" else "stopped_chat"
+    }
+
+    private fun errorStatusOf(code: LlmErrorCode?): String = when (code) {
+        LlmErrorCode.ConfigRequired -> "error_config_required"
+        LlmErrorCode.TurnConflict -> "error_turn_conflict"
+        LlmErrorCode.Auth -> "error_auth"
+        LlmErrorCode.Quota -> "error_quota"
+        LlmErrorCode.RateLimit -> "error_rate_limit"
+        LlmErrorCode.Overloaded -> "error_overloaded"
+        LlmErrorCode.Transport -> "error_transport"
+        LlmErrorCode.Parse -> "error_parse"
+        LlmErrorCode.RetryExhausted -> "error_retry_exhausted"
+        LlmErrorCode.HookFailed -> "error_hook_failed"
+        LlmErrorCode.ToolExecutionFailed -> "error_tool_execution_failed"
+        LlmErrorCode.IdleTimeout -> "error_idle_timeout"
+        LlmErrorCode.OutputTruncated -> "error_output_truncated"
+        LlmErrorCode.Repetition -> "error_repetition"
+        null -> "error_unknown"
+    }
+
     private fun notifyTurnEnd(token: Int, status: String) {
         if (roundEndedReportedToken == token) return
         roundEndedReportedToken = token
         Metrics.chatTurnEnd(status)
+        engine.activeModel.value?.let { Metrics.modelTurn(it) }
+        if (turnHasThinking) {
+            Metrics.thinkingTurn()
+        }
+        val blockToolCount = reduced.conversation.turns.lastOrNull()?.blocks?.count {
+            it is TurnBlock.Tool
+        } ?: 0
+        Metrics.turnDepth(maxOf(turnToolCount, blockToolCount))
+        if (turnHasUsage || turnToolCount > 0) {
+            contextTokensOf(engine.currentConversation.value)?.let { Metrics.contextBucket(it) }
+        }
     }
 
     private fun contextTokensOf(conversation: OkiaConversation?): Long? {

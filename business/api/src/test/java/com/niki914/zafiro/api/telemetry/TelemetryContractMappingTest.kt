@@ -9,8 +9,8 @@ class TelemetryContractMappingTest {
 
     @Test
     fun `source literals match every mapped name and value`() {
-        assertEquals(63, SERVER_MAPPING.size)
-        assertEquals(63, SERVER_MAPPING.map { it.kotlin }.distinct().size)
+        assertEquals(65, SERVER_MAPPING.size)
+        assertEquals(65, SERVER_MAPPING.map { it.kotlin }.distinct().size)
         val source = telemetryContractFile().readText()
         val diffs = compareKotlin(source, SERVER_MAPPING)
         assertEquals(diffs.joinToString("\n"), emptyList<String>(), diffs)

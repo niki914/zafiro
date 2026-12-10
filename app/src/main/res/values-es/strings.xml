@@ -207,7 +207,7 @@
     <string name="ui_settings_about_telemetry_title">Diagnóstico y uso</string>
     <string name="ui_settings_about_telemetry_summary">Envía datos de diagnóstico anónimos para mejorar la estabilidad</string>
     <string name="ui_settings_about_telemetry_dialog_title">Diagnóstico y uso</string>
-    <string name="ui_settings_about_telemetry_dialog_text">Envía datos anónimos de diagnóstico y rendimiento para solucionar problemas y mejorar la estabilidad.\n\nNunca recopila datos personales, conversaciones ni credenciales sensibles.</string>
+    <string name="ui_settings_about_telemetry_dialog_text">Utiliza un ID de instalación aleatorio local para enviar datos anónimos de diagnóstico, rendimiento y uso de funciones y configuración para solucionar problemas y mejorar la estabilidad.\n\nNunca recopila datos personales, conversaciones, nombres personalizados ni credenciales sensibles.</string>
     <string name="ui_settings_about_telemetry_dialog_positive">Ver documentación</string>
     <string name="ui_settings_about_telemetry_dialog_negative">Listo</string>
     <string name="ui_settings_about_version">Versión</string>

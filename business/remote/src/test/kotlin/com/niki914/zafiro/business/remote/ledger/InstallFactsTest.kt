@@ -98,6 +98,7 @@ class InstallFactsTest {
             firstChannel = TelemetryContract.CHANNEL_GITHUB_NAME,
             firstVersionCode = 15,
             installDay = "2020-01-01",
+            installId = "9f3b1c2e-8a4d-4e7b-9c12-6f8a0d3b5e21",
         )
         val facts = resolve(
             first,
@@ -109,6 +110,7 @@ class InstallFactsTest {
         assertEquals(TelemetryContract.CHANNEL_GITHUB_NAME, facts.firstChannel)
         assertEquals(15, facts.firstVersionCode)
         assertEquals("2020-01-01", facts.installDay)
+        assertEquals("9f3b1c2e-8a4d-4e7b-9c12-6f8a0d3b5e21", facts.installId)
     }
 
     @Test

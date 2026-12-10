@@ -52,6 +52,14 @@ internal class Ledger(
         }
     }
 
+    suspend fun setDayCustomMax(key: String, value: Int, versionCode: Int) {
+        mutex.withLock {
+            val current = ready() ?: return@withLock
+            val next = reduceDayCustomMax(current, today(), key, value, versionCode)
+            if (next != current) persist(next)
+        }
+    }
+
     suspend fun setEnvelopeCustom(key: String, value: CustomValue?) {
         mutex.withLock {
             val current = ready() ?: return@withLock
@@ -348,6 +356,24 @@ private fun reduceDayCustom(
     }
     val nextCustom = if (value != null) page.custom + (key to value) else page.custom - key
     if (nextCustom == page.custom) return marked
+    val updated = page.copy(custom = nextCustom, rev = page.rev + 1)
+    return marked.copy(
+        pages = marked.pages.map { if (it.dayKey == page.dayKey) updated else it },
+    )
+}
+
+private fun reduceDayCustomMax(
+    state: LedgerState,
+    day: LocalDate,
+    key: String,
+    value: Int,
+    versionCode: Int,
+): LedgerState {
+    val marked = reduceMark(state, day, versionCode)
+    val page = marked.pages.find { it.day == day } ?: return marked
+    val existing = (page.custom[key] as? CustomValue.Num)?.value
+    if (existing != null && existing >= value) return marked
+    val nextCustom = page.custom + (key to CustomValue.Num(value))
     val updated = page.copy(custom = nextCustom, rev = page.rev + 1)
     return marked.copy(
         pages = marked.pages.map { if (it.dayKey == page.dayKey) updated else it },

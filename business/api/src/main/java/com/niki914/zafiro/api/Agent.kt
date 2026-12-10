@@ -23,6 +23,8 @@ interface Agent : AgentControl {
     // WHY: consumes draft atomically on start; Busy returns without writing an error card to state.
     fun stream(): TurnStart
 
+    fun stream(source: String): TurnStart = stream()
+
     // WHY: stops and closes the active engine before restoring the snapshot; callers do not pre-stop.
     suspend fun load(id: ConversationId)
 

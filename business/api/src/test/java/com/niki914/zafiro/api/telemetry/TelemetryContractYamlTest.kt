@@ -54,6 +54,7 @@ private fun compiledConstant(name: String): Any = when (name) {
     "LIMIT_FIRSTS_PER_DAY" -> TelemetryContract.LIMIT_FIRSTS_PER_DAY
     "LIMIT_UNPLANNED_EVENTS_PER_DAY" -> TelemetryContract.LIMIT_UNPLANNED_EVENTS_PER_DAY
     "LIMIT_NAME_LENGTH" -> TelemetryContract.LIMIT_NAME_LENGTH
+    "LIMIT_LABEL_LENGTH" -> TelemetryContract.LIMIT_LABEL_LENGTH
     "LIMIT_COUNT_N_MIN" -> TelemetryContract.LIMIT_COUNT_N_MIN
     "LIMIT_COUNT_N_MAX" -> TelemetryContract.LIMIT_COUNT_N_MAX
     "LIMIT_CUSTOM_KEYS" -> TelemetryContract.LIMIT_CUSTOM_KEYS
@@ -73,6 +74,7 @@ private fun compiledConstant(name: String): Any = when (name) {
     "LIMIT_APP_LANG_LENGTH" -> TelemetryContract.LIMIT_APP_LANG_LENGTH
     "LIMIT_LOCALE_REGION_LENGTH" -> TelemetryContract.LIMIT_LOCALE_REGION_LENGTH
     "LIMIT_DAY_KEY_LENGTH" -> TelemetryContract.LIMIT_DAY_KEY_LENGTH
+    "LIMIT_INSTALL_ID_LENGTH" -> TelemetryContract.LIMIT_INSTALL_ID_LENGTH
     "LIMIT_ACTIVITY_WINDOW_DAYS" -> TelemetryContract.LIMIT_ACTIVITY_WINDOW_DAYS
     "LIMIT_CLIENT_RETENTION_PAST_DAYS" -> TelemetryContract.LIMIT_CLIENT_RETENTION_PAST_DAYS
     "LIMIT_CLOCK_ROLLBACK_DAYS" -> TelemetryContract.LIMIT_CLOCK_ROLLBACK_DAYS

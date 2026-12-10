@@ -64,7 +64,9 @@ import com.niki914.uikit.infra.nav.LocalNavigationEntry
 import com.niki914.uikit.infra.nav.LocalPageTitle
 import com.niki914.uikit.infra.nav.rememberNavigationController
 import com.niki914.zafiro.app.R
+import com.niki914.zafiro.api.telemetry.Metrics
 import com.niki914.zafiro.app.crash.CrashRecorder
+import com.niki914.zafiro.app.telemetry.toTelemetryName
 import com.niki914.zafiro.app.crash.CrashReport
 import com.niki914.zafiro.app.crash.CrashReportDialog
 import com.niki914.zafiro.app.ui.chat.composable.text.LocalMarkdownScale
@@ -128,7 +130,10 @@ fun ZafiroApp(
     }
     var activeConversationId by remember { mutableStateOf<String?>(null) }
     val initialPage = launchDecision.initialPage
-    val controller = rememberNavigationController<ZafiroPage>(initialPage = initialPage)
+    val controller = rememberNavigationController<ZafiroPage>(
+        initialPage = initialPage,
+        onPageEntered = { page -> Metrics.pageView(page.toTelemetryName()) },
+    )
     val navigator = controller.navigator
     val saveableStateHolder = rememberSaveableStateHolder()
 
@@ -198,6 +203,9 @@ fun ZafiroApp(
     val openViewer: (ViewerContent) -> Unit = remember(navigator) {
         { content ->
             closeChromeMenu()
+            if (content is ViewerContent.Web) {
+                Metrics.featureUse("web_preview")
+            }
             navigator.push(ViewerPage(content))
         }
     }

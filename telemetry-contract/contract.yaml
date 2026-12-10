@@ -3,21 +3,22 @@
 # limits 内的键与服务端 LIMITS 属性同名。
 # DayPage 包含: day_key, activity_day, rev, prev_active_day, prev_version_code, custom, counts, counts_truncated, firsts.
 schema_version: 1
-contract_version: 1
+contract_version: 2
 
 limits:
-  bodyBytes: 32768
+  bodyBytes: 65536
   daysMin: 1
   daysMax: 8
-  countsPerDay: 64
-  firstsPerDay: 64
-  unplannedEventsPerDay: 8
+  countsPerDay: 256
+  firstsPerDay: 128
+  unplannedEventsPerDay: 32
   nameLength: 40
+  labelLength: 80
   countNMin: 1
   countNMax: 1000000
-  customKeys: 16
-  customUndeclaredKeys: 8
-  customStringLength: 40
+  customKeys: 64
+  customUndeclaredKeys: 32
+  customStringLength: 80
   brandLength: 64
   modelLength: 64
   installerLength: 100
@@ -32,6 +33,7 @@ limits:
   appLangLength: 16
   localeRegionLength: 2
   dayKeyLength: 36
+  installIdLength: 36
   activityWindowDays: 8
   clientRetentionPastDays: 7
   clockRollbackDays: 8
@@ -70,35 +72,158 @@ config_keys:
 
 # 业务埋点事件白名单（含 counts 聚合计数事件与 firsts 首次里程碑事件）
 events:
-  # 应用冷启动（含新用户、升级老用户首启及日常启动来源）
+  # 生命周期
   - name: app_cold_start
     labels: [first_new, first_legacy_update, first_update, launcher, assistant, text_action, service]
-  # 应用从后台切回前台
   - name: app_foreground
-  # 应用前台累计活跃时长（数值 n 为累计秒数）
   - name: app_active_duration
-  # 完成新手引导向导并进入主页（label 为活跃提供商名称字符串：^[a-z][a-z0-9_]*$ 且 <= 40 字符）
   - name: onboard_complete
-  # 发起对话请求回合
+  # 页面导航
+  - name: page_view
+  # 对话与模型
+  - name: conversation_create
+    labels: [chat, takeover, text_action, floating_ball]
   - name: chat_turn_start
-    labels: [text, attachment]
-  # 对话请求回合结束终态结算
+    labels: [text, image, file, mixed, attachment]
   - name: chat_turn_end
-    labels: [success, stopped, error_network, error_auth_quota, error_model]
-  # 语音助手宿主接管唤醒
+    labels:
+      - success
+      - stopped_chat
+      - stopped_tool
+      - stopped
+      - error_config_required
+      - error_turn_conflict
+      - error_auth
+      - error_quota
+      - error_rate_limit
+      - error_overloaded
+      - error_transport
+      - error_parse
+      - error_retry_exhausted
+      - error_hook_failed
+      - error_tool_execution_failed
+      - error_idle_timeout
+      - error_output_truncated
+      - error_repetition
+      - error_unknown
+      - error_network
+      - error_auth_quota
+      - error_model
+  - name: model_turn
+  - name: thinking_turn
+  - name: chat_compact
+    labels: [manual, auto]
+  - name: llm_retry
+  # Agent 深度与工具
+  - name: turn_depth
+    labels: [d0, d1_2, d3_7, d8_plus]
+  - name: context_bucket
+    labels: [lt_8k, 8k_32k, 32k_100k, gt_100k]
+  - name: tool_call
+    labels: [shell, ssh, execute_python, py_meta_tools, memory, notify, load_skill, find_installed_apps, screen_operation, screenshot, open, screens, view_image, mcp, custom_py, other]
+  - name: tool_fail
+    labels: [shell, ssh, execute_python, py_meta_tools, memory, notify, load_skill, find_installed_apps, screen_operation, screenshot, open, screens, view_image, mcp, custom_py, other]
+  - name: approval_decision
+    labels: [allow, deny, abstain]
+  # 能力与入口
+  - name: screen_open
+    labels: [virtual_display, browser]
   - name: takeover_invoke
     labels: [breeno, xiaoai]
+  - name: feature_use
+    labels: [text_action, quick_prompt, floating_ball, mcp_service_req, web_preview, backup_export, backup_import]
   # 首次体验里程碑事件（专属 firsts 数组）
   - name: first_onboard
   - name: first_chat
   - name: first_takeover
+  - name: first_tool_call
+  - name: first_phone_use
+  - name: first_virtual_display
+  - name: first_mcp
+  - name: first_skill
+  - name: first_py_tool
+  - name: first_memory
 
 # 自定义扩展键白名单
 custom_keys:
-  # 记录在 DayPage.custom，用于区分设备在当天的启动分群
+  - name: active_provider
+    target: envelope
+    type: string
+  - name: active_model
+    target: envelope
+    type: string
+  - name: endpoint_kind
+    target: envelope
+    type: string
+  - name: llm_configs_n
+    target: envelope
+    type: int
+  - name: mcp_servers_n
+    target: envelope
+    type: int
+  - name: skills_n
+    target: envelope
+    type: int
+  - name: py_tools_n
+    target: envelope
+    type: int
+  - name: memories_n
+    target: envelope
+    type: int
+  - name: exec_rules_n
+    target: envelope
+    type: int
+  - name: mask_rules_n
+    target: envelope
+    type: int
+  - name: takeover_rules_n
+    target: envelope
+    type: int
+  - name: quick_prompts_n
+    target: envelope
+    type: int
+  - name: text_actions_n
+    target: envelope
+    type: int
+  - name: phone_use_consent
+    target: envelope
+    type: bool
+  - name: accessibility_on
+    target: envelope
+    type: bool
+  - name: shizuku_ready
+    target: envelope
+    type: bool
+  - name: root_ready
+    target: envelope
+    type: bool
+  - name: mcp_service_on
+    target: envelope
+    type: bool
+  - name: floating_ball_on
+    target: envelope
+    type: bool
+  - name: takeover_isolated
+    target: envelope
+    type: bool
+  - name: tool_screen_on
+    target: envelope
+    type: bool
+  - name: tool_dev_on
+    target: envelope
+    type: bool
+  - name: compaction_pct
+    target: envelope
+    type: int
+  - name: repetition_sens
+    target: envelope
+    type: string
   - name: user_cohort
     target: day
     type: string
+  - name: max_turn_tools
+    target: day
+    type: int
 
 ram_gb_buckets: [2, 3, 4, 6, 8, 12, 16, 24]
 
