@@ -14,7 +14,6 @@ import com.niki914.xposed.runtime.util.HookSideLoader
 import com.niki914.zafiro.app.BuildConfig
 import com.niki914.zafiro.app.R
 import com.niki914.zafiro.app.getInstalledPackageVersion
-import com.niki914.zafiro.mod.HookLocalSettings
 import com.niki914.zafiro.mod.feat.BaseConfigProvider
 import com.niki914.zafiro.mod.feat.hyper.XiaoaiChatHook
 import com.niki914.zafiro.mod.feat.oppo.BreenoHook
@@ -53,11 +52,9 @@ class Entrance : IXposed() {
         scope.launch(Dispatchers.IO) {
             val ctx = ContextProvider.await()
             val client = AgentRuntimeClient(ctx)
-            client.connectAndAwait()
             XRepo.init(ctx, XIpcDomainSettingsStore(client))
 
-            HookLocalSettings.update(ctx, client)
-
+            // WHY: bind on demand on first query or rule read and disconnect after idle timeout to avoid persistent wake/battery drain.
             val config = loadConfigFromRaw(ctx, params.packageName)
             if (config != null) {
                 // WHY: BaseConfigProvider expects the nested "config" object rather than the top-level wrapper.
@@ -116,6 +113,8 @@ class Entrance : IXposed() {
             120909L -> R.raw.com_heytap_speechassist_120909_config
             130302L -> R.raw.com_heytap_speechassist_130302_config
             130305L -> R.raw.com_heytap_speechassist_130305_config
+            130403L -> R.raw.com_heytap_speechassist_130403_config
+            130502L -> R.raw.com_heytap_speechassist_130502_config
             else -> null
         }
 

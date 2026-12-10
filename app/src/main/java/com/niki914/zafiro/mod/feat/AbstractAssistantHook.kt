@@ -94,6 +94,8 @@ abstract class AbstractAssistantHook(
 
     protected open suspend fun onTurnStateChanged(state: ConversationTurnState) = Unit
 
+    protected open fun onTurnDispatchFinished(turnId: Long) = Unit
+
     protected open suspend fun resolveTakeover(query: String): TakeoverDecision {
         val rules = XRepo.takeoverRules.list()
         val defaultTarget = XRepo.takeoverRules.getDefaultTarget()
@@ -165,6 +167,8 @@ abstract class AbstractAssistantHook(
                 turnId, roomId,
                 AssistantFrame.Error(e.message ?: "Service unavailable"),
             )
+        } finally {
+            onTurnDispatchFinished(turnId)
         }
     }
 

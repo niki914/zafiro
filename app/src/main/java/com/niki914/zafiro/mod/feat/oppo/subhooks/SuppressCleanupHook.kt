@@ -1,5 +1,6 @@
 package com.niki914.zafiro.mod.feat.oppo.subhooks
 
+import android.os.SystemClock
 import com.niki914.logging.Logger
 import com.niki914.zafiro.chat.ActiveTurnStore
 import com.niki914.zafiro.chat.TurnMode
@@ -12,6 +13,18 @@ class SuppressCleanupHook : SubHook() {
 
     private companion object {
         const val LOG_TAG = "niki914_zafiro_SuppressCleanup"
+        const val TAIL_GRACE_WINDOW_MS = 1500L
+    }
+
+    @Volatile
+    private var finishedTurnId: Long = 0L
+
+    @Volatile
+    private var finishedAtElapsedMs: Long = 0L
+
+    fun markTurnFinished(turnId: Long) {
+        finishedTurnId = turnId
+        finishedAtElapsedMs = SystemClock.elapsedRealtime()
     }
 
     override val hookTarget: HookTarget?
@@ -26,6 +39,14 @@ class SuppressCleanupHook : SubHook() {
             }
 
             TurnMode.InjectedLLM -> Unit
+        }
+
+        // WHY: let host native cleanup resume after a tail-packet grace window without clearing ActiveTurnStore for card/TTS blocking.
+        if (turnState.turnId == finishedTurnId &&
+            (SystemClock.elapsedRealtime() - finishedAtElapsedMs) > TAIL_GRACE_WINDOW_MS
+        ) {
+            Logger.d(LOG_TAG, "cleanup pass host=breeno source=$name reason=post_turn_grace_expired")
+            return
         }
 
         val result = param.result ?: run {

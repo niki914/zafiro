@@ -16,13 +16,19 @@ import com.niki914.zafiro.runtime.ipc.IAgentRuntimeService
 import com.niki914.zafiro.runtime.ipc.IAgentStoreService
 import com.niki914.zafiro.runtime.ipc.IRenderFrameCallback
 import com.niki914.zafiro.runtime.ipc.RenderFrame
-import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.milliseconds
 
 class ServiceUnavailableException :
@@ -43,14 +49,32 @@ class AgentRuntimeClient(private val context: Context) : AssistantTextSource,
     private val _connectionState = MutableStateFlow(ConnectionState.Disconnected)
     val connectionState: StateFlow<ConnectionState> = _connectionState
 
+    @Volatile
     private var service: IAgentRuntimeService? = null
+
+    @Volatile
     private var storeService: IAgentStoreService? = null
+
+    @Volatile
     private var binder: IBinder? = null
+
+    @Volatile
     private var bound = false
+
+    @Volatile
     private var deathRecipient: IBinder.DeathRecipient? = null
     private var retryCount = 0
+    private val connectMutex = Mutex()
+    private val activeRequests = AtomicInteger(0)
+    private val hasPendingSessionReset = AtomicBoolean(false)
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val idleDisconnectRunnable = Runnable {
+        if (activeRequests.get() == 0 && bound && !connectMutex.isLocked) {
+            Logger.i(LOG_TAG, "idle timeout reached, disconnecting AgentRuntimeService")
+            disconnect()
+        }
+    }
 
     companion object {
         private const val LOG_TAG = "niki914_zafiro_AgentRuntimeClient"
@@ -59,6 +83,44 @@ class AgentRuntimeClient(private val context: Context) : AssistantTextSource,
             "com.niki914.zafiro.runtime.service.AgentRuntimeService"
         private const val MAX_RETRIES = 3
         private const val RETRY_DELAY_MS = 2000L
+        private const val IDLE_DISCONNECT_DELAY_MS = 60_000L
+    }
+
+    private fun cancelIdleDisconnect() {
+        mainHandler.removeCallbacks(idleDisconnectRunnable)
+    }
+
+    private fun scheduleIdleDisconnect() {
+        mainHandler.removeCallbacks(idleDisconnectRunnable)
+        if (activeRequests.get() == 0 && bound) {
+            mainHandler.postDelayed(idleDisconnectRunnable, IDLE_DISCONNECT_DELAY_MS)
+        }
+    }
+
+    private fun isConnectedNow(): Boolean =
+        service != null && storeService != null && _connectionState.value == ConnectionState.Connected
+
+    private inline fun <T> withIdleDisconnectSuspended(block: () -> T): T {
+        cancelIdleDisconnect()
+        return try {
+            block()
+        } finally {
+            scheduleIdleDisconnect()
+        }
+    }
+
+    suspend fun ensureConnected(timeoutMs: Long = 5_000): Boolean {
+        cancelIdleDisconnect()
+        if (isConnectedNow()) {
+            return true
+        }
+        return connectMutex.withLock {
+            if (isConnectedNow()) {
+                true
+            } else {
+                connectAndAwait(timeoutMs)
+            }
+        }
     }
 
     fun connect(): Boolean {
@@ -108,6 +170,7 @@ class AgentRuntimeClient(private val context: Context) : AssistantTextSource,
     }
 
     fun disconnect() {
+        cancelIdleDisconnect()
         deathRecipient?.let { dr ->
             binder?.let { b ->
                 try {
@@ -131,28 +194,52 @@ class AgentRuntimeClient(private val context: Context) : AssistantTextSource,
         _connectionState.value = ConnectionState.Disconnected
     }
 
-    override fun submit(query: String): Flow<AssistantFrame> = callbackFlow {
-        val svc = service
-        if (svc == null) {
-            close(ServiceUnavailableException())
-            return@callbackFlow
-        }
-        val callback = object : IRenderFrameCallback.Stub() {
-            override fun onFrame(frame: RenderFrame?) {
-                if (frame != null) {
-                    trySend(frame.toAssistantFrame())
-                    if (frame.isFinal) {
-                        close()
+    override fun submit(query: String): Flow<AssistantFrame> = flow {
+        activeRequests.incrementAndGet()
+        cancelIdleDisconnect()
+        try {
+            val connected = ensureConnected()
+            val svc = service
+            if (!connected || svc == null) {
+                throw ServiceUnavailableException()
+            }
+            val frameChannel = Channel<AssistantFrame>(Channel.CONFLATED)
+            val callback = object : IRenderFrameCallback.Stub() {
+                override fun onFrame(frame: RenderFrame?) {
+                    if (frame != null) {
+                        frameChannel.trySend(frame.toAssistantFrame())
+                        if (frame.isFinal) {
+                            frameChannel.close()
+                        }
                     }
                 }
             }
+            coroutineScope {
+                val disconnectWatcher = launch {
+                    connectionState.first { state ->
+                        state == ConnectionState.Disconnected ||
+                                state == ConnectionState.Reconnecting ||
+                                state == ConnectionState.Unavailable
+                    }
+                    frameChannel.close(ServiceUnavailableException())
+                }
+                try {
+                    hasPendingSessionReset.set(true)
+                    svc.submit(query, callback)
+                    for (frame in frameChannel) {
+                        emit(frame)
+                    }
+                } finally {
+                    disconnectWatcher.cancel()
+                    frameChannel.close()
+                }
+            }
+        } finally {
+            if (activeRequests.decrementAndGet() <= 0) {
+                activeRequests.set(0)
+                scheduleIdleDisconnect()
+            }
         }
-        try {
-            svc.submit(query, callback)
-        } catch (e: Exception) {
-            close(e)
-        }
-        awaitClose {}
     }
 
     override suspend fun cancel() {
@@ -163,15 +250,23 @@ class AgentRuntimeClient(private val context: Context) : AssistantTextSource,
     }
 
     override suspend fun resetConversation() {
+        // WHY: skip binding when no turn was submitted in this host session, while still reconnecting if idle-unbound after a turn.
+        if (service == null && !hasPendingSessionReset.get()) {
+            return
+        }
         try {
+            if (service == null) {
+                ensureConnected()
+            }
             service?.resetConversation()
+            hasPendingSessionReset.set(false)
         } catch (_: Exception) {
         }
     }
 
-    override fun readStore(storeId: String): String? {
-        val svc = storeService ?: return null
-        return try {
+    override fun readStore(storeId: String): String? = withIdleDisconnectSuspended {
+        try {
+            val svc = storeService ?: return@withIdleDisconnectSuspended null
             val json = svc.readStore(storeId)
             Logger.d(
                 LOG_TAG,
@@ -190,9 +285,9 @@ class AgentRuntimeClient(private val context: Context) : AssistantTextSource,
         }
     }
 
-    override fun writeStore(storeId: String, json: String): Boolean {
-        val svc = storeService ?: return false
-        return try {
+    override fun writeStore(storeId: String, json: String): Boolean = withIdleDisconnectSuspended {
+        val svc = storeService ?: return@withIdleDisconnectSuspended false
+        try {
             svc.writeStore(storeId, json)
             Logger.i(LOG_TAG, "writeStore storeId=$storeId jsonLength=${json.length}")
             true
@@ -207,46 +302,49 @@ class AgentRuntimeClient(private val context: Context) : AssistantTextSource,
         }
     }
 
-    override fun mutateStore(storeId: String, path: String, valueJson: String): String? {
-        val svc = storeService ?: return null
-        return try {
-            val updatedJson = svc.mutateStore(storeId, path, valueJson)
-            Logger.i(
-                LOG_TAG,
-                "mutateStore storeId=$storeId path=$path result=${updatedJson != null}"
-            )
-            updatedJson
-        } catch (_: DeadObjectException) {
-            onBinderUnreachable()
-            Logger.w(LOG_TAG, "mutateStore storeId=$storeId path=$path error=DeadObject")
-            null
-        } catch (_: RemoteException) {
-            onBinderUnreachable()
-            Logger.w(LOG_TAG, "mutateStore storeId=$storeId path=$path error=RemoteException")
-            null
+    override fun mutateStore(storeId: String, path: String, valueJson: String): String? =
+        withIdleDisconnectSuspended {
+            val svc = storeService ?: return@withIdleDisconnectSuspended null
+            try {
+                val updatedJson = svc.mutateStore(storeId, path, valueJson)
+                Logger.i(
+                    LOG_TAG,
+                    "mutateStore storeId=$storeId path=$path result=${updatedJson != null}"
+                )
+                updatedJson
+            } catch (_: DeadObjectException) {
+                onBinderUnreachable()
+                Logger.w(LOG_TAG, "mutateStore storeId=$storeId path=$path error=DeadObject")
+                null
+            } catch (_: RemoteException) {
+                onBinderUnreachable()
+                Logger.w(LOG_TAG, "mutateStore storeId=$storeId path=$path error=RemoteException")
+                null
+            }
         }
-    }
 
-    override fun postNotification(title: String, content: String, uri: String?): Boolean {
-        val svc = storeService ?: return false
-        return try {
-            svc.postNotification(title, content, uri)
-            true
-        } catch (_: DeadObjectException) {
-            onBinderUnreachable()
-            false
-        } catch (_: RemoteException) {
-            onBinderUnreachable()
-            false
+    override fun postNotification(title: String, content: String, uri: String?): Boolean =
+        withIdleDisconnectSuspended {
+            val svc = storeService ?: return@withIdleDisconnectSuspended false
+            try {
+                svc.postNotification(title, content, uri)
+                true
+            } catch (_: DeadObjectException) {
+                onBinderUnreachable()
+                false
+            } catch (_: RemoteException) {
+                onBinderUnreachable()
+                false
+            }
         }
-    }
 
     private fun onBinderUnreachable() {
-        Logger.w(LOG_TAG, "binder unreachable, unbinding and scheduling reconnect")
+        Logger.w(LOG_TAG, "binder unreachable, unbinding")
         service = null
         storeService = null
         binder = null
         mainHandler.post {
+            cancelIdleDisconnect()
             deathRecipient = null
             if (bound) {
                 try {
@@ -255,13 +353,18 @@ class AgentRuntimeClient(private val context: Context) : AssistantTextSource,
                 }
                 bound = false
             }
-            scheduleReconnect()
+            if (activeRequests.get() > 0) {
+                scheduleReconnect()
+            } else {
+                _connectionState.value = ConnectionState.Disconnected
+            }
         }
     }
 
     private fun handleBinderDeath() {
-        Logger.w(LOG_TAG, "binder died, unbinding and scheduling reconnect")
+        Logger.w(LOG_TAG, "binder died, unbinding")
         mainHandler.post {
+            cancelIdleDisconnect()
             deathRecipient = null
             service = null
             storeService = null
@@ -273,7 +376,11 @@ class AgentRuntimeClient(private val context: Context) : AssistantTextSource,
                 }
                 bound = false
             }
-            scheduleReconnect()
+            if (activeRequests.get() > 0) {
+                scheduleReconnect()
+            } else {
+                _connectionState.value = ConnectionState.Disconnected
+            }
         }
     }
 
@@ -305,15 +412,23 @@ class AgentRuntimeClient(private val context: Context) : AssistantTextSource,
             } else {
                 ConnectionState.Unavailable
             }
+            if (connected) {
+                scheduleIdleDisconnect()
+            }
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
-            Logger.w(LOG_TAG, "onServiceDisconnected, scheduling reconnect")
+            Logger.w(LOG_TAG, "onServiceDisconnected")
+            cancelIdleDisconnect()
             service = null
             storeService = null
             binder = null
             bound = false
-            scheduleReconnect()
+            if (activeRequests.get() > 0) {
+                scheduleReconnect()
+            } else {
+                _connectionState.value = ConnectionState.Disconnected
+            }
         }
     }
 

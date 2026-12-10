@@ -26,6 +26,7 @@ class BreenoHook(
     }
 
     private val cardRenderer = BreenoCardRenderer()
+    private val suppressCleanupHook = SuppressCleanupHook()
 
     override fun onBeforeInstallHooks(lpparam: XC_LoadPackage.LoadPackageParam) {
         Logger.i(LOG_TAG, "Initializing BreenoCardRenderer on package=${lpparam.packageName}")
@@ -40,6 +41,10 @@ class BreenoHook(
             )
             cardRenderer.clearSession(state.turnId)
         }
+    }
+
+    override fun onTurnDispatchFinished(turnId: Long) {
+        suppressCleanupHook.markTurnFinished(turnId)
     }
 
     override suspend fun onSessionReset() {
@@ -71,7 +76,7 @@ class BreenoHook(
             selfInjectedFlagKey = BreenoConfigProvider.CaptureResponseTarget.selfInjectedFlagKey
         ).onHook(lpparam)
 
-        SuppressCleanupHook().onHook(lpparam)
+        suppressCleanupHook.onHook(lpparam)
     }
 
     override fun installInputHooks(

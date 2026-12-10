@@ -1,5 +1,6 @@
 package com.niki914.zafiro.mod.feat.oppo.subhooks
 
+import android.os.SystemClock
 import com.niki914.xposed.runtime.util.call
 import com.niki914.zafiro.mod.feat.HookTarget
 import com.niki914.zafiro.mod.feat.SubHook
@@ -11,8 +12,13 @@ class CaptureInputHook(
     private val onInput: (roomId: String, query: String) -> Unit
 ) : SubHook() {
 
+    private companion object {
+        const val DUPLICATE_WINDOW_MS = 1000L
+    }
+
     private val duplicateLock = Any()
     private var lastDeliveredInput: CapturedInput? = null
+    private var lastDeliveredAtElapsedMs: Long = 0L
 
     private data class CapturedInput(
         val roomId: String,
@@ -47,11 +53,13 @@ class CaptureInputHook(
 
     private fun shouldSuppress(roomId: String, query: String): Boolean =
         synchronized(duplicateLock) {
+            val now = SystemClock.elapsedRealtime()
             val currentInput = CapturedInput(roomId = roomId, query = query)
-            if (lastDeliveredInput == currentInput) {
+            if (lastDeliveredInput == currentInput && (now - lastDeliveredAtElapsedMs) <= DUPLICATE_WINDOW_MS) {
                 true
             } else {
                 lastDeliveredInput = currentInput
+                lastDeliveredAtElapsedMs = now
                 false
             }
         }
