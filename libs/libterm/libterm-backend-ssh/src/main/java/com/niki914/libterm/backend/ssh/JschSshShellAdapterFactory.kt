@@ -3,6 +3,7 @@ package com.niki914.libterm.backend.ssh
 import com.jcraft.jsch.ChannelShell
 import com.jcraft.jsch.JSch
 import com.jcraft.jsch.Session
+import com.jcraft.jsch.SocketFactory
 import com.niki914.libterm.SshAuth
 import com.niki914.libterm.SshHostKeyPolicy
 import com.niki914.libterm.SshOpenOptions
@@ -17,6 +18,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 import java.io.InputStream
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.util.concurrent.atomic.AtomicBoolean
 import java.io.OutputStream as JavaOutputStream
 
@@ -35,7 +38,7 @@ internal class JschSshShellAdapterFactory(
             try {
                 configureHostKeyPolicy(jsch, session, options.hostKeyPolicy)
                 configureAuth(session, options.auth)
-                session.setServerAliveInterval(options.serverAliveIntervalMillis)
+                configureKeepAlive(session, options)
                 session.connect(options.connectTimeoutMillis)
 
                 channel = session.openChannel("shell") as ChannelShell
@@ -108,6 +111,36 @@ internal class JschSshShellAdapterFactory(
             }
         }
     }
+
+    internal fun configureKeepAlive(
+        session: Session,
+        options: SshOpenOptions,
+    ) {
+        // WHY: JSch defaults serverAliveCountMax to 1, so a single missed keepalive during Doze drops the session immediately; pair a higher retry budget with TCP SO_KEEPALIVE.
+        session.setSocketFactory(KeepAliveSocketFactory(options.connectTimeoutMillis))
+        session.setServerAliveInterval(options.serverAliveIntervalMillis)
+        session.setServerAliveCountMax(options.serverAliveCountMax)
+    }
+}
+
+private class KeepAliveSocketFactory(
+    private val connectTimeoutMillis: Int,
+) : SocketFactory {
+    override fun createSocket(host: String, port: Int): Socket {
+        val socket = Socket()
+        try {
+            socket.keepAlive = true
+            socket.connect(InetSocketAddress(host, port), connectTimeoutMillis)
+            return socket
+        } catch (error: Throwable) {
+            runCatching { socket.close() }
+            throw error
+        }
+    }
+
+    override fun getInputStream(socket: Socket): InputStream = socket.getInputStream()
+
+    override fun getOutputStream(socket: Socket): JavaOutputStream = socket.getOutputStream()
 }
 
 private class RealJschSshShellAdapter(

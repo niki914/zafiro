@@ -220,6 +220,7 @@ open class SshBuiltin(
             hostKeyPolicy = SshHostKeyPolicy.AcceptAny,
             connectTimeoutMillis = SshOpenOptions.DEFAULT_CONNECT_TIMEOUT_MILLIS,
             serverAliveIntervalMillis = SshOpenOptions.DEFAULT_SERVER_ALIVE_INTERVAL_MILLIS,
+            serverAliveCountMax = SshOpenOptions.DEFAULT_SERVER_ALIVE_COUNT_MAX,
         )
 
         return when (val outcome = openSshSession(options, sshArgs.workdir)) {
