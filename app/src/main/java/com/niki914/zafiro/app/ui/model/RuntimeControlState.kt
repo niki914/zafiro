@@ -71,6 +71,7 @@ class RuntimeControlViewModel :
 
     private suspend fun loadSettings() {
         updateState { copy(isLoading = true) }
+        var shouldRequestExemption = false
         runCatching {
             val idleTimeoutSeconds = XRepo.llmIdleTimeoutSeconds()
             val retryMaxAttempts = XRepo.llmRetryMaxAttempts()
@@ -78,6 +79,7 @@ class RuntimeControlViewModel :
             val stopRoundOnCommandDeny = XRepo.stopRoundOnCommandDeny()
             val repetitionSensitivity = XRepo.repetitionSensitivity()
             val compactionThresholdPercent = XRepo.contextCompactionThresholdPercent()
+            shouldRequestExemption = keepScreenOn
             updateState {
                 copy(
                     idleTimeoutSeconds = idleTimeoutSeconds,
@@ -93,6 +95,10 @@ class RuntimeControlViewModel :
             Logger.w(TAG, "load failed ${it.message}")
             updateState { copy(isLoading = false) }
         }
+        // WHY: keep outside runCatching so cancellation in the permission chain is not swallowed and a settings jump is not logged as a load failure.
+        if (shouldRequestExemption) {
+            requestBatteryExemptionIfNeeded()
+        }
     }
 
     private suspend fun selectIdleTimeout(seconds: Long) {
@@ -106,6 +112,7 @@ class RuntimeControlViewModel :
     }
 
     private suspend fun toggleKeepScreenOn(enabled: Boolean) {
+        if (enabled) requestBatteryExemptionIfNeeded()
         updateState { copy(keepScreenOn = enabled) }
         XRepo.setKeepScreenOn(enabled)
     }

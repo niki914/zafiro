@@ -119,8 +119,7 @@ class McpServiceSettingsViewModel :
             }
 
             is McpServiceSettingsIntent.ToggleTool -> toggleTool(intent.toolName, intent.checked)
-            is McpServiceSettingsIntent.ToggleKeepScreenOn ->
-                XRepo.mcpService.setKeepScreenOnWhileRunning(intent.enabled)
+            is McpServiceSettingsIntent.ToggleKeepScreenOn -> toggleKeepScreenOn(intent.enabled)
         }
     }
 
@@ -140,6 +139,13 @@ class McpServiceSettingsViewModel :
                 tools = allTools,
             )
         }
+        // WHY: users who enabled keepScreenOn earlier will not re-toggle it, so request exemption once on page load if still missing.
+        if (config.keepScreenOn) requestBatteryExemptionIfNeeded()
+    }
+
+    private suspend fun toggleKeepScreenOn(enabled: Boolean) {
+        if (enabled) requestBatteryExemptionIfNeeded()
+        XRepo.mcpService.setKeepScreenOnWhileRunning(enabled)
     }
 
     private suspend fun toggleServer(enabled: Boolean) {

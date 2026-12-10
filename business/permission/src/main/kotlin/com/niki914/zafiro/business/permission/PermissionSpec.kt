@@ -16,6 +16,8 @@ internal sealed interface GrantMechanism {
     data class AppOp(val op: String) : GrantMechanism
 
     data object Accessibility : GrantMechanism
+
+    data object BatteryOptimization : GrantMechanism
 }
 
 internal object PermissionSpec {
@@ -52,6 +54,7 @@ internal object PermissionSpec {
 
         Permission.OVERLAY -> GrantMechanism.AppOp(OP_SYSTEM_ALERT_WINDOW)
         Permission.ACCESSIBILITY -> GrantMechanism.Accessibility
+        Permission.BATTERY_OPTIMIZATION -> GrantMechanism.BatteryOptimization
         Permission.ROOT, Permission.SHIZUKU -> null
     }
 }

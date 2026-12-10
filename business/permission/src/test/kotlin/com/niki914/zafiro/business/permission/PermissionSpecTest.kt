@@ -57,6 +57,16 @@ class PermissionSpecTest {
     }
 
     @Test
+    fun `battery optimization does not change with api`() {
+        for (api in listOf(26, 28, 34)) {
+            assertEquals(
+                GrantMechanism.BatteryOptimization,
+                mechanism(Permission.BATTERY_OPTIMIZATION, api),
+            )
+        }
+    }
+
+    @Test
     fun `capability permissions have no version spec`() {
         assertNull(mechanism(Permission.ROOT, 34))
         assertNull(mechanism(Permission.SHIZUKU, 34))
