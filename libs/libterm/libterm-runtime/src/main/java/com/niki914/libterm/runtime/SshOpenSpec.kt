@@ -11,6 +11,7 @@ class SshOpenSpec {
     var hostKeyPolicy: SshHostKeyPolicy = SshHostKeyPolicy.AcceptAny
     var connectTimeoutMillis: Int = SshOpenOptions.DEFAULT_CONNECT_TIMEOUT_MILLIS
     var serverAliveIntervalMillis: Int = SshOpenOptions.DEFAULT_SERVER_ALIVE_INTERVAL_MILLIS
+    var serverAliveCountMax: Int = SshOpenOptions.DEFAULT_SERVER_ALIVE_COUNT_MAX
 
     private var auth: SshAuth? = null
 
@@ -35,6 +36,7 @@ class SshOpenSpec {
                 hostKeyPolicy = hostKeyPolicy,
                 connectTimeoutMillis = connectTimeoutMillis,
                 serverAliveIntervalMillis = serverAliveIntervalMillis,
+                serverAliveCountMax = serverAliveCountMax,
             )
         } catch (error: SshOpenOptionsException) {
             throw error

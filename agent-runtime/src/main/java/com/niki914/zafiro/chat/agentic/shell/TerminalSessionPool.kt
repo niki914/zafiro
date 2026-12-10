@@ -1061,6 +1061,7 @@ private class LibTermTerminalRuntimePort(
                     hostKeyPolicy = sshOptions.hostKeyPolicy
                     connectTimeoutMillis = sshOptions.connectTimeoutMillis
                     serverAliveIntervalMillis = sshOptions.serverAliveIntervalMillis
+                    serverAliveCountMax = sshOptions.serverAliveCountMax
                     when (val auth = sshOptions.auth) {
                         is SshAuth.Password -> password(auth.value)
                         is SshAuth.PrivateKey -> {

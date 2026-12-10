@@ -237,6 +237,7 @@ class TerminalSessionPoolTest {
                         ),
                         connectTimeoutMillis = 1234,
                         serverAliveIntervalMillis = 5678,
+                        serverAliveCountMax = 7,
                     ),
                     cwd = "/tmp",
                 )
@@ -257,6 +258,7 @@ class TerminalSessionPoolTest {
                         ),
                         connectTimeoutMillis = 1234,
                         serverAliveIntervalMillis = 5678,
+                        serverAliveCountMax = 7,
                     ),
                     fakeRuntime.openedSshOptions.single(),
                 )
