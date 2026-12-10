@@ -151,6 +151,7 @@ internal fun StandaloneActionCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .blockClicksWhenCollapsing(isExpanded, action.onToggle)
                     .padding(contentPadding),
             ) {
                 content()

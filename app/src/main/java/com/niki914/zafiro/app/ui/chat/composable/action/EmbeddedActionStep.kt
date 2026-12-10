@@ -14,9 +14,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
@@ -74,7 +77,7 @@ internal fun EmbeddedActionStep(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .blockClicksWhenCollapsing(action.isExpanded)
+                    .blockClicksWhenCollapsing(action.isExpanded, action.onToggle)
                     .padding(
                         start = contentHorizontalPad,
                         end = contentHorizontalPad,
@@ -88,17 +91,57 @@ internal fun EmbeddedActionStep(
     }
 }
 
-// WHY: consume Down/Up during collapse animation to prevent accidental child taps while passing Move through for list scroll.
-private fun Modifier.blockClicksWhenCollapsing(isExpanded: Boolean): Modifier =
-    if (isExpanded) this else pointerInput(Unit) {
+// WHY: consume Down/Up in Initial during the exit animation so still-layouted children cannot open the viewer; a tap there re-expands instead, while Moves pass through for list scroll.
+@Composable
+internal fun Modifier.blockClicksWhenCollapsing(
+    isExpanded: Boolean,
+    onTapWhileCollapsing: () -> Unit,
+): Modifier {
+    if (isExpanded) return this
+    val currentOnTap by rememberUpdatedState(onTapWhileCollapsing)
+    return pointerInput(Unit) {
         awaitPointerEventScope {
+            var downPosition: Offset? = null
+            var downTimeMillis = 0L
+            var cancelled = false
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 event.changes.forEach { change ->
-                    if (change.changedToDownIgnoreConsumed() || change.changedToUpIgnoreConsumed()) {
-                        change.consume()
+                    when {
+                        change.changedToDownIgnoreConsumed() -> {
+                            if (!change.isConsumed) {
+                                downPosition = change.position
+                                downTimeMillis = change.uptimeMillis
+                                cancelled = false
+                                change.consume()
+                            }
+                        }
+
+                        change.changedToUpIgnoreConsumed() -> {
+                            val down = downPosition
+                            if (
+                                down != null &&
+                                !cancelled &&
+                                !change.isConsumed &&
+                                change.uptimeMillis - downTimeMillis <= viewConfiguration.longPressTimeoutMillis &&
+                                (change.position - down).getDistance() <= viewConfiguration.touchSlop
+                            ) {
+                                currentOnTap()
+                            }
+                            change.consume()
+                            downPosition = null
+                            cancelled = false
+                        }
+
+                        change.pressed -> {
+                            val down = downPosition
+                            if (down != null && (change.position - down).getDistance() > viewConfiguration.touchSlop) {
+                                cancelled = true
+                            }
+                        }
                     }
                 }
             }
         }
     }
+}
