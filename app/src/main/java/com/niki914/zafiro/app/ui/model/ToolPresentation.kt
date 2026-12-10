@@ -192,7 +192,7 @@ object ToolPresentation {
         val json = tryOrNull { Json.parseToJsonElement(unwrapped).jsonObject }
         if (json != null) {
             val stdoutParts = listOf("stdout", "output", "stderr")
-                .mapNotNull { key -> json[key]?.jsonPrimitive?.contentOrNull }
+                .mapNotNull { key -> (json[key] as? JsonPrimitive)?.contentOrNull }
                 .filter { it.isNotBlank() }
             if (stdoutParts.isNotEmpty()) {
                 return stdoutParts.joinToString("\n")
@@ -203,8 +203,8 @@ object ToolPresentation {
                 if (dataArray != null && dataArray.isNotEmpty()) {
                     val apps = dataArray.mapNotNull { item ->
                         val obj = tryOrNull { item.jsonObject } ?: return@mapNotNull null
-                        val appName = obj["app_name"]?.jsonPrimitive?.contentOrNull
-                        val pkg = obj["package_name"]?.jsonPrimitive?.contentOrNull
+                        val appName = (obj["app_name"] as? JsonPrimitive)?.contentOrNull
+                        val pkg = (obj["package_name"] as? JsonPrimitive)?.contentOrNull
                         if (!appName.isNullOrBlank() && !pkg.isNullOrBlank()) {
                             "$appName ($pkg)"
                         } else {
@@ -215,7 +215,7 @@ object ToolPresentation {
                 }
             }
 
-            val msg = json["message"]?.jsonPrimitive?.contentOrNull
+            val msg = (json["message"] as? JsonPrimitive)?.contentOrNull
             if (!msg.isNullOrBlank()) return msg
 
             val data = json["data"]
