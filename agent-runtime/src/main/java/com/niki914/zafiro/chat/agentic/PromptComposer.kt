@@ -177,7 +177,11 @@ class PromptComposer {
                     "what you would do or end your turn with a promise of future action.\n" +
                     "- Never run high-privilege, intrusive, or diagnostic commands (e.g., root scans, " +
                     "system state checks) unless the user explicitly requests them.\n" +
-                    "- MUST pass a `ui_intent` argument (2-6 words, user's language) displayed on the UI. Use a neutral, tenseless phrase (e.g. \"Check disk usage\", \"搜索错误日志\", \"检查微信是否安装\")."
+                    "- MUST pass a `ui_intent` argument (2-6 words, user's language) displayed on the UI. Use a neutral, tenseless phrase (e.g. \"Check disk usage\", \"搜索错误日志\", \"检查微信是否安装\").\n" +
+                    "- On any failure (tool error, failed step, unexpected result), do three things before moving on: " +
+                    "state the cause in one line, state the prevention in one line, then continue the task. " +
+                    "If the cause was your own misuse (bad arguments, wrong tool, wrong approach), record the prevention with the `memory` tool (and baton if available). " +
+                    "If the cause is outside your control (provider/network error, missing dependency, permission denied), do not record it as a lesson — it is logged separately."
 
         internal const val HARNESS_RULES_GUIDANCE =
             "# Harness rules (configurable in Zafiro settings. MUST subject to user confirmation.)\n" +

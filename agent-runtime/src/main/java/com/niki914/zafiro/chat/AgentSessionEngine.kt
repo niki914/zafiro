@@ -75,6 +75,7 @@ class AgentSessionEngine {
     internal val streamPipeline = LlmStreamPipeline()
 
     private val promptComposer = PromptComposer()
+    private val failureRouter = FailureRouter()
     private val toolManager = ToolManager()
     private val mcpRefreshScheduler =
         McpRefreshScheduler(CoroutineScope(SupervisorJob() + Dispatchers.IO))
@@ -366,6 +367,7 @@ class AgentSessionEngine {
                 images = images,
                 systemPrompt = state.snapshot.config.finalSystemPrompt,
                 channel = this,
+                onFailure = { event -> routeFailure(event) },
             )
         } catch (throwable: Throwable) {
             if (throwable is CancellationException) {
@@ -386,6 +388,27 @@ class AgentSessionEngine {
             )
         }
     }.flowOn(Dispatchers.IO)
+
+    /**
+     * 把一次失败事件分流到错误去处（memory / 会话错误文件）。
+     * 分流本身失败绝不影响回合：内部已自吞异常。
+     */
+    private suspend fun routeFailure(event: LlmStreamEvent) {
+        val conversationId = conversationIdProvider?.invoke()
+        when (event) {
+            is LlmStreamEvent.ToolFailed -> failureRouter.onToolFailure(
+                toolName = event.call.name,
+                message = event.message,
+                conversationId = conversationId,
+            )
+            is LlmStreamEvent.Error -> failureRouter.onTurnError(
+                code = event.code,
+                message = event.message,
+                conversationId = conversationId,
+            )
+            else -> Unit
+        }
+    }
 
     suspend fun closeSession() {
         Logger.i(LOG_TAG, "close session requested tenantId=$tenantId")
