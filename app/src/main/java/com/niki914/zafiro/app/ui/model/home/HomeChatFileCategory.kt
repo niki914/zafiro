@@ -44,7 +44,7 @@ enum class HomeChatFileCategory(
         private val VIDEO_EXTENSIONS =
             setOf("mp4", "mkv", "avi", "mov", "webm", "flv", "3gp", "wmv")
         private val IMAGE_EXTENSIONS =
-            setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "svg", "ico", "heic", "heif", "tiff")
+            setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "ico", "heic", "heif", "tiff")
         private val ARCHIVE_EXTENSIONS =
             setOf("zip", "rar", "7z", "tar", "gz", "bz2", "xz", "jar", "iso")
 

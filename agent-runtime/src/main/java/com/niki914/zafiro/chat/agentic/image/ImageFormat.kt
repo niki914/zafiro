@@ -108,5 +108,4 @@ internal sealed interface IngestError {
     data object UnsupportedFormat : IngestError
     data class DecodeFailed(val cause: Throwable?) : IngestError
     data class IoFailed(val cause: Throwable?) : IngestError
-    data class SvgRenderFailed(val cause: Throwable?) : IngestError
 }

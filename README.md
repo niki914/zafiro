@@ -130,7 +130,6 @@ We welcome sponsorships through the following channels:
 | Python Runtime | [Chaquopy](https://chaquo.com/chaquopy/)                             |
 | System Takeover       | [LSPosed](https://github.com/lsposed/lsposed) + [Xposed API](https://api.xposed.info/reference/packages.html)           |
 | Terminal / SSH   | [libterm](https://github.com/niki914/libterm)                        |
-| SVG Rendering      | [coil-resvg](https://github.com/hash-sequence/coil-resvg) (resvg)    |
 | G2 Rounded Corners | [Capsule](https://github.com/Kyant0/Capsule)                         |
 
 ## Build from Source

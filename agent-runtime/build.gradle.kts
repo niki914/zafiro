@@ -55,7 +55,6 @@ dependencies {
     implementation(project(":xsettings"))
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
-    implementation("com.hashsequence:coil-resvg-android:1.1.2")
     implementation("io.modelcontextprotocol:kotlin-sdk-server:0.14.0")
     implementation("io.ktor:ktor-server-cio:3.5.1")
 

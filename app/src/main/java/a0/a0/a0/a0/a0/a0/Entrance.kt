@@ -176,7 +176,6 @@ class Entrance : IXposed() {
             params,
             create = {
                 Runtime(
-                    scope = scope,
                     hooks = listOf(
                         hookInstance
                     )

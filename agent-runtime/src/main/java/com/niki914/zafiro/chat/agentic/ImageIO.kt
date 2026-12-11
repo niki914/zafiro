@@ -76,5 +76,4 @@ internal fun IngestError.toToolError(): Pair<String, String> = when (this) {
     IngestError.UnsupportedFormat -> "UNSUPPORTED_FORMAT" to "Image format is not supported."
     is IngestError.DecodeFailed -> "DECODE_FAILED" to "Failed to decode image: ${cause?.message ?: "unknown"}"
     is IngestError.IoFailed -> "IO_FAILED" to "Failed to read image: ${cause?.message ?: "unknown"}"
-    is IngestError.SvgRenderFailed -> "SVG_RENDER_FAILED" to "Failed to render SVG: ${cause?.message ?: "unknown"}"
 }

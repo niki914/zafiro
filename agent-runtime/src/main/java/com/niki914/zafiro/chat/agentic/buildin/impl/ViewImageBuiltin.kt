@@ -68,7 +68,6 @@ Returns the normalized file path if the image was ingested successfully, or an e
                     IngestError.UnsupportedFormat -> "Convert the image to JPEG or PNG first."
                     is IngestError.DecodeFailed -> "The file exists but is not a decodable image. Verify the file is complete and is an actual image."
                     is IngestError.IoFailed -> "The file could not be read. Check permissions and retry."
-                    is IngestError.SvgRenderFailed -> "The SVG is invalid or too complex to render. Verify the SVG content."
                 }
                 BuiltinToolResult.failure(
                     code = code,

@@ -130,7 +130,6 @@ https://github.com/user-attachments/assets/c2c8ffac-1609-4b98-a624-c65b93990435
 | Python 运行时 | [Chaquopy](https://chaquo.com/chaquopy/)                             |
 | 系统接管       | [LSPosed](https://github.com/lsposed/lsposed) + [Xposed API](https://api.xposed.info/reference/packages.html)           |
 | 终端 / SSH   | [libterm](https://github.com/niki914/libterm)                        |
-| SVG 渲染      | [coil-resvg](https://github.com/hash-sequence/coil-resvg) (resvg)    |
 | G2 圆角 | [Capsule](https://github.com/Kyant0/Capsule)                         |
 
 ## 从源码构建

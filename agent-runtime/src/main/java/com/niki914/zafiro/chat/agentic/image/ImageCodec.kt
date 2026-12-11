@@ -8,7 +8,6 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.util.Base64
-import com.hashsequence.coilresvg.SvgRenderer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -81,7 +80,6 @@ internal class ImageCodec(private val context: Context) {
             return IngestResult.Err(IngestError.TooLarge(bytes.size))
         }
 
-        if (mimeHint == "image/svg+xml") return ingestSvg(bytes)
         if (!ImageFormat.hasImageMagic(bytes)) {
             return IngestResult.Err(IngestError.UnsupportedFormat)
         }
@@ -147,53 +145,6 @@ internal class ImageCodec(private val context: Context) {
         return result
     }
 
-    // WHY: derives missing explicit SVG dimensions from viewBox aspect ratio to avoid square distortion.
-    private fun ingestSvg(raw: ByteArray): IngestResult {
-        return try {
-            SvgRenderer.fromData(raw).use { renderer ->
-                val size = renderer.getSize()
-                val aspect = if (size.height > 0f) size.width / size.height else 1f
-                val srcW = size.width.takeIf { it > 0f }
-                    ?: (if (aspect >= 1f) ImageFormat.MAX_LONG_EDGE.toFloat() else ImageFormat.MAX_LONG_EDGE * aspect)
-                val srcH = size.height.takeIf { it > 0f }
-                    ?: (if (aspect >= 1f) ImageFormat.MAX_LONG_EDGE / aspect else ImageFormat.MAX_LONG_EDGE.toFloat())
-                val (targetW, targetH) = ImageFormat.targetSize(srcW.toInt(), srcH.toInt())
-
-                val rendered = renderer.render(targetW.toUInt(), targetH.toUInt())
-                val bitmap = rgbaToBitmap(rendered.pixels, targetW, targetH)
-                try {
-                    val outBytes = ByteArrayOutputStream(targetW * targetH / 4).use { bos ->
-                        bitmap.compress(Bitmap.CompressFormat.JPEG, 80, bos)
-                        bos.toByteArray()
-                    }
-                    IngestResult.Ok(persistJpeg(outBytes, targetW, targetH))
-                } finally {
-                    bitmap.recycle()
-                }
-            }
-        } catch (e: Exception) {
-            IngestResult.Err(IngestError.SvgRenderFailed(e))
-        }
-    }
-
-    // WHY: resvg emits non-premultiplied RGBA bytes, requiring isPremultiplied = false during setPixels.
-    private fun rgbaToBitmap(rgba: ByteArray, width: Int, height: Int): Bitmap {
-        val pixels = IntArray(width * height)
-        for (i in pixels.indices) {
-            val base = i * 4
-            val r = rgba[base].toInt() and 0xFF
-            val g = rgba[base + 1].toInt() and 0xFF
-            val b = rgba[base + 2].toInt() and 0xFF
-            val a = rgba[base + 3].toInt() and 0xFF
-            pixels[i] = (a shl 24) or (r shl 16) or (g shl 8) or b
-        }
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        bitmap.isPremultiplied = false
-        bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
-        bitmap.isPremultiplied = true
-        return bitmap
-    }
-
     // WHY: uses 8-char SHA-256 prefix for content-addressed dedup across forks while keeping cache filenames short.
     private fun persistJpeg(bytes: ByteArray, width: Int, height: Int): StoredImage {
         val hash = sha256(bytes).take(8)
@@ -257,7 +208,6 @@ internal class ImageCodec(private val context: Context) {
         "png" -> "image/png"
         "gif" -> "image/gif"
         "webp" -> "image/webp"
-        "svg" -> "image/svg+xml"
         "heic", "heif" -> "image/heic"
         "avif" -> "image/avif"
         else -> "image/jpeg"
