@@ -24,6 +24,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -60,10 +62,12 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.input.pointer.pointerInput
@@ -293,11 +297,12 @@ internal object VirtualDisplayCard {
         val targetWidthDp = 290.dp
         val targetWidthPx = (targetWidthDp.value * density).toInt()
 
-        val currentFrame = initialBinding.frames.value
-        val aspect = if (currentFrame != null && currentFrame.width > 0 && currentFrame.height > 0) {
-            currentFrame.height.toFloat() / currentFrame.width.toFloat()
-        } else {
-            screenHeight.toFloat() / screenWidth.toFloat()
+        val vdWidth = initialBinding.vdWidth
+        val vdHeight = initialBinding.vdHeight
+        val aspect = when {
+            vdWidth <= 0 || vdHeight <= 0 -> screenHeight.toFloat() / screenWidth.toFloat()
+            vdWidth >= vdHeight -> vdWidth.toFloat() / vdHeight.toFloat()
+            else -> vdHeight.toFloat() / vdWidth.toFloat()
         }
 
         val targetHeightDp = ((targetWidthDp * aspect) + 64.dp).coerceIn(360.dp, (screenHeight / density).dp - 64.dp)
@@ -477,6 +482,38 @@ private fun AppPickerStandbyGlyph(
 }
 
 @Composable
+private fun FrameImage(
+    bitmap: ImageBitmap,
+    modifier: Modifier = Modifier,
+    blurDp: Dp = 0.dp,
+) {
+    BoxWithConstraints(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center,
+    ) {
+        val blurModifier = if (blurDp > 0.dp) Modifier.blur(blurDp) else Modifier
+        if (bitmap.width > bitmap.height) {
+            Image(
+                bitmap = bitmap,
+                contentDescription = "Screen preview",
+                modifier = Modifier
+                    .requiredSize(width = maxHeight, height = maxWidth)
+                    .graphicsLayer { rotationZ = LANDSCAPE_PREVIEW_ROTATION_DEGREES }
+                    .then(blurModifier),
+                contentScale = ContentScale.FillBounds,
+            )
+        } else {
+            Image(
+                bitmap = bitmap,
+                contentDescription = "Screen preview",
+                modifier = Modifier.fillMaxSize().then(blurModifier),
+                contentScale = ContentScale.FillBounds,
+            )
+        }
+    }
+}
+
+@Composable
 private fun MiniPreviewCard(
     frames: StateFlow<Bitmap?>,
     stage: StateFlow<VirtualDisplayStage>,
@@ -529,12 +566,7 @@ private fun MiniPreviewCard(
                 val liveFrame = frame?.takeIf { !it.isRecycled }
                 if (liveFrame != null) {
                     val bitmap = remember(liveFrame) { liveFrame.asImageBitmap() }
-                    Image(
-                        bitmap = bitmap,
-                        contentDescription = "Screen preview",
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.FillBounds,
-                    )
+                    FrameImage(bitmap = bitmap)
                 } else {
                     ZafiroLoadingIndicator(
                         color = colors.primary,
@@ -728,9 +760,20 @@ private fun ExpandedCardOverlay(
                     Modifier.pointerInteropFilter { motionEvent ->
                         if (p >= 0.99f && !isClosing && viewWidthPx > 0 && viewHeightPx > 0) {
                             val clonedEvent = MotionEvent.obtain(motionEvent)
-                            val scaleX = vdWidth.toFloat() / viewWidthPx.toFloat()
-                            val scaleY = vdHeight.toFloat() / viewHeightPx.toFloat()
-                            transformMatrix.setScale(scaleX, scaleY)
+                            val viewW = viewWidthPx.toFloat()
+                            val viewH = viewHeightPx.toFloat()
+                            val virtualW = vdWidth.toFloat()
+                            val virtualH = vdHeight.toFloat()
+                            val origin = mapPointToVirtualDisplay(0f, 0f, viewW, viewH, virtualW, virtualH)
+                            val xAxis = mapPointToVirtualDisplay(viewW, 0f, viewW, viewH, virtualW, virtualH)
+                            val yAxis = mapPointToVirtualDisplay(0f, viewH, viewW, viewH, virtualW, virtualH)
+                            transformMatrix.setPolyToPoly(
+                                floatArrayOf(0f, 0f, viewW, 0f, 0f, viewH),
+                                0,
+                                floatArrayOf(origin.first, origin.second, xAxis.first, xAxis.second, yAxis.first, yAxis.second),
+                                0,
+                                3,
+                            )
                             clonedEvent.transform(transformMatrix)
                             onTouch(clonedEvent)
                             clonedEvent.recycle()
@@ -806,14 +849,7 @@ private fun ExpandedCardOverlay(
 
                         is VirtualDisplayStage.Running -> {
                             if (morphBitmap != null) {
-                                Image(
-                                    bitmap = morphBitmap,
-                                    contentDescription = "Screen preview",
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .then(if (frameBlurRadiusDp > 0.dp) Modifier.blur(frameBlurRadiusDp) else Modifier),
-                                    contentScale = ContentScale.FillBounds,
-                                )
+                                FrameImage(bitmap = morphBitmap, blurDp = frameBlurRadiusDp)
                             } else {
                                 ZafiroLoadingIndicator(
                                     color = colors.primary,
@@ -892,6 +928,7 @@ private fun ExpandedCardOverlay(
 }
 
 private const val MORPH_BLUR_HOLD = 20f
+private const val LANDSCAPE_PREVIEW_ROTATION_DEGREES = 90f
 private const val EXPAND_LIVE_FROM = 0.86f
 private const val COLLAPSE_LIVE_UNTIL = 0.88f
 
@@ -916,6 +953,24 @@ private fun morphBlurRadius(progress: Float, closing: Boolean): Float {
 
 private fun morphShowsLive(progress: Float, closing: Boolean): Boolean {
     return if (closing) progress > COLLAPSE_LIVE_UNTIL else progress >= EXPAND_LIVE_FROM
+}
+
+internal fun mapPointToVirtualDisplay(
+    x: Float,
+    y: Float,
+    viewWidthPx: Float,
+    viewHeightPx: Float,
+    virtualWidthPx: Float,
+    virtualHeightPx: Float,
+): Pair<Float, Float> {
+    if (virtualWidthPx < virtualHeightPx) {
+        return (x * virtualWidthPx / viewWidthPx) to (y * virtualHeightPx / viewHeightPx)
+    }
+    val dx = x - viewWidthPx / 2f
+    val dy = y - viewHeightPx / 2f
+    val layerX = dy + viewHeightPx / 2f
+    val layerY = -dx + viewWidthPx / 2f
+    return (layerX * virtualWidthPx / viewHeightPx) to (layerY * virtualHeightPx / viewWidthPx)
 }
 
 private fun copyStill(source: Bitmap?): Bitmap? {

@@ -5,6 +5,7 @@ import com.niki914.zafiro.api.screen.OpenKind
 import com.niki914.zafiro.api.screen.OpenResult
 import com.niki914.zafiro.api.screen.ScreenInfo
 import com.niki914.zafiro.api.screen.Screens
+import com.niki914.zafiro.api.screen.VirtualDisplayOrientation
 import com.niki914.zafiro.chat.agentic.currentAgentConversationId
 import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolRequest
 import com.niki914.zafiro.chat.agentic.buildin.TextResultBuiltinTool
@@ -32,7 +33,7 @@ class ScreensBuiltin : TextResultBuiltinTool() {
         val callerConvId = currentAgentConversationId()
         return when (operation) {
             "list" -> TextToolResult.success(screens.list(callerConvId).joinToString("\n") { it.encode() })
-            "open" -> open(screens, args.text("kind"), callerConvId)
+            "open" -> open(screens, args.text("kind"), args.text("orientation"), callerConvId)
             "close" -> close(screens, args, callerConvId)
             else -> TextToolResult.failure(
                 code = SCREEN_INVALID_OPERATION,
@@ -41,13 +42,23 @@ class ScreensBuiltin : TextResultBuiltinTool() {
         }
     }
 
-    private suspend fun open(screens: Screens, kind: String?, callerConversationId: String?): TextToolResult {
+    private suspend fun open(
+        screens: Screens,
+        kind: String?,
+        orientationText: String?,
+        callerConversationId: String?,
+    ): TextToolResult {
         val openKind = when (kind) {
             "virtual_display" -> OpenKind.VirtualDisplay
             "browser" -> OpenKind.Browser
             else -> return invalidArguments("kind must be virtual_display or browser.")
         }
-        return when (val opened = screens.open(openKind, callerConversationId)) {
+        val orientation = when (orientationText) {
+            null, "portrait" -> VirtualDisplayOrientation.Portrait
+            "landscape" -> VirtualDisplayOrientation.Landscape
+            else -> return invalidArguments("orientation must be portrait or landscape.")
+        }
+        return when (val opened = screens.open(openKind, callerConversationId, orientation)) {
             is OpenResult.Opened -> TextToolResult.success(opened.info.encode())
             is OpenResult.Unsupported -> TextToolResult.failure(
                 code = SCREEN_UNSUPPORTED,
@@ -83,6 +94,11 @@ class ScreensBuiltin : TextResultBuiltinTool() {
                 "kind": {
                   "type": "string",
                   "description": "Screen kind to open: 'virtual_display' or 'browser'. Required when operation is 'open'."
+                },
+                "orientation": {
+                  "type": "string",
+                  "enum": ["portrait", "landscape"],
+                  "description": "Virtual display orientation when created: 'landscape' for apps that work better in landscape, default 'portrait'; ignored for an existing screen."
                 },
                 "screen": {
                   "type": "string",

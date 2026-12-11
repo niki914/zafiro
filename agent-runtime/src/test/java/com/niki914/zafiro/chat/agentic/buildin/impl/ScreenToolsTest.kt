@@ -19,6 +19,7 @@ import com.niki914.zafiro.api.screen.SemanticType
 import com.niki914.zafiro.api.screen.ShowResult
 import com.niki914.zafiro.api.screen.ShowTarget
 import com.niki914.zafiro.api.screen.Target
+import com.niki914.zafiro.api.screen.VirtualDisplayOrientation
 import com.niki914.zafiro.chat.agentic.AgentTenantContext
 import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolRegistry
 import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolRequest
@@ -187,7 +188,18 @@ class ScreenToolsTest {
         val result = invokeText("screens", """{"operation":"open","kind":"virtual_display"}""")
 
         assertEquals(OpenKind.VirtualDisplay, screens.opened)
+        assertEquals(VirtualDisplayOrientation.Portrait, screens.openedOrientation)
         assertTrue(result.payload.startsWith("vd-1\t"))
+    }
+
+    @Test
+    fun openForwardsLandscapeOrientation() = runTest {
+        invokeText(
+            "screens",
+            """{"operation":"open","kind":"virtual_display","orientation":"landscape"}""",
+        )
+
+        assertEquals(VirtualDisplayOrientation.Landscape, screens.openedOrientation)
     }
 
     @Test
@@ -288,6 +300,7 @@ class ScreenToolsTest {
         var screenOwnerConversationId: String? = null,
     ) : Screens {
         var opened: OpenKind? = null
+        var openedOrientation: VirtualDisplayOrientation? = null
 
         override fun list(callerConversationId: String?): List<ScreenInfo> {
             return listOf(ScreenInfo(screen.id, screen.kind, 100, 200))
@@ -301,8 +314,13 @@ class ScreenToolsTest {
             return screen
         }
 
-        override suspend fun open(kind: OpenKind, ownerConversationId: String?): OpenResult {
+        override suspend fun open(
+            kind: OpenKind,
+            ownerConversationId: String?,
+            orientation: VirtualDisplayOrientation,
+        ): OpenResult {
             opened = kind
+            openedOrientation = orientation
             return OpenResult.Opened(
                 ScreenInfo(ScreenId("vd-1"), ScreenKind.VirtualDisplay, 1080, 2400),
             )

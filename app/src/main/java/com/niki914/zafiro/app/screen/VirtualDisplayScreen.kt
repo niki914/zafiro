@@ -21,6 +21,7 @@ import com.niki914.zafiro.api.screen.ScreenTreeUnavailable
 import com.niki914.zafiro.api.screen.ShowResult
 import com.niki914.zafiro.api.screen.ShowTarget
 import com.niki914.zafiro.api.screen.VirtualDisplayContext
+import com.niki914.zafiro.api.screen.VirtualDisplayOrientation
 import com.niki914.zafiro.api.util.runCatchingCancellable
 import com.niki914.zafiro.business.application.ApplicationService
 import com.niki914.zafiro.business.permission.Permission
@@ -180,7 +181,10 @@ internal class VirtualDisplayScreen(
     fun closeLocal() = frames.release()
 }
 
-internal fun virtualDisplaySize(context: Context): Triple<Int, Int, Int> {
+internal fun virtualDisplaySize(
+    context: Context,
+    orientation: VirtualDisplayOrientation = VirtualDisplayOrientation.Portrait,
+): Triple<Int, Int, Int> {
     val manager = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
     val (width, height) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && manager != null) {
         val bounds = manager.maximumWindowMetrics.bounds
@@ -189,8 +193,20 @@ internal fun virtualDisplaySize(context: Context): Triple<Int, Int, Int> {
         val metrics = context.resources.displayMetrics
         metrics.widthPixels to metrics.heightPixels
     }
-    return Triple(width, height, context.resources.configuration.densityDpi)
+    val dpi = context.resources.configuration.densityDpi
+    return when (orientation) {
+        VirtualDisplayOrientation.Portrait -> Triple(width, height, dpi)
+        VirtualDisplayOrientation.Landscape -> {
+            val longPx = maxOf(width, height)
+            val shortPx = minOf(width, height)
+            val landscapeDpi = (shortPx * 160 / LANDSCAPE_SMALLEST_WIDTH_DP).coerceAtLeast(MIN_DPI)
+            Triple(longPx, shortPx, landscapeDpi)
+        }
+    }
 }
+
+private const val LANDSCAPE_SMALLEST_WIDTH_DP = 720
+private const val MIN_DPI = 120
 
 internal suspend fun permissionGranted(permission: Permission): Boolean {
     val manager = requireService<PermissionManager>()

@@ -7,7 +7,7 @@ description: Load this skill for tasks that require using a browser or interacti
 
 1. Ensure the `phone-use` skill is loaded.
 2. Verify Chrome (`com.android.chrome`) is installed.
-3. Launch Chrome on a virtual display (`vd-*`) or the main screen (`phone`).
+3. Open Chrome on a virtual display in landscape (`orientation: "landscape"`); if an existing portrait display conflicts with the task, close it first and reopen. Or launch on the main screen (`phone`).
 
 ## Chrome
 

@@ -15,6 +15,7 @@ import com.niki914.zafiro.api.screen.Screens
 import com.niki914.zafiro.api.screen.ShowResult
 import com.niki914.zafiro.api.screen.ShowTarget
 import com.niki914.zafiro.api.screen.VirtualDisplayContext
+import com.niki914.zafiro.api.screen.VirtualDisplayOrientation
 import com.niki914.zafiro.api.telemetry.Metrics
 import com.niki914.zafiro.api.util.runCatchingCancellable
 import com.niki914.zafiro.app.R
@@ -102,7 +103,11 @@ object AppScreens : Screens {
         return screen
     }
 
-    override suspend fun open(kind: OpenKind, ownerConversationId: String?): OpenResult {
+    override suspend fun open(
+        kind: OpenKind,
+        ownerConversationId: String?,
+        orientation: VirtualDisplayOrientation,
+    ): OpenResult {
         if (kind != OpenKind.VirtualDisplay) return OpenResult.Unsupported(kind)
         val key = bindingKey(ownerConversationId) ?: return OpenResult.Rejected("NO_CONVERSATION")
         gate.withLock {
@@ -119,7 +124,7 @@ object AppScreens : Screens {
         access.prepare(PhoneScreenAccess.Need.VirtualDisplay)?.let { denied ->
             return OpenResult.Rejected(denied.code)
         }
-        return gate.withLock { openVirtualLocked(key) }
+        return gate.withLock { openVirtualLocked(key, orientation) }
     }
 
     override suspend fun close(id: ScreenId, callerConversationId: String?): CloseResult {
@@ -333,7 +338,10 @@ object AppScreens : Screens {
         VirtualDisplayCard.bind(binding)
     }
 
-    private suspend fun openVirtualLocked(key: String): OpenResult {
+    private suspend fun openVirtualLocked(
+        key: String,
+        orientation: VirtualDisplayOrientation,
+    ): OpenResult {
         val existingId = conversationScreens[key]
         val existing = existingId?.let { virtualScreens[it] }
         if (existing != null) {
@@ -349,7 +357,7 @@ object AppScreens : Screens {
             VirtualDisplayPrepareResult.BindFailed -> return OpenResult.Rejected("SHIZUKU_BIND_FAILED")
         }
         return runCatchingCancellable {
-            val (width, height, dpi) = virtualDisplaySize(applicationContext())
+            val (width, height, dpi) = virtualDisplaySize(applicationContext(), orientation)
             val frames = VirtualDisplayFrames.open(vdController, width, height, dpi)
             if (frames == null) {
                 if (virtualScreens.isEmpty()) vdController.close()

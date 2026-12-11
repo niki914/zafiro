@@ -7,6 +7,8 @@ enum class ScreenKind { Phone, VirtualDisplay, Browser }
 
 enum class OpenKind { VirtualDisplay, Browser }
 
+enum class VirtualDisplayOrientation { Portrait, Landscape }
+
 data class ScreenInfo(
     val id: ScreenId,
     val kind: ScreenKind,
