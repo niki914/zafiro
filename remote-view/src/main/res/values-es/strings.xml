@@ -12,4 +12,7 @@
     <string name="screen_control_consent_title">Solicitud de permisos de control de pantalla</string>
     <string name="screen_control_consent_body">Zafiro necesita permisos de accesibilidad y superposición para controlar la pantalla.</string>
     <string name="screen_control_consent_agree">Aceptar</string>
+    <string name="app_patch_consent_title">Consentimiento para hooks dinámicos</string>
+    <string name="app_patch_consent_body">El agente escribirá código e inyectará hooks dinámicos en cualquier app, incluidas las del sistema y la propia Zafiro. Un hook mal escrito puede dejar el teléfono sin poder encender, atrapado en un bucle de reinicio o provocar pérdida de datos. Úsalo bajo tu responsabilidad: no nos hacemos responsables de un dispositivo inutilizable. Haz primero una copia de seguridad de tus datos importantes.</string>
+    <string name="app_patch_consent_agree">Aceptar</string>
 </resources>

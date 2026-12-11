@@ -39,7 +39,7 @@ import com.niki914.zafiro.app.R
 import com.niki914.zafiro.app.notification.TurnNotificationManager
 import com.niki914.zafiro.app.ui.chat.helper.rememberScrollFollowState
 import com.niki914.zafiro.app.ui.helper.ZafiroToast
-import com.niki914.zafiro.app.ui.home.dialog.ScreenControlConsentDialog
+import com.niki914.zafiro.app.ui.home.dialog.ConsentDialog
 import com.niki914.zafiro.app.ui.home.dialog.ToolPermissionDialog
 import com.niki914.zafiro.app.ui.home.dialog.UpdateAvailableDialog
 import com.niki914.zafiro.app.ui.home.header.HomeConfigPopover
@@ -529,9 +529,24 @@ fun HomePageContent(
         }
 
         is ApprovalRequest.ScreenControlConsent -> {
-            ScreenControlConsentDialog(
+            ConsentDialog(
                 onAgree = { viewModel.sendIntent(HomeChatIntent.ResolveApproval(ApprovalDecision.Allow)) },
                 onDeny = { viewModel.sendIntent(HomeChatIntent.ResolveApproval(ApprovalDecision.Deny)) },
+                titleRes = R.string.screen_control_consent_title,
+                bodyRes = R.string.screen_control_consent_body,
+                agreeRes = R.string.screen_control_consent_agree,
+                denyRes = R.string.screen_control_consent_deny,
+            )
+        }
+
+        is ApprovalRequest.AppPatchConsent -> {
+            ConsentDialog(
+                onAgree = { viewModel.sendIntent(HomeChatIntent.ResolveApproval(ApprovalDecision.Allow)) },
+                onDeny = { viewModel.sendIntent(HomeChatIntent.ResolveApproval(ApprovalDecision.Deny)) },
+                titleRes = R.string.app_patch_consent_title,
+                bodyRes = R.string.app_patch_consent_body,
+                agreeRes = R.string.app_patch_consent_agree,
+                denyRes = R.string.app_patch_consent_deny,
             )
         }
 

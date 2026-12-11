@@ -75,7 +75,7 @@ interface AppPatchService {
 
     fun listSuites(): List<PatchSuiteSummary>
 
-    fun createSuite(
+    suspend fun createSuite(
         name: String,
         targets: List<PatchTarget>,
         description: String = "",
@@ -93,4 +93,7 @@ interface AppPatchService {
     fun setStage(name: String, stage: String): PatchOpResult
 
     fun resetTrip(name: String, packageName: String? = null, processName: String? = null): PatchOpResult
+
+    // WHY: default empty so non-host implementations and fakes stay valid; the app-side implementation forwards to the dex compiler warm-up when the app-patch skill loads.
+    fun warmUpCompiler() {}
 }

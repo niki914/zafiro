@@ -330,6 +330,10 @@
     <string name="screen_control_consent_body">Zafiro necesita estos permisos para controlar la pantalla:\n1. Servicio de accesibilidad: leer la interfaz y realizar toques\n2. Superponer sobre otras apps: mostrar el indicador de puntero\n\nA continuación puede aparecer un aviso del sistema o una página de ajustes.</string>
     <string name="screen_control_consent_agree">Aceptar</string>
     <string name="screen_control_consent_deny">Denegar</string>
+    <string name="app_patch_consent_title">Consentimiento para hooks dinámicos</string>
+    <string name="app_patch_consent_body">A petición tuya, el agente escribirá código e inyectará hooks dinámicos en cualquier app, incluidas las del sistema y la propia Zafiro.\n\nUn hook mal escrito puede dejar el teléfono sin poder encender, atrapado en un bucle de reinicio o provocar pérdida de datos. Úsalo bajo tu responsabilidad: no nos hacemos responsables de un dispositivo inutilizable. Haz primero una copia de seguridad de tus datos importantes.\n\nLos hooks solo se activan cuando la app destino está habilitada en el alcance de LSPosed de Zafiro. Si algo sale mal, usa el modo seguro de LSPosed para recuperarte.</string>
+    <string name="app_patch_consent_agree">Aceptar</string>
+    <string name="app_patch_consent_deny">Denegar</string>
     <string name="execution_rules_field_patterns">Reglas</string>
     <string name="execution_rules_field_patterns_hint">Ejemplo: \brm\s+-rf\b</string>
     <string name="execution_rules_field_patterns_description">Introduzca una palabra clave o expresión regular por línea. El comando se interceptará si coincide con cualquiera de ellas.</string>

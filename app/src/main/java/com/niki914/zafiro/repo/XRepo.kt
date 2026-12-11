@@ -107,6 +107,7 @@ object XRepo {
         floatingBallSubmergedOffsetDpField.flow.value = 8
         languageTagField.flow.value = ""
         phoneUseConsentGrantedField.flow.value = false
+        appPatchConsentGrantedField.flow.value = false
         mcpService.resetForTest()
         llmConfigs.resetForTest()
         skills.resetForTest()
@@ -554,6 +555,17 @@ object XRepo {
 
     suspend fun setPhoneUseConsentGranted(value: Boolean) =
         phoneUseConsentGrantedField.set(value)
+
+    private val appPatchConsentGrantedField = ReactiveAppStateField(
+        default = false,
+        select = { appPatchConsentGranted },
+        update = { copy(appPatchConsentGranted = it) },
+    )
+    val appPatchConsentGrantedSetting: MutableStateFlow<Boolean>
+        get() = appPatchConsentGrantedField.flow
+
+    suspend fun setAppPatchConsentGranted(value: Boolean) =
+        appPatchConsentGrantedField.set(value)
 
     private val markdownScaleField = ReactiveAppStateField(
         default = 1.0f,

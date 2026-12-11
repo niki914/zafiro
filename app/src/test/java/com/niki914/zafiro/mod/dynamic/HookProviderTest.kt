@@ -52,7 +52,7 @@ class HookProviderTest {
             enabled = true,
             nowMs = 1L
         )
-        store.writeSources("toast_hook", mapOf("ToastHook.java" to "class ToastHook {}"))
+        File(store.srcDir("toast_hook"), "ToastHook.java").writeText("class ToastHook {}")
         store.saveBuild(
             name = "toast_hook",
             buildState = HookBuildState(

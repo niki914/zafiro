@@ -85,6 +85,9 @@ object ResidentNotificationBuilder {
 
                 is ApprovalRequest.ScreenControlConsent ->
                     context.getString(R.string.screen_control_consent_title)
+
+                is ApprovalRequest.AppPatchConsent ->
+                    context.getString(R.string.app_patch_consent_title)
             }
 
             is AgentState.Idle -> state.lastText?.let(PreviewMarkers::strip)

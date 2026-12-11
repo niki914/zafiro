@@ -54,21 +54,3 @@ data class CrashLoopState(
     val tripped: Boolean = false,
     val trippedAtMs: Long = 0L
 )
-
-object SystemPackageBlacklist {
-    private val blockedPackages = setOf(
-        "android",
-        "com.android.systemui",
-        "com.android.phone",
-        "com.android.settings",
-        "com.niki914.zafiro",
-        "com.niki914.zafiro.debug",
-        "de.robv.android.xposed.installer",
-        "org.lsposed.manager"
-    )
-
-    fun isBlocked(packageName: String): Boolean = packageName in blockedPackages
-
-    fun findBlocked(targets: List<TargetRule>): List<String> =
-        targets.map { it.packageName }.filter { isBlocked(it) }.distinct()
-}

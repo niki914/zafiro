@@ -1,5 +1,6 @@
 package com.niki914.zafiro.remoteview.floatingball
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -315,30 +316,20 @@ fun FloatingBallDetailCardContent(
             }
 
             is ApprovalRequest.ScreenControlConsent -> {
-                Text(
-                    text = stringResource(R.string.screen_control_consent_title),
-                    color = colors.onSurface,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 24.dp),
+                ConsentApprovalBlock(
+                    titleRes = R.string.screen_control_consent_title,
+                    bodyRes = R.string.screen_control_consent_body,
+                    agreeRes = R.string.screen_control_consent_agree,
+                    onAllow = onAllow,
+                    onDeny = onDeny,
                 )
+            }
 
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Text(
-                    text = stringResource(R.string.screen_control_consent_body),
-                    color = colors.onSurfaceVariant,
-                    fontSize = 14.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 24.dp),
-                )
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                ApprovalActionButtons(
-                    allowText = stringResource(R.string.screen_control_consent_agree),
-                    denyText = stringResource(R.string.tool_permission_deny),
+            is ApprovalRequest.AppPatchConsent -> {
+                ConsentApprovalBlock(
+                    titleRes = R.string.app_patch_consent_title,
+                    bodyRes = R.string.app_patch_consent_body,
+                    agreeRes = R.string.app_patch_consent_agree,
                     onAllow = onAllow,
                     onDeny = onDeny,
                 )
@@ -372,6 +363,44 @@ fun FloatingBallDetailCard(
             icon = icon,
         )
     }
+}
+
+@Composable
+private fun ConsentApprovalBlock(
+    @StringRes titleRes: Int,
+    @StringRes bodyRes: Int,
+    @StringRes agreeRes: Int,
+    onAllow: () -> Unit,
+    onDeny: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Text(
+        text = stringResource(titleRes),
+        color = colors.onSurface,
+        fontSize = 20.sp,
+        fontWeight = FontWeight.SemiBold,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.padding(horizontal = 24.dp),
+    )
+
+    Spacer(modifier = Modifier.height(12.dp))
+
+    Text(
+        text = stringResource(bodyRes),
+        color = colors.onSurfaceVariant,
+        fontSize = 14.sp,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.padding(horizontal = 24.dp),
+    )
+
+    Spacer(modifier = Modifier.height(24.dp))
+
+    ApprovalActionButtons(
+        allowText = stringResource(agreeRes),
+        denyText = stringResource(R.string.tool_permission_deny),
+        onAllow = onAllow,
+        onDeny = onDeny,
+    )
 }
 
 @Composable

@@ -18,4 +18,9 @@ interface XSettings {
         get() = MutableStateFlow(false)
 
     suspend fun setPhoneUseConsentGranted(granted: Boolean) {}
+
+    val appPatchConsentGranted: StateFlow<Boolean>
+        get() = MutableStateFlow(false)
+
+    suspend fun setAppPatchConsentGranted(granted: Boolean) {}
 }

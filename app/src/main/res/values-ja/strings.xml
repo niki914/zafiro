@@ -328,6 +328,10 @@
     <string name="screen_control_consent_body">Zafiro が画面を操作するには次の権限が必要です：\n1. ユーザー補助サービス：UI の読み取りとタップの実行\n2. 他のアプリの上に重ねて表示：ポインターインジケーターの表示\n\nこの後、システムの許可ダイアログや設定画面が表示される場合があります。</string>
     <string name="screen_control_consent_agree">同意</string>
     <string name="screen_control_consent_deny">拒否</string>
+    <string name="app_patch_consent_title">動的フックへの同意</string>
+    <string name="app_patch_consent_body">あなたの依頼により、エージェントはコードを作成し、システムアプリや Zafiro 自身を含む任意のアプリに動的フックを注入します。\n\n誤ったフックは、端末が起動できなくなる、再起動ループに陥る、データが失われる原因になります。自己責任です。文鎮化しても責任を負いません。まず重要なデータをバックアップしてください。\n\nフックは、LSPosed マネージャーで対象アプリのスコープを有効にした後にのみ反映されます。問題が起きた場合は LSPosed セーフモードで復旧してください。</string>
+    <string name="app_patch_consent_agree">同意</string>
+    <string name="app_patch_consent_deny">拒否</string>
     <string name="execution_rules_field_patterns">ルール</string>
     <string name="execution_rules_field_patterns_hint">例：\brm\s+-rf\b</string>
     <string name="execution_rules_field_patterns_description">1行につき1つのキーワードまたは正規表現を入力します。いずれかにマッチした場合、そのコマンドをブロックします。</string>

@@ -47,10 +47,6 @@ class HookStore(
     ): HookSuiteManifest {
         validateSuiteName(name)
         require(targets.isNotEmpty()) { "At least one target package is required" }
-        val blocked = SystemPackageBlacklist.findBlocked(targets)
-        require(blocked.isEmpty()) {
-            "Target packages are blacklisted: ${blocked.joinToString()}"
-        }
 
         return lock.withLock {
             val dir = suiteDir(name)
@@ -100,27 +96,6 @@ class HookStore(
         return lock.withLock {
             collectSourceFilesLocked(srcDir(name))
                 .associate { (relPath, file) -> relPath to file.readText(Charsets.UTF_8) }
-        }
-    }
-
-    fun writeSources(name: String, sources: Map<String, String>) {
-        validateSuiteName(name)
-        lock.withLock {
-            val root = srcDir(name)
-            if (root.exists()) root.deleteRecursively()
-            root.mkdirs()
-            for ((relPath, content) in sources) {
-                val normalized = relPath.replace('\\', '/')
-                require(
-                    normalized.isNotBlank() &&
-                        !normalized.startsWith("/") &&
-                        normalized.split("/").none { it == ".." || it.isEmpty() } &&
-                        normalized.endsWith(".java")
-                ) { "Invalid relative Java source path: $relPath" }
-                val target = File(root, normalized)
-                target.parentFile?.mkdirs()
-                target.writeText(content, Charsets.UTF_8)
-            }
         }
     }
 
@@ -283,7 +258,6 @@ class HookStore(
         processName: String,
         nowMs: Long = System.currentTimeMillis()
     ): List<ActiveDexBundle> {
-        if (SystemPackageBlacklist.isBlocked(packageName)) return emptyList()
         return lock.withLock {
             val dirs = hooksDir.listFiles()?.filter { it.isDirectory } ?: return@withLock emptyList()
             val states = readCrashLoopMap().toMutableMap()

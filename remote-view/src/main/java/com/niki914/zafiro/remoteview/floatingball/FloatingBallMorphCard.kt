@@ -386,6 +386,7 @@ private fun FloatingBallPreviewSlot(
                             ?: req.toolName
 
                         is ApprovalRequest.ScreenControlConsent -> stringResource(R.string.screen_control_consent_title)
+                        is ApprovalRequest.AppPatchConsent -> stringResource(R.string.app_patch_consent_title)
                         null -> ""
                     }
                     PreviewTarget.Approval(reason)

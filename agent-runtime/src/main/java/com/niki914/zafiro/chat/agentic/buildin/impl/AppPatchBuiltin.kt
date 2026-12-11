@@ -73,7 +73,7 @@ class AppPatchBuiltin : TextResultBuiltinTool() {
         return TextToolResult.success("$header\nsuites=${suites.size}\n$body")
     }
 
-    private fun handleCreate(service: AppPatchService, args: JsonObject): TextToolResult {
+    private suspend fun handleCreate(service: AppPatchService, args: JsonObject): TextToolResult {
         val name = args.string("name") ?: return invalidArg("name is required.")
         val targets = parseTargets(args)
             ?: return invalidArg(

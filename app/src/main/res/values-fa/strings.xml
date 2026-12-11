@@ -330,6 +330,10 @@
     <string name="screen_control_consent_body">Zafiro برای کنترل صفحه به این مجوزها نیاز دارد:\n1. خدمت دسترس‌پذیری: خواندن رابط و انجام لمس\n2. نمایش روی برنامه‌های دیگر: نشان دادن نشانگر\n\nممکن است بعد از این کادر مجوز سیستم باز شود یا به صفحه تنظیمات بروید.</string>
     <string name="screen_control_consent_agree">موافقم</string>
     <string name="screen_control_consent_deny">رد</string>
+    <string name="app_patch_consent_title">رضایت برای هوک‌های پویا</string>
+    <string name="app_patch_consent_body">به درخواست شما، عامل کد می‌نویسد و هوک‌های پویا را به هر برنامه‌ای، از جمله برنامه‌های سیستمی و خود Zafiro، تزریق می‌کند.\n\nهوک اشتباه ممکن است مانع روشن‌شدن گوشی شود، آن را در حلقه راه‌اندازی مجدد بیندازد یا باعث از دست رفتن داده‌ها شود. استفاده با مسئولیت شماست و ما مسئول خرابی کامل دستگاه نیستیم. ابتدا از داده‌های مهم خود نسخه پشتیبان بگیرید.\n\nهوک‌ها فقط پس از فعال‌کردن برنامه هدف در محدوده LSPosed در Zafiro اثر می‌کنند. اگر مشکلی پیش آمد، از حالت امن LSPosed برای بازیابی استفاده کنید.</string>
+    <string name="app_patch_consent_agree">موافقم</string>
+    <string name="app_patch_consent_deny">رد</string>
     <string name="execution_rules_field_patterns">الگوها</string>
     <string name="execution_rules_field_patterns_hint">نمونه: \brm\s+-rf\b</string>
     <string name="execution_rules_field_patterns_description">در هر خط یک کلیدواژه یا عبارت منظم بنویسید. با مطابقت هر کدام، آن فرمان مسدود می‌شود.</string>

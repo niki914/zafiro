@@ -328,6 +328,10 @@
     <string name="screen_control_consent_body">Zafiro 需要以下權限才能控制螢幕：\n1. 無障礙服務：讀取介面、執行點按\n2. 顯示在其他應用程式上層：顯示指標指示器\n\n接下來可能會彈出系統授權框或跳轉到設定頁。</string>
     <string name="screen_control_consent_agree">同意</string>
     <string name="screen_control_consent_deny">拒絕</string>
+    <string name="app_patch_consent_title">動態 Hook 授權</string>
+    <string name="app_patch_consent_body">Agent 將按你的要求編寫程式碼，並把動態 Hook 注入任意應用執行，包括系統應用與 Zafiro 本身。\n\n寫錯的 Hook 可能讓手機無法開機、陷入無限重啟或遺失資料。後果自負，變磚概不負責，請提前備份重要資料。\n\nHook 只在 LSPosed 管理器中為目標應用啟用作用域後生效，出問題可用 LSPosed 安全模式自救。</string>
+    <string name="app_patch_consent_agree">同意</string>
+    <string name="app_patch_consent_deny">拒絕</string>
     <string name="execution_rules_field_patterns">比對規則</string>
     <string name="execution_rules_field_patterns_hint">例如：\brm\s+-rf\b</string>
     <string name="execution_rules_field_patterns_description">每行輸入一個關鍵字或正則表達式，只要符合其中一項，便會攔截該指令。</string>

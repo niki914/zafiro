@@ -338,6 +338,10 @@
     <string name="screen_control_consent_body">يحتاج Zafiro إلى هذه الأذونات ليتحكم في الشاشة:\n1. خدمة إمكانية الوصول: قراءة الواجهة وتنفيذ اللمس\n2. الظهور فوق التطبيقات الأخرى: إظهار مؤشر الشاشة\n\nقد يظهر بعد ذلك مربع إذن من النظام، أو تنتقل إلى صفحة الإعدادات.</string>
     <string name="screen_control_consent_agree">موافقة</string>
     <string name="screen_control_consent_deny">رفض</string>
+    <string name="app_patch_consent_title">الموافقة على الخطافات الديناميكية</string>
+    <string name="app_patch_consent_body">بناءً على طلبك، سيكتب الوكيل تعليمات برمجية ويحقن خطافات ديناميكية في أي تطبيق، بما في ذلك تطبيقات النظام و Zafiro نفسه.\n\nقد يؤدي الخطاف الخاطئ إلى منع الهاتف من الإقلاع أو الدخول في حلقة إعادة تشغيل أو فقدان البيانات. الاستخدام على مسؤوليتك — لسنا مسؤولين عن تعطل الجهاز نهائياً. انسخ بياناتك المهمة احتياطياً أولاً.\n\nلا تسري الخطافات إلا بعد تفعيل التطبيق الهدف في نطاق LSPosed داخل Zafiro. وإذا حدثت مشكلة فاستخدم وضع أمان LSPosed للاسترداد.</string>
+    <string name="app_patch_consent_agree">موافقة</string>
+    <string name="app_patch_consent_deny">رفض</string>
     <string name="execution_rules_field_patterns">الأنماط</string>
     <string name="execution_rules_field_patterns_hint">مثال: \brm\s+-rf\b</string>
     <string name="execution_rules_field_patterns_description">أدخل كلمة مفتاحية أو تعبيرًا نمطيًا في كل سطر. عند مطابقة أي سطر، يُحظر الأمر.</string>

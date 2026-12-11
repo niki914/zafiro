@@ -1,6 +1,7 @@
 package com.niki914.zafiro.mod.dynamic
 
 import android.content.Context
+import com.niki914.zafiro.api.AgentControl
 import com.niki914.zafiro.api.AppPatchService
 import com.niki914.zafiro.api.PatchBuildResult
 import com.niki914.zafiro.api.PatchDiagnostic
@@ -8,9 +9,18 @@ import com.niki914.zafiro.api.PatchOpResult
 import com.niki914.zafiro.api.PatchPaths
 import com.niki914.zafiro.api.PatchSuiteSummary
 import com.niki914.zafiro.api.PatchTarget
+import com.niki914.zafiro.api.model.ApprovalDecision
+import com.niki914.zafiro.api.model.ApprovalRequest
+import com.niki914.zafiro.service.findService
+import com.niki914.xsettings.XSettings
 
 class AppPatchServiceImpl(
-    private val manager: HookManager
+    private val manager: HookManager,
+    private val settings: () -> XSettings? = { findService() },
+    private val askConsent: suspend () -> ApprovalDecision = {
+        findService<AgentControl>()?.decideApproval(ApprovalRequest.AppPatchConsent)
+            ?: ApprovalDecision.Deny
+    },
 ) : AppPatchService {
     constructor(context: Context) : this(HookManager(context.applicationContext))
 
@@ -37,12 +47,13 @@ class AppPatchServiceImpl(
         )
     }
 
-    override fun createSuite(
+    override suspend fun createSuite(
         name: String,
         targets: List<PatchTarget>,
         description: String,
         enabled: Boolean,
     ): PatchOpResult {
+        ensureConsent()?.let { return it }
         return try {
             manager.createSuite(
                 name = name,
@@ -90,6 +101,8 @@ class AppPatchServiceImpl(
             )
         }
     }
+
+    override fun warmUpCompiler() = manager.warmUp()
 
     override fun moveSuite(fromName: String, toName: String): PatchOpResult {
         return try {
@@ -168,5 +181,20 @@ class AppPatchServiceImpl(
             eventsDir = manager.store.eventsDir.absolutePath,
             message = "Reset crash-loop trip state for '$name'.",
         )
+    }
+
+    // WHY: mirrors PhoneScreenAccess.ensureConsent — first suite creation asks once, granting persists so later creations skip the ask, denying creates nothing.
+    private suspend fun ensureConsent(): PatchOpResult.Failure? {
+        if (settings()?.appPatchConsentGranted?.value == true) return null
+        if (askConsent() != ApprovalDecision.Allow) {
+            return PatchOpResult.Failure(
+                code = "CONSENT_DENIED",
+                message = "User declined app-patch consent (the agent writes dynamic hooks " +
+                    "that run inside target apps). Tell the user consent is required before " +
+                    "creating a patch suite; they can retry or approve when asked again.",
+            )
+        }
+        settings()?.setAppPatchConsentGranted(true)
+        return null
     }
 }

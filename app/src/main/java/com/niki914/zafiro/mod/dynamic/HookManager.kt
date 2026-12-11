@@ -58,14 +58,6 @@ class HookManager(
         val manifest = store.getManifest(name)
             ?: return BuildSuiteResult.Rejected("SUITE_NOT_FOUND", "Patch suite '$name' does not exist")
 
-        val blocked = SystemPackageBlacklist.findBlocked(manifest.targets)
-        if (blocked.isNotEmpty()) {
-            return BuildSuiteResult.Rejected(
-                "BLACKLISTED_PACKAGE",
-                "Target packages are blacklisted: ${blocked.joinToString()}"
-            )
-        }
-
         val sources = store.readSources(name)
         if (sources.isEmpty()) {
             return BuildSuiteResult.Rejected(

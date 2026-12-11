@@ -15,6 +15,8 @@ internal data class AppStateSettings(
     val onboardingCompleted: Boolean = false,
     @SerialName("phone_use_consent_granted")
     val phoneUseConsentGranted: Boolean = false,
+    @SerialName("app_patch_consent_granted")
+    val appPatchConsentGranted: Boolean = false,
     @SerialName("last_opened_conversation_id")
     val lastOpenedConversationId: String = "",
     @SerialName("language_tag")

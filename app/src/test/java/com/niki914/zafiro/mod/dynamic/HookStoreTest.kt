@@ -38,6 +38,15 @@ class HookStoreTest {
         maxCrashAttempts = 2
     )
 
+    // WHY: tests write source files directly, mirroring how the agent writes under src/.
+    private fun writeSourcesForTest(store: HookStore, name: String, sources: Map<String, String>) {
+        for ((relPath, content) in sources) {
+            val target = File(store.srcDir(name), relPath)
+            target.parentFile?.mkdirs()
+            target.writeText(content)
+        }
+    }
+
     private fun saveDummyBuild(
         store: HookStore,
         name: String,
@@ -73,7 +82,7 @@ class HookStoreTest {
             description = "skip ads",
             nowMs = 100L
         )
-        store.writeSources("bili-ad-skip", sources)
+        writeSourcesForTest(store, "bili-ad-skip", sources)
 
         assertTrue(File(store.suiteDir("bili-ad-skip"), "hook.json").isFile)
         assertTrue(File(store.srcDir("bili-ad-skip"), "com/example/MainHook.java").isFile)
@@ -105,15 +114,6 @@ class HookStoreTest {
         assertNull(store.getManifest("bili-ad-skip-v2"))
     }
 
-    @Test(expected = IllegalArgumentException::class)
-    fun createSuite_rejectsBlacklistedPackage() {
-        val store = newStore()
-        store.createSuite(
-            name = "sys-test",
-            targets = listOf(TargetRule("com.android.systemui"))
-        )
-    }
-
     @Test
     fun buildSuite_hitsSha256CacheWhenSourcesUnchangedAndRecompilesOnChange() = runBlocking {
         val store = newStore()
@@ -135,7 +135,7 @@ class HookStoreTest {
         val manager = HookManager(context = context, compiler = fakeCompiler, store = store)
 
         manager.createSuite("cache-demo", listOf(TargetRule("com.example.target")))
-        store.writeSources("cache-demo", mapOf("com/example/MainHook.java" to "class MainHook {}"))
+        writeSourcesForTest(store, "cache-demo", mapOf("com/example/MainHook.java" to "class MainHook {}"))
 
         val first = manager.buildSuite("cache-demo")
         assertTrue(first is BuildSuiteResult.Success)
@@ -181,7 +181,7 @@ class HookStoreTest {
                 TargetRule("com.pkg.b", includeSubProcesses = true)
             )
         )
-        store.writeSources("multi", mapOf("A.java" to "class A {}"))
+        writeSourcesForTest(store, "multi", mapOf("A.java" to "class A {}"))
         saveDummyBuild(store, "multi", dex = byteArrayOf(9, 8))
 
         assertEquals(1, store.queryActiveBundlesForPull("com.pkg.a", "com.pkg.a", 1000L).size)
@@ -193,7 +193,7 @@ class HookStoreTest {
     fun crashLoop_tripsAfterTwoPullsWithoutBootAndMigratesOnMove() {
         val store = newStore()
         store.createSuite("suite_1", listOf(TargetRule("com.example.target")))
-        store.writeSources("suite_1", mapOf("A.java" to "class A {}"))
+        writeSourcesForTest(store, "suite_1", mapOf("A.java" to "class A {}"))
         saveDummyBuild(store, "suite_1", dex = byteArrayOf(1, 2))
 
         assertEquals(1, store.queryActiveBundlesForPull("com.example.target", "com.example.target", 1000L).size)
@@ -235,7 +235,7 @@ class HookStoreTest {
             name = "suite_1",
             targets = listOf(TargetRule("com.example.target", includeSubProcesses = true))
         )
-        store.writeSources("suite_1", mapOf("A.java" to "class A {}"))
+        writeSourcesForTest(store, "suite_1", mapOf("A.java" to "class A {}"))
         saveDummyBuild(store, "suite_1", dex = byteArrayOf(1, 2))
 
         store.queryActiveBundlesForPull("com.example.target", "com.example.target", 1000L)

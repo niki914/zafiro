@@ -59,7 +59,7 @@ class AppPatchBuiltinTest {
                 )
             )
 
-            override fun createSuite(
+            override suspend fun createSuite(
                 name: String,
                 targets: List<PatchTarget>,
                 description: String,

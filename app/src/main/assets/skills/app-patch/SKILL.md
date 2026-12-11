@@ -189,7 +189,7 @@ final class VersionHelper {
 - **Signature mismatches**: `HOOK_ERR` events automatically list candidate method/constructor signatures on the target class — read them directly instead of guessing.
 - **Version branching**: The engine does not gate suites by `versionCode`; handle version differences inside Java via `PackageInfo.getLongVersionCode()`.
 - **Crash-loop protection**: Two consecutive dispatches within 60s without a `BOOT` event trip the suite for that `suite::pkg::process`. Rebuilding clears the trip automatically, or call `app_patch(operation="reset_trip", name=...)`.
-- **Blocked packages**: System-critical packages (`android`, `com.android.systemui`, `com.android.phone`, `com.android.settings`, Zafiro itself, and Xposed/LSPosed managers) are currently rejected.
+- **Blocked packages**: None. Any package may be targeted — including system apps and Zafiro itself — once the user has granted the one-time app-patch consent (asked on first suite creation).
 - **No events after cold start**: Check in order:
   1. Target package is enabled in LSPosed Manager scope.
   2. `app_patch(operation="list")` shows `enabled=true`, `has_build=true`, `dirty=false`, `tripped=false`.
