@@ -51,6 +51,8 @@ interface Screens {
 
     fun bindForegroundConversation(conversationId: String?) {}
 
+    suspend fun transferVirtualScreen(fromConversationId: String, toConversationId: String) {}
+
     fun onConversationDestroyed(conversationId: String) {}
 
     fun hasVirtualScreen(conversationId: String?): Boolean = false

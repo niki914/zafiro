@@ -257,6 +257,29 @@ object AppScreens : Screens {
         }
     }
 
+    override suspend fun transferVirtualScreen(
+        fromConversationId: String,
+        toConversationId: String,
+    ) {
+        val fromKey = bindingKey(fromConversationId) ?: return
+        val toKey = bindingKey(toConversationId) ?: return
+        if (fromKey == toKey) return
+        gate.withLock {
+            val screenId = conversationScreens[fromKey] ?: return@withLock
+            if (conversationScreens.containsKey(toKey)) return@withLock
+            val screen = virtualScreens[screenId] ?: return@withLock
+            conversationScreens.remove(fromKey, screenId)
+            conversationScreens[toKey] = screenId
+            screen.ownerConversationId = toKey
+            if (overlayVisibleConversations.remove(fromKey)) {
+                overlayVisibleConversations.add(toKey)
+            }
+            if (toKey == bindingKey(foregroundConversationId)) {
+                refreshForegroundState()
+            }
+        }
+    }
+
     override fun onConversationDestroyed(conversationId: String) {
         val targetScreenId = conversationScreens[conversationId] ?: return
         val screen = virtualScreens[targetScreenId] ?: return

@@ -948,6 +948,7 @@ class HomeChatViewModel internal constructor(
             LOG_TAG,
             "regenerate fork sourceId=$currentId turnId=$turnId newId=${result.newConversationId}"
         )
+        transferVirtualDisplay(currentId, result.newConversationId)
         val preservedKeys = currentState.userToggledKeys.filterKeys { k ->
             val id = k.substringBefore('_').toLongOrNull() ?: 0L
             id < turnId
@@ -992,6 +993,7 @@ class HomeChatViewModel internal constructor(
             LOG_TAG,
             "fork sourceId=$currentId turnId=$turnId newId=${result.newConversationId}"
         )
+        transferVirtualDisplay(currentId, result.newConversationId)
         val preservedKeys = currentState.userToggledKeys.filterKeys { k ->
             val id = k.substringBefore('_').toLongOrNull() ?: 0L
             id < turnId
@@ -1009,6 +1011,7 @@ class HomeChatViewModel internal constructor(
             LOG_TAG,
             "rewind sourceId=$currentId turnId=$turnId newId=${result.newConversationId}"
         )
+        transferVirtualDisplay(currentId, result.newConversationId)
         val preservedKeys = currentState.userToggledKeys.filterKeys { k ->
             val id = k.substringBefore('_').toLongOrNull() ?: 0L
             id < turnId
@@ -1093,6 +1096,10 @@ class HomeChatViewModel internal constructor(
 
     private fun notifyForegroundConversation(conversationId: String?) {
         findService<Screens>()?.bindForegroundConversation(conversationId)
+    }
+
+    private suspend fun transferVirtualDisplay(fromConversationId: String, toConversationId: String) {
+        findService<Screens>()?.transferVirtualScreen(fromConversationId, toConversationId)
     }
 
     companion object {
