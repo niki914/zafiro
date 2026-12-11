@@ -163,13 +163,12 @@ class ConversationPersisterTest {
 
         status.value = AgentState.Generating("a")
         status.value = AgentState.WaitingApproval(approvalRequest())
+        awaitTouched(touched, 1)
+
         status.value = AgentState.Idle(lastOutcome = TurnOutcome.Completed)
+        awaitTouched(touched, 2)
 
         awaitUpdatedAtAbove(sessionId, initialTime)
-        repeat(50) {
-            if (touched.get() >= 2) return@repeat
-            delay(10)
-        }
         assertEquals(2, touched.get())
         scope.cancel()
     }
@@ -226,6 +225,15 @@ class ConversationPersisterTest {
         ruleName = "confirm",
         matchedPattern = "rm -rf",
     )
+
+    // WHY: Room I/O runs on real threads, so polling must use Dispatchers.Default rather than runTest virtual time.
+    private suspend fun awaitTouched(touched: AtomicInteger, expected: Int) {
+        withContext(Dispatchers.Default) {
+            withTimeout(5_000) {
+                while (touched.get() < expected) delay(10)
+            }
+        }
+    }
 
     // WHY: Room I/O runs on real threads, so polling must use Dispatchers.Default rather than runTest virtual time.
     private suspend fun awaitUpdatedAtAbove(sessionId: String, timestamp: Long) {
