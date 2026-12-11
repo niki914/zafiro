@@ -1,7 +1,9 @@
 package com.niki914.zafiro.app.ui.model
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.viewModelScope
 import com.niki914.logging.Logger
+import com.niki914.zafiro.app.R
 import com.niki914.uikit.base.ComposeMVIViewModel
 import com.niki914.zafiro.api.McpService
 import com.niki914.zafiro.api.McpServiceStatus
@@ -14,6 +16,8 @@ import kotlinx.coroutines.launch
 
 data class McpServiceToolItemUi(
     val name: String,
+    @param:StringRes val titleRes: Int? = null,
+    @param:StringRes val summaryRes: Int? = null,
     val displayName: String,
     val description: String,
     val isDangerous: Boolean = false,
@@ -70,20 +74,20 @@ class McpServiceSettingsViewModel :
         )
 
         private val TOOL_DISPLAY_INFO = mapOf(
-            "screen_operation" to ("Screen Operation" to "Read one screen and tap, scroll, or type on it"),
-            "open" to ("Open" to "Open an installed app or a URI on one screen"),
-            "screens" to ("Screens" to "List, open, or close screens"),
-            "screenshot" to ("Screen Capture" to "Capture screen images for visual inspection"),
-            "find_installed_apps" to ("Find Installed Apps" to "Query list of installed packages on device"),
-            "load_skill" to ("Load Skill" to "Read skill instructions and documentation"),
-            "notify" to ("System Notification" to "Post notifications to the Android status bar"),
-            "view_image" to ("View Image" to "Read and inspect image files from storage"),
-            "memory" to ("Agent Memory" to "Store and recall persistent memory facts"),
-            "shell" to ("Shell" to "Local Android persistent shell environment"),
-            "ssh" to ("SSH" to "Remote SSH persistent terminal"),
-            "execute_python" to ("Execute Python" to "Execute arbitrary Python code in python process"),
-            "py_meta_tools" to ("Python Meta Tools" to "Dynamically register and manage custom python tools"),
-            "codemode" to ("CodeMode" to "Run JavaScript in QuickJS sandbox to orchestrate tools"),
+            "screen_operation" to (R.string.mcp_service_tool_screen_operation_title to R.string.mcp_service_tool_screen_operation_summary),
+            "open" to (R.string.mcp_service_tool_open_title to R.string.mcp_service_tool_open_summary),
+            "screens" to (R.string.mcp_service_tool_screens_title to R.string.mcp_service_tool_screens_summary),
+            "screenshot" to (R.string.mcp_service_tool_screenshot_title to R.string.mcp_service_tool_screenshot_summary),
+            "find_installed_apps" to (R.string.mcp_service_tool_find_installed_apps_title to R.string.mcp_service_tool_find_installed_apps_summary),
+            "load_skill" to (R.string.mcp_service_tool_load_skill_title to R.string.mcp_service_tool_load_skill_summary),
+            "notify" to (R.string.mcp_service_tool_notify_title to R.string.mcp_service_tool_notify_summary),
+            "view_image" to (R.string.mcp_service_tool_view_image_title to R.string.mcp_service_tool_view_image_summary),
+            "memory" to (R.string.mcp_service_tool_memory_title to R.string.mcp_service_tool_memory_summary),
+            "shell" to (R.string.mcp_service_tool_shell_title to R.string.mcp_service_tool_shell_summary),
+            "ssh" to (R.string.mcp_service_tool_ssh_title to R.string.mcp_service_tool_ssh_summary),
+            "execute_python" to (R.string.mcp_service_tool_execute_python_title to R.string.mcp_service_tool_execute_python_summary),
+            "py_meta_tools" to (R.string.mcp_service_tool_py_meta_tools_title to R.string.mcp_service_tool_py_meta_tools_summary),
+            "codemode" to (R.string.tool_codemode_title to R.string.tool_codemode_summary),
         )
     }
 
@@ -212,44 +216,23 @@ class McpServiceSettingsViewModel :
             .filter { !it.name.startsWith("mcp__") }
             .associateBy { it.name }
 
-        val safeTools = SAFE_BUILTIN_TOOL_ORDER.mapNotNull { name ->
-            registeredBuiltins[name]?.let { tool ->
-                val (displayTitle, displayDesc) = TOOL_DISPLAY_INFO[name]
-                    ?: (tool.name to tool.description)
-                McpServiceToolItemUi(
-                    name = tool.name,
-                    displayName = displayTitle,
-                    description = displayDesc,
-                    isDangerous = false,
-                )
-            }
+        fun builtinItem(name: String, isDangerous: Boolean): McpServiceToolItemUi? {
+            val tool = registeredBuiltins[name] ?: return null
+            val displayInfo = TOOL_DISPLAY_INFO[name]
+            return McpServiceToolItemUi(
+                name = tool.name,
+                titleRes = displayInfo?.first,
+                summaryRes = displayInfo?.second,
+                displayName = tool.name,
+                description = tool.description,
+                isDangerous = isDangerous,
+            )
         }
 
-        val sessionTools = listOf("shell", "ssh").mapNotNull { name ->
-            registeredBuiltins[name]?.let { tool ->
-                val (displayTitle, displayDesc) = TOOL_DISPLAY_INFO[tool.name]
-                    ?: (tool.name to tool.description)
-                McpServiceToolItemUi(
-                    name = tool.name,
-                    displayName = displayTitle,
-                    description = displayDesc,
-                    isDangerous = true,
-                )
-            }
-        }
-
-        val pythonTools = listOf("execute_python", "py_meta_tools", "codemode").mapNotNull { name ->
-            registeredBuiltins[name]?.let { tool ->
-                val (displayTitle, displayDesc) = TOOL_DISPLAY_INFO[name]
-                    ?: (tool.name to tool.description)
-                McpServiceToolItemUi(
-                    name = tool.name,
-                    displayName = displayTitle,
-                    description = displayDesc,
-                    isDangerous = true,
-                )
-            }
-        }
+        val safeTools = SAFE_BUILTIN_TOOL_ORDER.mapNotNull { builtinItem(it, isDangerous = false) }
+        val sessionTools = listOf("shell", "ssh").mapNotNull { builtinItem(it, isDangerous = true) }
+        val pythonTools =
+            listOf("execute_python", "py_meta_tools", "codemode").mapNotNull { builtinItem(it, isDangerous = true) }
 
         val customPyTools = runCatching { XRepo.customPyTools.list() }
             .getOrDefault(emptyList())
@@ -258,8 +241,13 @@ class McpServiceSettingsViewModel :
             .map { custom ->
                 McpServiceToolItemUi(
                     name = custom.name,
+                    summaryRes = if (custom.description.isBlank()) {
+                        R.string.mcp_service_custom_py_tool_fallback_summary
+                    } else {
+                        null
+                    },
                     displayName = custom.name,
-                    description = custom.description.ifBlank { "Custom Python tool" },
+                    description = custom.description,
                     isDangerous = false,
                 )
             }

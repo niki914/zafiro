@@ -220,8 +220,8 @@ fun McpServiceSettingsContent(
             title = stringResource(R.string.mcp_service_section_tools),
         ) { tool, shape, isStandalone, _ ->
             SettingToggleItem(
-                title = tool.displayName,
-                description = tool.description,
+                title = tool.titleRes?.let { stringResource(it) } ?: tool.displayName,
+                description = tool.summaryRes?.let { stringResource(it) } ?: tool.description,
                 checked = tool.name in uiState.exposedTools,
                 shape = shape,
                 isStandaloneCard = isStandalone,

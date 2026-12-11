@@ -97,9 +97,10 @@ class BackupArchiveTest {
             .first() as JsonObject)
         val header = (server["headers"] as JsonObject)["Authorization"] as JsonPrimitive
         val bearer = parseObjectOrNull(result.texts.getValue("mcp_service"))!!["bearerToken"] as JsonPrimitive
+        val modelHeader = ((config["headers"] as JsonObject)["Authorization"] as JsonPrimitive).content
 
         assertEquals(SecretsMode.Stripped, result.summary.secrets)
-        assertEquals(listOf("", "", ""), listOf((config["api_key"] as JsonPrimitive).content, header.content, bearer.content))
+        assertEquals(listOf("", "", "", ""), listOf((config["api_key"] as JsonPrimitive).content, modelHeader, header.content, bearer.content))
         assertEquals("https://example.test", (config["endpoint"] as JsonPrimitive).content)
         val available = (config["available_models"] as JsonArray).map { ((it as JsonObject)["id"] as JsonPrimitive).content }
         assertEquals(listOf("m", "gpt-4o"), available)
@@ -116,8 +117,13 @@ class BackupArchiveTest {
 
         assertEquals(SecretsMode.Included, result.summary.secrets)
         assertEquals(
-            listOf("sk-live", "secret-token", "bearer-live"),
-            listOf((config["api_key"] as JsonPrimitive).content, header.content, bearer.content),
+            listOf("sk-live", "llm-secret", "secret-token", "bearer-live"),
+            listOf(
+                (config["api_key"] as JsonPrimitive).content,
+                ((config["headers"] as JsonObject)["Authorization"] as JsonPrimitive).content,
+                header.content,
+                bearer.content,
+            ),
         )
     }
 
@@ -376,7 +382,7 @@ class BackupArchiveTest {
 
     private fun secretSnapshot(): BackupSnapshot {
         return BackupSnapshot(
-            modelsJson = """{"active_id":"m","prompt":"","configs":[{"id":"m","endpoint":"https://example.test","api_key":"sk-live","available_models":[{"id":"m","source":"custom"},{"id":"gpt-4o","source":"remote"}]}]}""",
+            modelsJson = """{"active_id":"m","prompt":"","configs":[{"id":"m","endpoint":"https://example.test","api_key":"sk-live","headers":{"Authorization":"llm-secret"},"available_models":[{"id":"m","source":"custom"},{"id":"gpt-4o","source":"remote"}]}]}""",
             mcpServersJson = """{"servers":[{"name":"local","url":"http://127.0.0.1","headers":{"Authorization":"secret-token"}}]}""",
             mcpServiceJson = """{"enabled":true,"bearerToken":"bearer-live"}""",
         )
