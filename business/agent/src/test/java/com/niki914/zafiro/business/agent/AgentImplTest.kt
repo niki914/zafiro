@@ -1,3 +1,5 @@
+// githooks:ignore-file file-token-limit
+// WHY: 保护：长工具回合中每段提交后 contextTokens 须立即刷新；回填仅限终态时用量环在回合结束前停摆。
 package com.niki914.zafiro.business.agent
 
 import com.niki914.logging.Backend
@@ -6,8 +8,10 @@ import com.niki914.logging.Logger
 import com.niki914.okia.conversation.ConversationEntry
 import com.niki914.xsettings.XSettings
 import com.niki914.okia.conversation.SessionSnapshot
+import com.niki914.okia.message.AssistantMessage
 import com.niki914.okia.message.ContentBlock
 import com.niki914.okia.message.Message
+import com.niki914.okia.message.Usage
 import com.niki914.zafiro.api.Approver
 import com.niki914.zafiro.api.TurnStart
 import com.niki914.zafiro.api.model.AgentState
@@ -21,6 +25,7 @@ import com.niki914.zafiro.api.model.isRunning
 import com.niki914.zafiro.api.model.Draft
 import com.niki914.zafiro.api.model.DraftImage
 import com.niki914.zafiro.chat.LlmStreamEvent
+import com.niki914.zafiro.chat.ToolCallStatus
 import com.niki914.zafiro.chat.compaction.Compactor
 import com.niki914.zafiro.service.ServiceRegistry
 import com.niki914.zafiro.service.installService
@@ -361,6 +366,63 @@ class AgentImplTest {
 
         agent.foldForTest(LlmStreamEvent.TextDelta(delta = "hello", fullText = "hello"))
         assertEquals(sessionId, agent.conversation.value.id)
+    }
+
+    @Test
+    fun fold_midTurnEvent_refreshesContextTokensFromLatestSegmentUsage() = runBlocking {
+        val fakeHost = object : RuntimeHostGateway {
+            override suspend fun postNotification(
+                title: String,
+                content: String,
+                uri: String?
+            ): Boolean = true
+        }
+        RuntimeEnvironment.install(RuntimeBridge(settings = StubRuntimeSettingsGateway(), host = fakeHost))
+        try {
+            val nonPersistentAgent = AgentImpl(isPersistent = false)
+            nonPersistentAgent.engine.openSession(
+                SessionSnapshot(
+                    id = "conv-ctx",
+                    leafId = "e2",
+                    version = 1,
+                    entries = listOf(
+                        ConversationEntry(
+                            id = "e1",
+                            parentId = null,
+                            timestamp = 1L,
+                            message = Message.User(listOf(ContentBlock.Text("hi"))),
+                        ),
+                        ConversationEntry(
+                            id = "e2",
+                            parentId = "e1",
+                            timestamp = 2L,
+                            message = Message.Assistant(
+                                AssistantMessage(
+                                    content = listOf(ContentBlock.Text("ok")),
+                                    usage = Usage(inputTokens = 40_000, cacheReadTokens = 10_000),
+                                )
+                            ),
+                        ),
+                    ),
+                )
+            )
+            var retries = 0
+            while (
+                nonPersistentAgent.engine.currentConversation.value
+                    ?.history?.lastOrNull()?.message !is Message.Assistant &&
+                retries++ < 200
+            ) {
+                delay(10)
+            }
+
+            nonPersistentAgent.foldForTest(
+                LlmStreamEvent.ToolSucceeded(call = ToolCallStatus(name = "dummy"))
+            )
+
+            assertEquals(50_000L, nonPersistentAgent.conversation.value.contextTokens)
+        } finally {
+            RuntimeEnvironment.clearForTest()
+        }
     }
 
     @Test

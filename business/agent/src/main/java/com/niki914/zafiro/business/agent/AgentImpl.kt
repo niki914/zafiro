@@ -525,14 +525,20 @@ class AgentImpl(
 
     private fun fold(event: LlmStreamEvent) {
         var next = ConversationReducer.reduce(reduced, event)
-        if (event is LlmStreamEvent.Completed || event is LlmStreamEvent.Error) {
-            // WHY: engine snapshot updates before emitting terminal events, so live/history usage already includes this round.
-            next = next.copy(
-                conversation = next.conversation.copy(
-                    contextTokens = contextTokensOf(engine.currentConversation.value)
-                        ?: next.conversation.contextTokens,
-                ),
-            )
+        // WHY: usage only changes when a segment commits, which is observable at tool events (commit precedes tool execution) and terminal events; gating on them mirrors the latest segment mid-turn without scanning history on every delta, and the equality check skips redundant copies within the same segment.
+        if (
+            event is LlmStreamEvent.ToolRunning ||
+            event is LlmStreamEvent.ToolSucceeded ||
+            event is LlmStreamEvent.ToolFailed ||
+            event is LlmStreamEvent.Completed ||
+            event is LlmStreamEvent.Error
+        ) {
+            val latestSegmentTokens = contextTokensOf(engine.currentConversation.value)
+            if (latestSegmentTokens != null && latestSegmentTokens != next.conversation.contextTokens) {
+                next = next.copy(
+                    conversation = next.conversation.copy(contextTokens = latestSegmentTokens),
+                )
+            }
         }
         foldWith(next)
         reducedStatus = AgentStateReducer.reduce(reducedStatus, event)
