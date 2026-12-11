@@ -228,8 +228,6 @@
     <string name="ui_settings_storage_error_clear_failed">削除に失敗しました：%1$s</string>
 
     <!-- Settings Detail Shared -->
-    <string name="ui_todo_page_title">開発中の機能です</string>
-    <string name="ui_todo_page_description">今後のバージョンで対応予定です。お楽しみに。</string>
     <string name="unsaved_changes_dialog_title">未保存の変更があります</string>
     <string name="unsaved_changes_dialog_text">終了してもよろしいですか？</string>
     <string name="unsaved_changes_dialog_fields_prefix">以下の変更が保存されていません：</string>
@@ -861,4 +859,14 @@
     <string name="mcp_service_codemode_warning_title">CodeMode 有効化の警告</string>
     <string name="mcp_service_codemode_warning_message">CodeMode を外部 MCP クライアントに公開すると、サンドボックススクリプト経由で MCP Service で無効になっている他のツールが間接的に呼び出される可能性があります。それでも有効にしますか？</string>
     <string name="mcp_service_codemode_warning_confirm">有効にする</string>
+    <string name="ui_settings_section_extensions">拡張機能</string>
+    <string name="ui_settings_hook">フック</string>
+    <string name="ui_settings_hook_summary">Agent が作成したフックを管理</string>
+    <string name="ui_backup_group_hooks">フック</string>
+    <string name="hook_page_description">フックを管理します。</string>
+    <string name="hook_page_empty_description">フックはまだありません。チャットで Agent に作成を依頼してください。</string>
+    <string name="hook_loading">フックを読み込み中…</string>
+    <string name="hook_save_failed">保存に失敗しました：%1$s</string>
+    <string name="hook_status_tripped">停止中</string>
+    <string name="hook_talk_to_agent">削除、リセット、コード変更はチャットで Agent に依頼してください。</string>
 </resources>

@@ -84,9 +84,15 @@ private fun settingsSections(): List<SettingsSectionDefinition> {
             groups = listOf(
                 ZafiroSettingsGroup.Tools,
                 ZafiroSettingsGroup.Skills,
+                ZafiroSettingsGroup.Mcp,
+                ZafiroSettingsGroup.Hook,
+            ),
+        ),
+        SettingsSectionDefinition(
+            titleRes = R.string.ui_settings_section_extensions,
+            groups = listOf(
                 ZafiroSettingsGroup.QuickPrompts,
                 ZafiroSettingsGroup.Actions,
-                ZafiroSettingsGroup.Mcp,
                 ZafiroSettingsGroup.McpService,
             ),
         ),

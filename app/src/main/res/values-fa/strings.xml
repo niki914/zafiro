@@ -230,8 +230,6 @@
     <string name="ui_settings_storage_error_clear_failed">پاک کردن نشد: %1$s</string>
 
     <!-- Settings Detail Shared -->
-    <string name="ui_todo_page_title">به‌زودی</string>
-    <string name="ui_todo_page_description">در نسخه‌ای بعدی در دسترس خواهد بود.</string>
     <string name="unsaved_changes_dialog_title">تغییرهای ذخیره‌نشده</string>
     <string name="unsaved_changes_dialog_text">بدون ذخیره خارج می‌شوید؟</string>
     <string name="unsaved_changes_dialog_fields_prefix">این‌ها هنوز ذخیره نشده‌اند:</string>
@@ -863,4 +861,14 @@
     <string name="mcp_service_codemode_warning_title">هشدار فعال‌سازی CodeMode</string>
     <string name="mcp_service_codemode_warning_message">در دسترس قرار دادن CodeMode برای کلاینت‌های خارجی MCP ممکن است به آن‌ها اجازه دهد ابزارهای غیرفعال در MCP Service را به‌صورت غیرمستقیم از طریق اسکریپت‌های سندباکس فراخوانی کنند. با این حال فعال شود؟</string>
     <string name="mcp_service_codemode_warning_confirm">فعال‌سازی در هر حال</string>
+    <string name="ui_settings_section_extensions">افزونه‌ها</string>
+    <string name="ui_settings_hook">هوک‌ها</string>
+    <string name="ui_settings_hook_summary">مدیریت هوک‌هایی که عامل برای شما نوشته است</string>
+    <string name="ui_backup_group_hooks">هوک‌ها</string>
+    <string name="hook_page_description">هوک‌های خود را مدیریت کنید.</string>
+    <string name="hook_page_empty_description">هنوز هوکی وجود ندارد. از عامل در گفتگو بخواهید یکی بسازد.</string>
+    <string name="hook_loading">در حال بارگذاری هوک‌ها…</string>
+    <string name="hook_save_failed">ذخیره ناموفق: %1$s</string>
+    <string name="hook_status_tripped">متوقف‌شده</string>
+    <string name="hook_talk_to_agent">برای حذف، بازنشانی یا ویرایش این هوک از عامل در گفتگو بخواهید.</string>
 </resources>

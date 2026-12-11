@@ -10,6 +10,7 @@ enum class BackupGroup(val id: String) {
     ExecutionRules("execution_rules"),
     TakeoverRules("takeover_rules"),
     MaskingRules("masking_rules"),
+    Hooks("hooks"),
     ;
 
     companion object {
@@ -137,6 +138,14 @@ enum class BackupPartition(
         listKey = "rules",
         honorsExplicitEmpty = true,
     ),
+    Hooks(
+        id = "hooks",
+        group = BackupGroup.Hooks,
+        apply = Apply.Items,
+        singletonApply = null,
+        listKey = null,
+        honorsExplicitEmpty = true,
+    ),
     MaskingRules(
         id = "masking_rules",
         group = BackupGroup.MaskingRules,
@@ -213,6 +222,11 @@ data class SkillSnapshot(
     val bundledSkillMd: ByteArray? = null,
 )
 
+data class HookSuiteSnapshot(
+    val name: String,
+    val files: Map<String, ByteArray>,
+)
+
 data class BackupSnapshot(
     val appStateJson: String = "{}",
     val uiStylesJson: String = """{"overrides":{}}""",
@@ -229,6 +243,7 @@ data class BackupSnapshot(
     val maskingRulesJson: String = """{"rules":[]}""",
     val skillsStatusJson: String = """{"enabled":{}}""",
     val skills: List<SkillSnapshot> = emptyList(),
+    val hooks: List<HookSuiteSnapshot> = emptyList(),
     val conversations: List<ConversationBackup> = emptyList(),
     val entries: List<EntryBackup> = emptyList(),
     val readImage: (String) -> ByteArray? = { null },

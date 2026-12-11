@@ -228,8 +228,6 @@
     <string name="ui_settings_storage_error_clear_failed">清理失敗：%1$s</string>
 
     <!-- Settings Detail Shared -->
-    <string name="ui_todo_page_title">功能開發中</string>
-    <string name="ui_todo_page_description">將於後續版本支援，敬請期待。</string>
     <string name="unsaved_changes_dialog_title">有尚未儲存的變更</string>
     <string name="unsaved_changes_dialog_text">確定要離開嗎？</string>
     <string name="unsaved_changes_dialog_fields_prefix">以下內容尚未儲存：</string>
@@ -846,4 +844,14 @@
     <string name="mcp_service_codemode_warning_title">啟用 CodeMode 風險提示</string>
     <string name="mcp_service_codemode_warning_message">將 CodeMode 暴露給外部 MCP 用戶端後，呼叫方可能透過沙箱腳本間接呼叫目前未在 MCP Service 中開啟的其他工具。確定要開啟嗎？</string>
     <string name="mcp_service_codemode_warning_confirm">仍然開啟</string>
+    <string name="ui_settings_section_extensions">擴充</string>
+    <string name="ui_settings_hook">Hook</string>
+    <string name="ui_settings_hook_summary">管理 Agent 為你編寫的 Hook</string>
+    <string name="ui_backup_group_hooks">Hook</string>
+    <string name="hook_page_description">管理你的 Hook</string>
+    <string name="hook_page_empty_description">還沒有 Hook。去對話裡讓 Agent 幫你建立。</string>
+    <string name="hook_loading">正在讀取 Hook…</string>
+    <string name="hook_save_failed">儲存失敗：%1$s</string>
+    <string name="hook_status_tripped">已熔斷</string>
+    <string name="hook_talk_to_agent">刪除、重置或改程式碼，請在對話裡告訴 Agent</string>
 </resources>

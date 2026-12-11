@@ -220,8 +220,6 @@
     <string name="ui_settings_storage_clear_dialog_cancel">Отмена</string>
     <string name="ui_settings_storage_error_load_failed">Не удалось подсчитать занятое место: %1$s</string>
     <string name="ui_settings_storage_error_clear_failed">Не удалось очистить: %1$s</string>
-    <string name="ui_todo_page_title">Скоро</string>
-    <string name="ui_todo_page_description">Появится в одном из следующих обновлений.</string>
     <string name="unsaved_changes_dialog_title">Есть несохранённые изменения</string>
     <string name="unsaved_changes_dialog_text">Выйти без сохранения?</string>
     <string name="unsaved_changes_dialog_fields_prefix">Следующие изменения не сохранены:</string>
@@ -818,4 +816,14 @@
     <string name="mcp_service_codemode_warning_title">Предупреждение о включении CodeMode</string>
     <string name="mcp_service_codemode_warning_message">Предоставление CodeMode внешним MCP-клиентам может позволить им косвенно вызывать другие инструменты, не включённые в MCP Service, через скрипты песочницы. Всё равно включить?</string>
     <string name="mcp_service_codemode_warning_confirm">Всё равно включить</string>
+    <string name="ui_settings_section_extensions">Расширения</string>
+    <string name="ui_settings_hook">Хуки</string>
+    <string name="ui_settings_hook_summary">Управление хуками, написанными агентом</string>
+    <string name="ui_backup_group_hooks">Хуки</string>
+    <string name="hook_page_description">Управление вашими хуками.</string>
+    <string name="hook_page_empty_description">Хуков пока нет. Попросите агента создать их в чате.</string>
+    <string name="hook_loading">Загрузка хуков…</string>
+    <string name="hook_save_failed">Не удалось сохранить: %1$s</string>
+    <string name="hook_status_tripped">Отключён</string>
+    <string name="hook_talk_to_agent">Попросите агента в чате удалить, сбросить или изменить этот хук.</string>
 </resources>

@@ -65,6 +65,7 @@ class BackupArchiveTest {
                 "execution_rules" to 2,
                 "takeover_rules" to 3,
                 "masking_rules" to 4,
+                "hooks" to 0,
             ),
             counts,
         )

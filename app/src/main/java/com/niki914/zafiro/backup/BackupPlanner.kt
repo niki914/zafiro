@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import com.niki914.zafiro.mod.dynamic.HookStore
 import java.io.File
 
 data class PartitionChangeCounts(
@@ -39,6 +40,12 @@ internal sealed interface PartitionWrite {
         val deleteIds: List<String>,
         override val counts: PartitionChangeCounts,
     ) : PartitionWrite
+
+    data class Hooks(
+        val suites: List<HookSuiteSnapshot>,
+        val deleteIds: List<String>,
+        override val counts: PartitionChangeCounts,
+    ) : PartitionWrite
 }
 
 // WHY: restore=true forces overwrite and deletes local-only conversations to roll back to snapshot.
@@ -53,6 +60,7 @@ internal fun planPartition(
     return when (partition) {
         BackupPartition.Conversations -> planConversations(entries, local, strategy, restore, imageDir)
         BackupPartition.Skills -> planSkills(entries, local, strategy, restore)
+        BackupPartition.Hooks -> planHooks(entries, local, strategy, restore)
         BackupPartition.Preferences -> planPreferences(entries, local)
         else -> planJsonPartition(partition, entries, local, strategy, restore)
     }
@@ -250,6 +258,36 @@ private fun overlayConversationState(localJson: String, document: ConversationDo
         .toString()
 }
 
+private fun changeCounts(
+    importIds: Set<String>,
+    localIds: Set<String>,
+    replaceAll: Boolean,
+): PartitionChangeCounts {
+    val added = importIds.count { it !in localIds }
+    return if (replaceAll) {
+        PartitionChangeCounts(
+            added = added,
+            replaced = importIds.count { it in localIds },
+        )
+    } else {
+        PartitionChangeCounts(
+            added = added,
+            conflictSkipped = importIds.count { it in localIds },
+            untouched = localIds.count { it !in importIds },
+        )
+    }
+}
+
+private fun writeIds(
+    fileIds: Set<String>,
+    localIds: Set<String>,
+    replaceAll: Boolean,
+): List<String> = if (replaceAll) {
+    fileIds.toList()
+} else {
+    fileIds.filter { it !in localIds }
+}
+
 private fun planSkills(
     entries: Map<String, ByteArray>,
     local: BackupSnapshot,
@@ -261,23 +299,8 @@ private fun planSkills(
     val importIds = archive.files.keys + enabledKeys(archive.statusJson)
     val localDirIds = local.skills.map { it.id }.toSet()
     val localIds = localDirIds + enabledKeys(local.skillsStatusJson)
-    val counts = if (replaceAll) {
-        PartitionChangeCounts(
-            added = importIds.count { it !in localIds },
-            replaced = importIds.count { it in localIds },
-        )
-    } else {
-        PartitionChangeCounts(
-            added = importIds.count { it !in localIds },
-            conflictSkipped = importIds.count { it in localIds },
-            untouched = localIds.count { it !in importIds },
-        )
-    }
-    val writeIds: List<String> = if (replaceAll) {
-        archive.files.keys.toList()
-    } else {
-        archive.files.keys.filter { it !in localIds }
-    }
+    val counts = changeCounts(importIds, localIds, replaceAll)
+    val writeIds = writeIds(archive.files.keys, localIds, replaceAll)
     val skills = writeIds.map { id -> SkillSnapshot(id = id, files = archive.files.getValue(id)) }
     val deleteIds = if (replaceAll) localDirIds.filter { it !in archive.files.keys } else emptyList()
     val status = if (replaceAll) archive.statusJson else mergeStatus(local.skillsStatusJson, archive.statusJson)
@@ -311,6 +334,49 @@ private fun skillArchive(entries: Map<String, ByteArray>): SkillArchive {
         files.getOrPut(id) { linkedMapOf() }[relative] = bytes
     }
     return SkillArchive(status, files)
+}
+
+private fun planHooks(
+    entries: Map<String, ByteArray>,
+    local: BackupSnapshot,
+    strategy: BackupStrategy,
+    restore: Boolean,
+): PartitionWrite {
+    val archive = hookArchive(entries)
+    val replaceAll = restore || strategy == BackupStrategy.Overwrite
+    val importIds = archive.files.keys.toSet()
+    val localIds = local.hooks.map { it.name }.toSet()
+    val counts = changeCounts(importIds, localIds, replaceAll)
+    val writeIds = writeIds(archive.files.keys, localIds, replaceAll)
+    val suites = writeIds.map { name -> HookSuiteSnapshot(name = name, files = archive.files.getValue(name)) }
+    val deleteIds = if (replaceAll) localIds.filter { it !in importIds } else emptyList()
+    return PartitionWrite.Hooks(suites, deleteIds, counts)
+}
+
+private data class HookArchive(
+    val files: Map<String, Map<String, ByteArray>>,
+)
+
+private fun hookArchive(entries: Map<String, ByteArray>): HookArchive {
+    val manifestSuffix = "/${HookStore.MANIFEST_FILE_NAME}"
+    val suiteNames = entries.keys.mapNotNull { name ->
+        if (!name.startsWith("$HOOKS_ROOT_PREFIX/") || !name.endsWith(manifestSuffix)) return@mapNotNull null
+        val suiteName = name.removePrefix("$HOOKS_ROOT_PREFIX/").removeSuffix(manifestSuffix)
+        suiteName.takeIf { HookStore.isValidSuiteName(it) }
+    }.toSet()
+    val files = linkedMapOf<String, LinkedHashMap<String, ByteArray>>()
+    entries.forEach { (name, bytes) ->
+        if (!name.startsWith("$HOOKS_ROOT_PREFIX/")) return@forEach
+        val relativeToRoot = name.removePrefix("$HOOKS_ROOT_PREFIX/")
+        val suiteName = suiteNames
+            .filter { relativeToRoot.startsWith("$it/") }
+            .maxByOrNull { it.length }
+            ?: return@forEach
+        val relative = relativeToRoot.removePrefix("$suiteName/")
+        if (!safeHookFile(relative)) return@forEach
+        files.getOrPut(suiteName) { linkedMapOf() }[relative] = bytes
+    }
+    return HookArchive(files)
 }
 
 private fun mergeStatus(localJson: String, importJson: String): String {
@@ -447,3 +513,4 @@ private fun rewriteBlobRefs(
 
 private const val EXPLICIT_KEY = "_explicit"
 private const val SKILLS_ROOT_PREFIX = "partitions/skills"
+private const val HOOKS_ROOT_PREFIX = "partitions/hooks"

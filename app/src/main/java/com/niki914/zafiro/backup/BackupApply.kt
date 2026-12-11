@@ -287,7 +287,7 @@ private fun updateLocalSnapshot(local: BackupSnapshot, write: PartitionWrite): B
             BackupPartition.ExecutionRules -> local.copy(executionRulesJson = write.json)
             BackupPartition.TakeoverRules -> local.copy(takeoverRulesJson = write.json)
             BackupPartition.MaskingRules -> local.copy(maskingRulesJson = write.json)
-            BackupPartition.Conversations, BackupPartition.Skills -> local
+            BackupPartition.Conversations, BackupPartition.Skills, BackupPartition.Hooks -> local
         }
         is PartitionWrite.Conversations -> local.copy(
             conversations = write.conversations,
@@ -297,6 +297,11 @@ private fun updateLocalSnapshot(local: BackupSnapshot, write: PartitionWrite): B
         is PartitionWrite.Skills -> local.copy(
             skillsStatusJson = write.statusJson,
             skills = write.skills,
+        )
+        is PartitionWrite.Hooks -> local.copy(
+            hooks = local.hooks.filter { suite ->
+                suite.name !in write.deleteIds && write.suites.none { it.name == suite.name }
+            } + write.suites,
         )
     }
 }
@@ -331,6 +336,10 @@ private suspend fun applyWrite(store: BackupStore, write: PartitionWrite) {
         is PartitionWrite.Skills -> store.writeSkills(
             statusJson = write.statusJson,
             skills = write.skills,
+            deleteIds = write.deleteIds,
+        )
+        is PartitionWrite.Hooks -> store.writeHooks(
+            suites = write.suites,
             deleteIds = write.deleteIds,
         )
     }
