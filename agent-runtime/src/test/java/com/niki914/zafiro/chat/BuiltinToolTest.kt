@@ -15,6 +15,7 @@ class BuiltinToolTest {
     fun defaultRegistry_offersOneScreenSurface() {
         assertEquals(
             listOf(
+                "app_patch",
                 "codemode",
                 "execute_python",
                 "find_installed_apps",

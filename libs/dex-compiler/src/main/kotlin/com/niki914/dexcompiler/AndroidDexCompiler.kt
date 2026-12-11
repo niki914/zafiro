@@ -32,6 +32,10 @@ class AndroidDexCompiler(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : DexCompiler {
     private val appContext = context.applicationContext
+
+    override val toolchainFingerprint: String by lazy {
+        DexCompiler.readAssetFingerprint(appContext)
+    }
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
     private val mutex = Mutex()
 

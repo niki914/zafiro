@@ -87,7 +87,8 @@ class PromptComposer {
             appendLine("## CodeMode")
             appendLine()
             appendLine(
-                "Additional tools are collapsed inside `codemode` to keep the tool schema compact. " +
+                "Additional tools are collapsed inside `codemode` only to keep the tool schema compact — this is not an access restriction. " +
+                    "Knowing a tool's exact name and schema, from the native list or from `api(...)` discovery, is enough to call it either natively or inside codemode as `tools.<name>(args)`. " +
                     "Use `await api(...)` inside `codemode` to discover signatures before calling:"
             )
             if (collapsedBuiltins.isNotEmpty()) {

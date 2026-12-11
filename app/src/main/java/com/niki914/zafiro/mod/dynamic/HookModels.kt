@@ -1,5 +1,6 @@
 package com.niki914.zafiro.mod.dynamic
 
+import java.io.File
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -15,10 +16,9 @@ data class TargetRule(
 )
 
 @Serializable
-data class HookBundleMeta(
-    val bundleId: String,
-    val name: String = bundleId,
-    val entryClass: String,
+data class HookSuiteManifest(
+    val name: String,
+    val description: String = "",
     val targets: List<TargetRule>,
     val stage: HookStage = HookStage.DRAFT,
     val enabled: Boolean = true,
@@ -26,26 +26,26 @@ data class HookBundleMeta(
     val updatedAtMs: Long
 )
 
-data class HookBundleRecord(
-    val meta: HookBundleMeta,
-    val sources: Map<String, String>,
-    val dexBytes: ByteArray
-) {
-    override fun equals(other: Any?): Boolean {
-        if (this === other) return true
-        if (other !is HookBundleRecord) return false
-        return meta == other.meta &&
-            sources == other.sources &&
-            dexBytes.contentEquals(other.dexBytes)
-    }
+@Serializable
+data class HookBuildState(
+    val sourceHash: String,
+    val toolchainFingerprint: String,
+    val entryClass: String,
+    val compiledAtMs: Long,
+    val dexSizeBytes: Int
+)
 
-    override fun hashCode(): Int {
-        var result = meta.hashCode()
-        result = 31 * result + sources.hashCode()
-        result = 31 * result + dexBytes.contentHashCode()
-        return result
-    }
-}
+data class HookSuiteInfo(
+    val name: String,
+    val manifest: HookSuiteManifest,
+    val suiteDir: File,
+    val srcDir: File,
+    val sourceFileCount: Int,
+    val buildState: HookBuildState?,
+    val hasBuild: Boolean,
+    val dirty: Boolean,
+    val tripped: Boolean
+)
 
 @Serializable
 data class CrashLoopState(

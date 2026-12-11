@@ -45,18 +45,24 @@ class HookProviderTest {
         ShadowBinder.setCallingUid(10555)
 
         val dex = byteArrayOf(0x64, 0x65, 0x78, 0x0A)
-        store.saveBundle(
-            HookBundleMeta(
-                bundleId = "toast_hook",
+        store.createSuite(
+            name = "toast_hook",
+            targets = listOf(TargetRule(targetPkg)),
+            stage = HookStage.DRAFT,
+            enabled = true,
+            nowMs = 1L
+        )
+        store.writeSources("toast_hook", mapOf("ToastHook.java" to "class ToastHook {}"))
+        store.saveBuild(
+            name = "toast_hook",
+            buildState = HookBuildState(
+                sourceHash = store.computeSourceHash("toast_hook", "test-toolchain")!!,
+                toolchainFingerprint = "test-toolchain",
                 entryClass = "com.example.ToastHook",
-                targets = listOf(TargetRule(targetPkg)),
-                stage = HookStage.DRAFT,
-                enabled = true,
-                createdAtMs = 1L,
-                updatedAtMs = 1L
+                compiledAtMs = 1L,
+                dexSizeBytes = dex.size
             ),
-            mapOf("ToastHook.java" to "class ToastHook {}"),
-            dex
+            dexBytes = dex
         )
 
         val transport = ContentProviderHookTransport(

@@ -17,12 +17,16 @@ import kotlinx.coroutines.withContext
 class InProcessDexCompiler internal constructor(
     private val runtime: ToolchainRuntime,
     private val workRoot: File,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val assetToolchainFingerprint: String = DexCompiler.UNKNOWN_TOOLCHAIN_FINGERPRINT
 ) : DexCompiler {
     constructor(context: Context) : this(
         runtime = AndroidToolchainRuntime(context.applicationContext),
-        workRoot = File(context.applicationContext.cacheDir, WORK_SUBDIR)
+        workRoot = File(context.applicationContext.cacheDir, WORK_SUBDIR),
+        assetToolchainFingerprint = DexCompiler.readAssetFingerprint(context.applicationContext)
     )
+
+    override val toolchainFingerprint: String get() = assetToolchainFingerprint
 
     private val mutex = Mutex()
     private val warmUpScope = CoroutineScope(SupervisorJob() + ioDispatcher)

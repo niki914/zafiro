@@ -23,17 +23,19 @@ class HookRunnerDeviceTest {
         val runner = HookRunner(context)
         try {
             val result = runner.run(TARGET_PKG, sources())
-            assertTrue("expected Success, got $result", result is CompileAndSaveResult.Success)
+            assertTrue("expected Success, got $result", result is BuildSuiteResult.Success)
 
-            val bundle = HookStore(File(context.filesDir, "dynamic_hooks")).getBundle("mock_hook")
-            assertNotNull(bundle)
-            assertEquals(2, bundle!!.sources.size)
-            assertTrue(bundle.dexBytes.isNotEmpty())
+            val store = HookStore(File(context.filesDir, "dynamic_hooks"))
+            val buildState = store.getBuildState("mock_hook")
+            val dexBytes = store.readDexBytes("mock_hook")
+            assertNotNull(buildState)
+            assertEquals(2, store.readSources("mock_hook").size)
+            assertTrue(dexBytes != null && dexBytes.isNotEmpty())
 
             Logger.i(
                 TAG,
-                "mock bundle persisted bundleId=${bundle.meta.bundleId} " +
-                    "entry=${bundle.meta.entryClass} bytes=${bundle.dexBytes.size} target=$TARGET_PKG"
+                "mock suite persisted name=mock_hook " +
+                    "entry=${buildState!!.entryClass} bytes=${dexBytes!!.size} target=$TARGET_PKG"
             )
         } finally {
             runner.release()

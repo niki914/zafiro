@@ -1,6 +1,12 @@
 package com.niki914.dexcompiler
 
+import android.content.Context
+import java.io.IOException
+
 interface DexCompiler {
+    val toolchainFingerprint: String
+        get() = UNKNOWN_TOOLCHAIN_FINGERPRINT
+
     fun warmUp()
 
     suspend fun compile(sources: Map<String, String>): CompileResult
@@ -9,6 +15,19 @@ interface DexCompiler {
         compile(mapOf(fileName to source))
 
     fun release()
+
+    companion object {
+        const val UNKNOWN_TOOLCHAIN_FINGERPRINT = "unknown-toolchain"
+        private const val FINGERPRINT_ASSET_PATH = "dex-compiler/fingerprint.txt"
+
+        fun readAssetFingerprint(context: Context): String = try {
+            context.assets.open(FINGERPRINT_ASSET_PATH).bufferedReader().use {
+                it.readText().trim().takeIf(String::isNotEmpty) ?: UNKNOWN_TOOLCHAIN_FINGERPRINT
+            }
+        } catch (_: IOException) {
+            UNKNOWN_TOOLCHAIN_FINGERPRINT
+        }
+    }
 }
 
 sealed interface CompileResult {

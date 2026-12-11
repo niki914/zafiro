@@ -23,7 +23,7 @@ internal class ToolRegistrySynchronizer(
 ) {
     companion object {
         const val LOG_TAG = "niki914_zafiro_ToolRegistrySynchronizer"
-        val COLLAPSED_BUILTIN_NAMES = setOf("notify", "view_image", "ssh", "py_meta_tools")
+        val COLLAPSED_BUILTIN_NAMES = setOf("notify", "view_image", "ssh", "py_meta_tools", "app_patch")
     }
 
     val toolRegistry: ToolRegistry = DefaultToolRegistry()

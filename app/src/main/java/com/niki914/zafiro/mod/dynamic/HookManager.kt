@@ -9,77 +9,140 @@ import com.niki914.dexcompiler.DexCompiler
 import com.niki914.xposed.runtime.dynamic.HookEvent
 import java.io.File
 
-sealed interface CompileAndSaveResult {
+sealed interface BuildSuiteResult {
     data class Success(
-        val meta: HookBundleMeta,
+        val name: String,
+        val buildState: HookBuildState,
+        val cached: Boolean,
         val metrics: CompileMetrics
-    ) : CompileAndSaveResult
+    ) : BuildSuiteResult
 
     data class CompileFailure(
         val diagnostics: List<CompileDiagnostic>,
         val metrics: CompileMetrics
-    ) : CompileAndSaveResult
+    ) : BuildSuiteResult
 
-    data class Rejected(val reason: String) : CompileAndSaveResult
+    data class Rejected(
+        val code: String,
+        val reason: String
+    ) : BuildSuiteResult
 }
 
 class HookManager(
     context: Context,
     private val compiler: DexCompiler = AndroidDexCompiler(context.applicationContext),
-    private val store: HookStore = HookStore(File(context.applicationContext.filesDir, "dynamic_hooks"))
+    val store: HookStore = HookStore(File(context.applicationContext.filesDir, "dynamic_hooks"))
 ) {
+    private val toolchainFingerprint: String get() = compiler.toolchainFingerprint
+
     fun warmUp() = compiler.warmUp()
 
-    suspend fun compileAndSave(
-        bundleId: String,
-        sources: Map<String, String>,
+    fun createSuite(
+        name: String,
         targets: List<TargetRule>,
-        name: String = bundleId,
+        description: String = "",
         stage: HookStage = HookStage.DRAFT,
         enabled: Boolean = true
-    ): CompileAndSaveResult {
-        val blocked = SystemPackageBlacklist.findBlocked(targets)
+    ): HookSuiteManifest = store.createSuite(
+        name = name,
+        targets = targets,
+        description = description,
+        stage = stage,
+        enabled = enabled
+    )
+
+    suspend fun buildSuite(name: String, force: Boolean = false): BuildSuiteResult {
+        if (!HookStore.isValidSuiteName(name)) {
+            return BuildSuiteResult.Rejected("INVALID_NAME", "Invalid patch suite name '$name'")
+        }
+        val manifest = store.getManifest(name)
+            ?: return BuildSuiteResult.Rejected("SUITE_NOT_FOUND", "Patch suite '$name' does not exist")
+
+        val blocked = SystemPackageBlacklist.findBlocked(manifest.targets)
         if (blocked.isNotEmpty()) {
-            return CompileAndSaveResult.Rejected(
+            return BuildSuiteResult.Rejected(
+                "BLACKLISTED_PACKAGE",
                 "Target packages are blacklisted: ${blocked.joinToString()}"
             )
         }
+
+        val sources = store.readSources(name)
+        if (sources.isEmpty()) {
+            return BuildSuiteResult.Rejected(
+                "NO_SOURCES",
+                "No .java files found under ${store.srcDir(name).absolutePath}"
+            )
+        }
+
+        val sourceHash = store.computeSourceHash(name, toolchainFingerprint)
+            ?: return BuildSuiteResult.Rejected("NO_SOURCES", "Failed to hash sources for '$name'")
+
+        if (!force) {
+            val cachedState = store.getBuildState(name)
+            val existingDex = store.readDexBytes(name)
+            if (
+                cachedState != null &&
+                cachedState.sourceHash == sourceHash &&
+                cachedState.toolchainFingerprint == toolchainFingerprint &&
+                existingDex != null &&
+                existingDex.isNotEmpty()
+            ) {
+                return BuildSuiteResult.Success(
+                    name = name,
+                    buildState = cachedState,
+                    cached = true,
+                    metrics = CompileMetrics(
+                        totalMs = 0L,
+                        ecjMs = 0L,
+                        d8Ms = 0L,
+                        sourceFiles = sources.size,
+                        totalLines = sources.values.sumOf { content ->
+                            if (content.isEmpty()) 0 else content.count { it == '\n' } + 1
+                        },
+                        dexBytes = existingDex.size,
+                        coldStart = false
+                    )
+                )
+            }
+        }
+
         return when (val compiled = compiler.compile(sources)) {
-            is CompileResult.Failure -> CompileAndSaveResult.CompileFailure(
+            is CompileResult.Failure -> BuildSuiteResult.CompileFailure(
                 diagnostics = compiled.diagnostics,
                 metrics = compiled.metrics
             )
             is CompileResult.Success -> {
-                val now = System.currentTimeMillis()
-                val existing = store.getBundle(bundleId)?.meta
-                val meta = HookBundleMeta(
-                    bundleId = bundleId,
-                    name = name,
+                val buildState = HookBuildState(
+                    sourceHash = sourceHash,
+                    toolchainFingerprint = toolchainFingerprint,
                     entryClass = compiled.entryClass,
-                    targets = targets,
-                    stage = stage,
-                    enabled = enabled,
-                    createdAtMs = existing?.createdAtMs ?: now,
-                    updatedAtMs = now
+                    compiledAtMs = System.currentTimeMillis(),
+                    dexSizeBytes = compiled.dexBytes.size
                 )
-                store.saveBundle(meta, sources, compiled.dexBytes)
-                CompileAndSaveResult.Success(meta = meta, metrics = compiled.metrics)
+                store.saveBuild(name, buildState, compiled.dexBytes)
+                BuildSuiteResult.Success(
+                    name = name,
+                    buildState = buildState,
+                    cached = false,
+                    metrics = compiled.metrics
+                )
             }
         }
     }
 
-    fun listBundles(stage: HookStage? = null): List<HookBundleMeta> = store.listBundles(stage)
+    fun listSuites(stage: HookStage? = null): List<HookSuiteInfo> =
+        store.listSuites(toolchainFingerprint, stage)
 
-    fun getBundle(bundleId: String): HookBundleRecord? = store.getBundle(bundleId)
+    fun moveSuite(fromName: String, toName: String): Boolean = store.moveSuite(fromName, toName)
 
-    fun deleteBundle(bundleId: String): Boolean = store.deleteBundle(bundleId)
+    fun deleteSuite(name: String): Boolean = store.deleteSuite(name)
 
-    fun setEnabled(bundleId: String, enabled: Boolean): Boolean = store.setEnabled(bundleId, enabled)
+    fun setEnabled(name: String, enabled: Boolean): Boolean = store.setEnabled(name, enabled)
 
-    fun setStage(bundleId: String, stage: HookStage): Boolean = store.setStage(bundleId, stage)
+    fun setStage(name: String, stage: HookStage): Boolean = store.setStage(name, stage)
 
-    fun resetTrip(bundleId: String, packageName: String? = null, processName: String? = null) =
-        store.resetTrip(bundleId, packageName, processName)
+    fun resetTrip(name: String, packageName: String? = null, processName: String? = null) =
+        store.resetTrip(name, packageName, processName)
 
     fun readEvents(packageName: String, limit: Int = 200): List<HookEvent> =
         store.readEvents(packageName, limit)
