@@ -24,6 +24,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Duration.Companion.milliseconds
 
 class PythonWorkerUnavailableException(
     reason: String? = null,
@@ -230,9 +231,14 @@ object PyRuntime {
         if (testService != null || service != null) return
         connectionMutex.withLock {
             if (testService != null || service != null) return
-            val ctx = ContextProvider.await().applicationContext
-            appContext = ctx
-            bindLocked(ctx)
+            val context = ContextProvider.awaitOrNull(CONNECT_TIMEOUT_MS.milliseconds)?.applicationContext
+            if (context == null) {
+                lastConnectFailure = "context timeout ${CONNECT_TIMEOUT_MS}ms"
+                Logger.w(LOG_TAG, "context timeout ${CONNECT_TIMEOUT_MS}ms")
+                return
+            }
+            appContext = context
+            bindLocked(context)
         }
     }
 
@@ -310,8 +316,15 @@ object PyRuntime {
         if (testService != null) return
         connectionMutex.withLock {
             delay(PROCESS_DIE_SETTLE_MS)
-            val ctx = appContext ?: ContextProvider.await().applicationContext.also { appContext = it }
-            bindLocked(ctx)
+            val context = appContext
+                ?: ContextProvider.awaitOrNull(CONNECT_TIMEOUT_MS.milliseconds)?.applicationContext
+            if (context == null) {
+                lastConnectFailure = "context timeout ${CONNECT_TIMEOUT_MS}ms"
+                Logger.w(LOG_TAG, "context timeout ${CONNECT_TIMEOUT_MS}ms")
+                return
+            }
+            appContext = context
+            bindLocked(context)
             if (terminatePending) {
                 terminatePending = false
                 val fresh = service

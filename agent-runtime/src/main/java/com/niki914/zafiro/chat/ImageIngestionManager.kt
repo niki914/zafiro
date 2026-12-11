@@ -8,8 +8,8 @@ import com.niki914.zafiro.chat.agentic.IngestedImage
 import com.niki914.zafiro.chat.agentic.image.ImageCodec
 import com.niki914.zafiro.chat.agentic.image.IngestResult
 import com.niki914.zafiro.util.ToolOutputTruncator
-import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import kotlin.time.Duration.Companion.seconds
 
 internal class ImageIngestionManager {
 
@@ -23,17 +23,14 @@ internal class ImageIngestionManager {
 
     private suspend fun ensureImageCodec(): ImageCodec? {
         imageCodec?.let { return it }
-        return withTimeoutOrNull(2_000) { ContextProvider.await().applicationContext }?.let {
+        return ContextProvider.awaitOrNull(2.seconds)?.applicationContext?.let {
             ImageCodec(it).also { codec -> imageCodec = codec }
         }
     }
 
     suspend fun sandboxPaths(): Set<String> {
-        val context = try {
-            withTimeoutOrNull(2_000) { ContextProvider.await().applicationContext }
-        } catch (e: Exception) {
-            null
-        } ?: return emptySet()
+        val context = ContextProvider.awaitOrNull(2.seconds)?.applicationContext
+            ?: return emptySet()
         return setOf(
             File(context.filesDir, "image_cache").absolutePath,
             File(context.filesDir, "downloads").absolutePath,

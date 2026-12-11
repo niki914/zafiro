@@ -5,6 +5,7 @@ import android.net.Uri
 import com.niki914.xposed.api.util.ContextProvider
 import com.niki914.zafiro.api.screen.ShowResult
 import com.niki914.zafiro.api.util.runCatchingCancellable
+import kotlin.time.Duration.Companion.seconds
 
 object UriOpener {
     suspend fun open(uri: String): ShowResult {
@@ -15,8 +16,9 @@ object UriOpener {
         if (parsed.scheme.isNullOrBlank()) {
             return ShowResult.Failed("INVALID_URI")
         }
+        val context = ContextProvider.awaitOrNull(2.seconds)?.applicationContext
+            ?: return ShowResult.Failed("CONTEXT_UNAVAILABLE")
         return runCatchingCancellable {
-            val context = ContextProvider.await().applicationContext
             val intent = Intent(Intent.ACTION_VIEW, parsed).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(intent)
             ShowResult.Shown("URI opened.")

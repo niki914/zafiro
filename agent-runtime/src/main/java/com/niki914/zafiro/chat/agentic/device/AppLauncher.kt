@@ -10,6 +10,7 @@ import com.niki914.zafiro.api.util.runCatchingCancellable
 import com.niki914.zafiro.api.util.tryIgnore
 import com.niki914.zafiro.chat.agentic.shell.TerminalCommandOutcome
 import com.niki914.zafiro.chat.agentic.shell.TerminalSessionPool
+import kotlin.time.Duration.Companion.seconds
 
 object AppLauncher {
     private const val LOG_TAG = "niki914_zafiro_AppLauncher"
@@ -39,7 +40,8 @@ object AppLauncher {
     }
 
     private suspend fun launchPackage(packageName: String): ShowResult {
-        val context = ContextProvider.await().applicationContext
+        val context = ContextProvider.awaitOrNull(2.seconds)?.applicationContext
+            ?: return ShowResult.Failed("CONTEXT_UNAVAILABLE")
         val event = context.startApp(packageName)
         return when (event) {
             LaunchEvent.Launched -> ShowResult.Shown("App launched.")

@@ -3,6 +3,7 @@ package com.niki914.zafiro.mod
 import android.content.Context
 import com.niki914.store.XIpcBridge
 import com.niki914.xposed.api.util.ContextProvider
+import kotlin.time.Duration.Companion.seconds
 
 object HookLocalSettings {
 
@@ -14,7 +15,7 @@ object HookLocalSettings {
     }
 
     suspend fun refreshFromHookContext(client: XIpcBridge.StoreClient?): LocalSettings {
-        val context = ContextProvider.await()
+        val context = ContextProvider.awaitOrNull(2.seconds) ?: return cached
         return update(context, client)
     }
 

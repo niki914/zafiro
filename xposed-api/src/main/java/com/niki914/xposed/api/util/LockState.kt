@@ -2,18 +2,17 @@ package com.niki914.xposed.api.util
 
 import android.app.KeyguardManager
 import android.os.UserManager
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.seconds
 
 object LockState {
 
-    suspend fun isUnlocked(): Boolean = withTimeoutOrNull(1000L) {
-        val context = ContextProvider.await()
+    suspend fun isUnlocked(): Boolean {
+        val context = ContextProvider.awaitOrNull(1.seconds) ?: return false
         val keyguardManager = context.getSystemService(KeyguardManager::class.java)
-            ?: return@withTimeoutOrNull false
+            ?: return false
         val userManager = context.getSystemService(UserManager::class.java)
-            ?: return@withTimeoutOrNull false
+            ?: return false
 
-        if (!userManager.isUserUnlocked) return@withTimeoutOrNull false
-        return@withTimeoutOrNull !keyguardManager.isDeviceLocked
-    } ?: false
+        return userManager.isUserUnlocked && !keyguardManager.isDeviceLocked
+    }
 }

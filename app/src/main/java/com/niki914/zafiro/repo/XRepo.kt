@@ -27,6 +27,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import kotlin.time.Duration.Companion.seconds
 import java.io.File
 import java.util.UUID
 import com.niki914.zafiro.settings.model.RuntimeAgentMemoryMode as AgentMemoryMode
@@ -113,7 +114,7 @@ object XRepo {
 
     internal suspend fun context(): Context {
         appContext?.let { return it }
-        val context = ContextProvider.await()
+        val context = ContextProvider.await(2.seconds)
         init(context)
         return appContext ?: context
     }
