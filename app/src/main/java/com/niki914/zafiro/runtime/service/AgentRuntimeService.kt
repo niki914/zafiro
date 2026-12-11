@@ -55,6 +55,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.time.Duration.Companion.milliseconds
 import com.niki914.zafiro.app.R as AppR
 
 class AgentRuntimeService : Service() {
@@ -155,6 +156,7 @@ class AgentRuntimeService : Service() {
         const val ACTION_STOP_RESIDENT = "com.niki914.zafiro.action.STOP_RESIDENT"
         private const val MAX_QUERY_LENGTH = 8192
         private const val FRAME_THROTTLE_MS = 80L
+        private const val RUNNING_PHASE_WAIT_MS = 3_000L
         private const val STORE_CHANNEL_ID = "nexus_xservice_default_channel"
         private const val STORE_CHANNEL_NAME = "Zafiro"
 
@@ -531,7 +533,20 @@ class AgentRuntimeService : Service() {
                         }
                 }
 
-                turnAgent.status.first { !it.isRunning }
+                // WHY: status is a derived StateFlow (combine+stateIn) whose value lags the synchronous round start in stream(), so wait for the running phase first; otherwise a stale Idle completes the turn instantly with an empty frame.
+                // WHY: ponytail timeout ceiling covers a round that already finished before this subscription (StateFlow only replays the current value); then the final projection below still emits the real content.
+                val runningSeen = withTimeoutOrNull(RUNNING_PHASE_WAIT_MS.milliseconds) {
+                    turnAgent.status.first { it.isRunning }
+                }
+                if (runningSeen != null) {
+                    turnAgent.status.first { !it.isRunning }
+                } else {
+                    Logger.i(
+                        LOG_TAG,
+                        "executeTurn running phase not observed within ${RUNNING_PHASE_WAIT_MS}ms, " +
+                                "proceeding to final projection"
+                    )
+                }
                 conversationJob.cancel()
             }
 
