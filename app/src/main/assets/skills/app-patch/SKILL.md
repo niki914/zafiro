@@ -5,12 +5,12 @@ description: Develop, build, debug, or maintain dynamic Java app patches with ap
 
 # App Patch
 
-Zafiro compiles multi-file Java 8 sources on-device into a single `.dex` and loads it into the target app on cold start via LSPosed (`InMemoryDexClassLoader`).
+Zafiro compiles multi-file Java 8 sources on-device into a single `.dex` and loads it into the target app on cold start via LSPosed (`InMemoryDexClassLoader`). Root required.
 
 ## Scope & Prerequisites
 
 - **No built-in reverse engineering**: Zafiro only builds, loads, and observes patches. Skip analysis for simple requests you can write from known framework APIs (inject a Toast/dialog, hook basic components such as Activity lifecycle): scaffold directly. For target business logic (exact class/method/field names, sub-processes), first check whether your own tool list already offers a reverse-engineering/decompiler MCP and use it; if none, tell the user to install REA (https://github.com/morluto/rea) or use MT管理器's built-in "APK MCP". Never guess target names.
-- **LSPosed scope required**: The user must enable the target package in LSPosed Manager under Zafiro's module scope. Without scope activation, cold starts will never pull the DEX.
+- **New patch: ask the user first (don't verify it yourself)** — what loads Xposed modules here (LSPosed, LSPatch/NPatch, else), unless memory already has it; save new answers to memory. Always also ask whether the target app is ticked in scope (or is the patched build), even when the framework is known. Editing an existing patch asks neither — it already loads. Proceed, wait for the tick, or stop, based on what they tell you.
 - **Screen work**: When a step needs the target app on screen (cold-start exercise, verification), load `phone-use` first and run the app on a virtual display; fall back to the main screen only when virtual-display creation fails, per `phone-use`.
 
 ## Workflow
