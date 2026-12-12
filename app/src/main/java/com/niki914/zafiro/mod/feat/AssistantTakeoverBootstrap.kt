@@ -19,6 +19,7 @@ import com.niki914.zafiro.repo.XRepo
 import com.niki914.zafiro.runtime.client.AgentRuntimeClient
 import de.robv.android.xposed.callbacks.XC_LoadPackage
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -53,6 +54,8 @@ object AssistantTakeoverBootstrap {
         }
         BaseConfigProvider.config = nestedConfig
         installHostHook(params, scope, client)
+        // WHY: warm the binder now so first-turn cold start overlaps user speaking instead of blocking resolveTakeover's ensureConnected.
+        scope.launch { client.ensureConnected() }
     }
 
     private fun loadConfigFromRaw(context: Context, targetPkg: String): JsonObject? {
