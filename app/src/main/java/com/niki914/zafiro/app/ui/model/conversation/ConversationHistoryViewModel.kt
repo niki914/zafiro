@@ -79,15 +79,9 @@ internal data class ConversationHistoryViewModelDependencies(
     val forkConversation: suspend (String) -> String?,
     val setConversationPinned: suspend (String, Boolean) -> Unit,
     val searchConversations: suspend (String) -> List<ConversationSearchResult>,
-    val destroyAgent: (String) -> Unit = { id ->
-        findService<AgentManager>()?.let { tryIgnore { it.destroy(id) } }
-    },
-    val setHasUnread: suspend (String, Boolean) -> Unit = { id, unread ->
-        ConversationRepo.setHasUnread(id, unread)
-    },
-    val observeActiveStates: () -> Flow<Map<String, AgentState>> = {
-        findService<AgentManager>()?.activeStates ?: MutableStateFlow(emptyMap())
-    },
+    val destroyAgent: (String) -> Unit,
+    val setHasUnread: suspend (String, Boolean) -> Unit,
+    val observeActiveStates: () -> Flow<Map<String, AgentState>>,
 ) {
     companion object {
         val Default = ConversationHistoryViewModelDependencies(

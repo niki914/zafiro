@@ -91,7 +91,7 @@ class McpServiceSettingsViewModel :
         )
     }
 
-    private val hostService = requireService<McpService>()
+    private val hostService: McpService get() = requireService()
 
     init {
         viewModelScope.launch {

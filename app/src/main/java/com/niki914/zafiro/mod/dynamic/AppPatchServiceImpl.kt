@@ -16,13 +16,14 @@ import com.niki914.xsettings.XSettings
 
 class AppPatchServiceImpl(
     private val manager: HookManager,
-    private val settings: () -> XSettings? = { findService() },
-    private val askConsent: suspend () -> ApprovalDecision = {
-        findService<AgentControl>()?.decideApproval(ApprovalRequest.AppPatchConsent)
-            ?: ApprovalDecision.Deny
-    },
 ) : AppPatchService {
     constructor(context: Context) : this(HookManager(context.applicationContext))
+
+    private val settings: XSettings? get() = findService()
+
+    private suspend fun askConsent(): ApprovalDecision =
+        findService<AgentControl>()?.decideApproval(ApprovalRequest.AppPatchConsent)
+            ?: ApprovalDecision.Deny
 
     override fun paths(): PatchPaths = PatchPaths(
         hooksDir = manager.store.hooksDir.absolutePath,
@@ -208,7 +209,7 @@ class AppPatchServiceImpl(
 
     // WHY: mirrors PhoneScreenAccess.ensureConsent — first suite creation asks once, granting persists so later creations skip the ask, denying creates nothing.
     private suspend fun ensureConsent(): PatchOpResult.Failure? {
-        if (settings()?.appPatchConsentGranted?.value == true) return null
+        if (settings?.appPatchConsentGranted?.value == true) return null
         if (askConsent() != ApprovalDecision.Allow) {
             return PatchOpResult.Failure(
                 code = "CONSENT_DENIED",
@@ -217,7 +218,7 @@ class AppPatchServiceImpl(
                     "creating a patch suite; they can retry or approve when asked again.",
             )
         }
-        settings()?.setAppPatchConsentGranted(true)
+        settings?.setAppPatchConsentGranted(true)
         return null
     }
 }

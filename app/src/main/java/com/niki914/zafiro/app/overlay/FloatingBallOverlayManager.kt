@@ -44,7 +44,7 @@ import com.niki914.zafiro.remoteview.floatingball.FloatingBallState
 import com.niki914.zafiro.remoteview.floatingball.FloatingBallTokens
 import com.niki914.zafiro.remoteview.floatingball.FloatingBallViewModel
 import com.niki914.zafiro.repo.XRepo
-import com.niki914.zafiro.service.requireService
+import com.niki914.zafiro.service.findService
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
@@ -183,7 +183,7 @@ object FloatingBallOverlayManager {
 
             val approver = FloatingBallApprover()
             floatingBallApprover = approver
-            val agentControl = runCatching { requireService<AgentControl>() }.getOrNull()
+            val agentControl = findService<AgentControl>()
             agentControl?.addApprover(approver)
 
             lateinit var ballLayout: FloatingBallTouchLayout
@@ -217,7 +217,7 @@ object FloatingBallOverlayManager {
                         }
 
                         FloatingBallEffect.RequestStopAgent -> {
-                            runCatching { requireService<AgentControl>() }.getOrNull()?.stop()
+                            findService<AgentControl>()?.stop()
                         }
 
                         FloatingBallEffect.LaunchApp -> {
@@ -440,7 +440,7 @@ object FloatingBallOverlayManager {
     fun dismiss() {
         mainHandler.post {
             floatingBallApprover?.let { approver ->
-                runCatching { requireService<AgentControl>() }.getOrNull()?.removeApprover(approver)
+                findService<AgentControl>()?.removeApprover(approver)
             }
             floatingBallApprover = null
             resolveApproval(ApprovalDecision.Abstain)

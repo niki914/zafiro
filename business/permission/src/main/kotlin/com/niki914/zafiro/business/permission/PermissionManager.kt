@@ -31,12 +31,12 @@ class PermissionManagerImpl(
     private val accessibilityService: ComponentName,
 ) : PermissionManager {
 
-    private val appService: ApplicationService = requireService()
-    private val app: Context = appService.getApplication()
+    private val appService: ApplicationService get() = requireService()
+    private val app: Context get() = appService.getApplication()
 
-    private val rootShellHandler = RootShellHandler(app, accessibilityService)
+    private val rootShellHandler by lazy { RootShellHandler(app, accessibilityService) }
 
-    private val engine = PermissionEngine(
+    private val engine by lazy { PermissionEngine(
         currentApi = Build.VERSION.SDK_INT,
         handlers = mapOf(
             Channel.ROOT_SHELL to rootShellHandler,
@@ -44,7 +44,7 @@ class PermissionManagerImpl(
             Channel.SYSTEM_DIALOG to SystemDialogHandler(appService),
             Channel.JUMP_SETTINGS to JumpSettingsHandler(app, appService, accessibilityService),
         ),
-    )
+    ) }
 
     override fun status(permission: Permission): PermissionState =
         engine.status(permission, defaultChain(permission))

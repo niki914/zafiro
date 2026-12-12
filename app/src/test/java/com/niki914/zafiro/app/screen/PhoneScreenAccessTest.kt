@@ -1,7 +1,11 @@
 package com.niki914.zafiro.app.screen
 
 import com.niki914.xsettings.XSettings
+import com.niki914.zafiro.api.AgentControl
+import com.niki914.zafiro.api.Approver
+import com.niki914.zafiro.api.model.AgentState
 import com.niki914.zafiro.api.model.ApprovalDecision
+import com.niki914.zafiro.api.model.ApprovalRequest
 import com.niki914.zafiro.api.screen.ActResult
 import com.niki914.zafiro.api.screen.ScreenAction
 import com.niki914.zafiro.api.screen.ScreenImageUnavailable
@@ -14,9 +18,12 @@ import com.niki914.zafiro.business.permission.PermissionManager
 import com.niki914.zafiro.business.permission.PermissionResult
 import com.niki914.zafiro.business.permission.PermissionScope
 import com.niki914.zafiro.business.permission.PermissionState
+import com.niki914.zafiro.service.ServiceRegistry
+import com.niki914.zafiro.service.installService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -24,6 +31,11 @@ import org.junit.Assert.fail
 import org.junit.Test
 
 class PhoneScreenAccessTest {
+
+    @After
+    fun tearDown() {
+        ServiceRegistry.clearForTest()
+    }
 
     @Test
     fun connectedServiceSkipsConsentAndRequests() = runTest {
@@ -273,13 +285,17 @@ class PhoneScreenAccessTest {
         askConsent: suspend () -> ApprovalDecision = { ApprovalDecision.Deny },
         connected: () -> Boolean,
         waitUntilConnected: suspend () -> Boolean = { false },
-    ): PhoneScreenAccess = PhoneScreenAccess(
-        permissions = { permissions },
-        settings = { settings },
-        askConsent = askConsent,
-        connected = connected,
-        waitUntilConnected = waitUntilConnected,
-    )
+    ): PhoneScreenAccess {
+        installService<PermissionManager>(permissions)
+        installService<XSettings>(settings)
+        installService<AgentControl>(FakeAgentControl(askConsent))
+        val connectedFn = connected
+        val waitFn = waitUntilConnected
+        return object : PhoneScreenAccess() {
+            override fun connected(): Boolean = connectedFn()
+            override suspend fun waitUntilConnected(): Boolean = waitFn()
+        }
+    }
 
     private fun permissions(
         granted: Boolean,
@@ -323,15 +339,19 @@ class PhoneScreenAccessTest {
         }
     }
 
+    private class FakeAgentControl(
+        private val decide: suspend () -> ApprovalDecision,
+    ) : AgentControl {
+        override val status = MutableStateFlow<AgentState>(AgentState.Idle())
+        override fun stop() {}
+        override fun addApprover(approver: Approver) {}
+        override fun removeApprover(approver: Approver) {}
+        override suspend fun decideApproval(request: ApprovalRequest): ApprovalDecision = decide()
+    }
+
     private class StubAccess(
         private val denial: PhoneScreenDenial,
-    ) : PhoneScreenAccess(
-        permissions = { error("unused") },
-        settings = { null },
-        askConsent = { error("unused") },
-        connected = { false },
-        waitUntilConnected = { false },
-    ) {
+    ) : PhoneScreenAccess() {
         val needs = mutableListOf<PhoneScreenAccess.Need>()
 
         override suspend fun prepare(need: PhoneScreenAccess.Need): PhoneScreenDenial {

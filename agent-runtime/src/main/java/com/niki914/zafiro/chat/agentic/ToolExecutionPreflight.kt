@@ -8,7 +8,7 @@ import com.niki914.zafiro.api.model.ApprovalRequest
 import com.niki914.zafiro.business.permission.Permission
 import com.niki914.zafiro.business.permission.PermissionManager
 import com.niki914.zafiro.business.permission.PermissionState
-import com.niki914.zafiro.service.requireService
+import com.niki914.zafiro.service.findService
 import com.niki914.zafiro.settings.RuntimeEnvironment
 import com.niki914.zafiro.util.TextPatternMatcher
 import kotlinx.coroutines.CancellationException
@@ -32,12 +32,8 @@ class ToolExecutionPreflight(
         RuntimeEnvironment.awaitSettingsGateway().listExecutionRules()
     },
     private val isUnlocked: suspend () -> Boolean = { LockState.isUnlocked() },
-    private val agentControlProvider: () -> AgentControl? = {
-        runCatching { requireService<AgentControl>() }.getOrNull()
-    },
-    private val permissionsProvider: () -> PermissionManager? = {
-        runCatching { requireService<PermissionManager>() }.getOrNull()
-    },
+    private val agentControlProvider: () -> AgentControl? = { findService() },
+    private val permissionsProvider: () -> PermissionManager? = { findService() },
     private val sandboxRootsProvider: () -> Set<String> = ::defaultSandboxRoots,
 ) {
     // WHY: root sessions implicitly inject SU_TOKEN as a match candidate so default \bsu\b rules can block root execution.

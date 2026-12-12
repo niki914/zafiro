@@ -100,17 +100,13 @@ internal class OkiaSessionAssembler(
     var sessionProtocol: LlmProtocol? = null
         private set
 
-    var deviceStateProvider: DeviceStateProvider? = null
-
     private val envContextInjectionHook = EnvContextInjectionHook(
         getLlmConfig = {
             runCatchingCancellable { RuntimeEnvironment.awaitSettingsGateway().readLlmConfig() }
                 .getOrDefault(RuntimeLlmConfig())
         },
         deviceStateProvider = {
-            deviceStateProvider?.getDeviceState()
-                ?: findService<DeviceStateProvider>()?.getDeviceState()
-                ?: DeviceStateSnapshot()
+            findService<DeviceStateProvider>()?.getDeviceState() ?: DeviceStateSnapshot()
         },
         getConversation = { currentConversation.value },
         virtualDisplayProvider = {

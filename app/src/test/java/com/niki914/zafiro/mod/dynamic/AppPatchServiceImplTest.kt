@@ -6,11 +6,18 @@ import androidx.test.core.app.ApplicationProvider
 import com.niki914.dexcompiler.CompileResult
 import com.niki914.dexcompiler.DexCompiler
 import com.niki914.xsettings.XSettings
+import com.niki914.zafiro.api.AgentControl
+import com.niki914.zafiro.api.Approver
 import com.niki914.zafiro.api.PatchOpResult
 import com.niki914.zafiro.api.PatchTarget
+import com.niki914.zafiro.api.model.AgentState
 import com.niki914.zafiro.api.model.ApprovalDecision
+import com.niki914.zafiro.api.model.ApprovalRequest
+import com.niki914.zafiro.service.ServiceRegistry
+import com.niki914.zafiro.service.installService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -27,6 +34,21 @@ class AppPatchServiceImplTest {
 
     @get:Rule
     val tempFolder = TemporaryFolder()
+
+    @After
+    fun tearDown() {
+        ServiceRegistry.clearForTest()
+    }
+
+    private class FakeAgentControl(
+        private val decide: suspend () -> ApprovalDecision,
+    ) : AgentControl {
+        override val status = MutableStateFlow<AgentState>(AgentState.Idle())
+        override fun stop() {}
+        override fun addApprover(approver: Approver) {}
+        override fun removeApprover(approver: Approver) {}
+        override suspend fun decideApproval(request: ApprovalRequest): ApprovalDecision = decide()
+    }
 
     private class FakeSettings(granted: Boolean) : XSettings {
         override val floatingBallAutoExpand = MutableStateFlow(false)
@@ -53,11 +75,9 @@ class AppPatchServiceImplTest {
         val context: Context = ApplicationProvider.getApplicationContext()
         val store = HookStore(tempFolder.newFolder("dynamic_hooks"))
         val manager = HookManager(context = context, compiler = fakeCompiler, store = store)
-        return AppPatchServiceImpl(
-            manager = manager,
-            settings = { settings },
-            askConsent = askConsent,
-        ) to store
+        installService<XSettings>(settings)
+        installService<AgentControl>(FakeAgentControl(askConsent))
+        return AppPatchServiceImpl(manager = manager) to store
     }
 
     @Test
