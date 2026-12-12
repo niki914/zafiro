@@ -55,7 +55,7 @@ class HookPlanter(
 
         val permissionManager = findService<PermissionManager>()
             ?: return PlantReport(PlantReport.UNAVAILABLE, "permission manager unavailable")
-        if (permissionManager.status(Permission.ROOT) != PermissionState.GRANTED) {
+        if (permissionManager.request(Permission.ROOT).finalState != PermissionState.GRANTED) {
             return PlantReport(PlantReport.UNAVAILABLE, "root not granted; file planting skipped, CP fallback only")
         }
 
@@ -147,7 +147,7 @@ class HookPlanter(
                 PlantReport.CLEANUP_FAILED,
                 "permission manager unavailable; planted files may remain"
             )
-        if (permissionManager.status(Permission.ROOT) != PermissionState.GRANTED) {
+        if (permissionManager.request(Permission.ROOT).finalState != PermissionState.GRANTED) {
             return PlantReport(
                 PlantReport.CLEANUP_FAILED,
                 "root not granted; planted files may remain and will be swept on next plant"
