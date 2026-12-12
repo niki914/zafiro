@@ -23,6 +23,7 @@ import com.niki914.zafiro.api.PatchSuiteSummary
 import com.niki914.zafiro.api.util.runCatchingCancellable
 import com.niki914.zafiro.app.R
 import com.niki914.zafiro.app.ui.helper.ZafiroToast
+import com.niki914.zafiro.mod.dynamic.PlantReport
 import com.niki914.zafiro.service.requireService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -42,6 +43,7 @@ fun HookSettingsContent() {
 
     val saveFailedTemplate = stringResource(R.string.hook_save_failed)
     val trippedText = stringResource(R.string.hook_status_tripped)
+    val cleanupFailedText = stringResource(R.string.hook_cleanup_failed)
 
     LaunchedEffect(service) {
         items = withContext(Dispatchers.IO) { service.listSuites() }
@@ -94,9 +96,12 @@ fun HookSettingsContent() {
                         }
                         val failure = result.exceptionOrNull()
                         val opFailure = (result.getOrNull() as? PatchOpResult.Failure)?.message
+                        val cleanupFailed =
+                            (result.getOrNull() as? PatchOpResult.Success)?.filePlantStatus ==
+                                PlantReport.CLEANUP_FAILED
                         if (failure == null && opFailure == null) {
                             items = updatedItems
-                            statusMessage = null
+                            statusMessage = if (cleanupFailed) cleanupFailedText else null
                         } else {
                             statusMessage = opFailure
                                 ?: saveFailedTemplate.format(

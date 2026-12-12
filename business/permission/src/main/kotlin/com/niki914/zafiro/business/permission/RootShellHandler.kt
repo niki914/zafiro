@@ -54,18 +54,18 @@ internal class RootShellHandler(
             ?: return PermissionState.UNAVAILABLE
         return ShellGrants.grant(
             mechanism = mechanism,
-            run = { cmd -> run(cmd) },
+            run = { cmd -> exec(cmd) },
             packageName = packageName,
             accessibilityService = accessibilityService,
             verify = { TargetStatus.query(context, permission, accessibilityService) },
         )
     }
 
-    private suspend fun run(command: String): ShellOutcome = withContext(Dispatchers.IO) {
+    suspend fun exec(command: String): ShellOutcome = withContext(Dispatchers.IO) {
         try {
             val result = Shell.cmd(command).exec()
             if (result.err.isNotEmpty()) {
-                Logger.d(TAG, "exec stderr [$command]: ${result.err.joinToString(" | ")}")
+                Logger.d(TAG, "exec stderr [${command.take(200)}]: ${result.err.joinToString(" | ")}")
             }
             ShellOutcome(
                 exitCode = result.code,
@@ -74,7 +74,7 @@ internal class RootShellHandler(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            Logger.d(TAG, "root exec failed [$command]: ${e.javaClass.simpleName}: ${e.message}")
+            Logger.d(TAG, "root exec failed [${command.take(200)}]: ${e.javaClass.simpleName}: ${e.message}")
             ShellOutcome(exitCode = null, stdout = emptyList())
         }
     }

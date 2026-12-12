@@ -879,4 +879,5 @@
     <string name="hook_save_failed">فشل الحفظ: %1$s</string>
     <string name="hook_status_tripped">متوقف</string>
     <string name="hook_talk_to_agent">اطلب من الوكيل في المحادثة حذف هذا الخطاف أو إعادة تعيينه أو تعديله.</string>
+    <string name="hook_cleanup_failed">تم الحفظ، لكن لم تُحذف الملفات المزروعة بالكامل وقد تظل مفعّلة.</string>
 </resources>

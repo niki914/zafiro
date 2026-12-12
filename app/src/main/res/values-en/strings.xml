@@ -871,4 +871,5 @@
     <string name="hook_save_failed">Save failed: %1$s</string>
     <string name="hook_status_tripped">Tripped</string>
     <string name="hook_talk_to_agent">Ask the agent in chat to delete, reset, or edit this hook.</string>
+    <string name="hook_cleanup_failed">Saved, but planted files could not be fully removed and may still take effect.</string>
 </resources>

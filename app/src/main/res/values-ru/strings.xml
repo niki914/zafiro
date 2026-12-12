@@ -826,4 +826,5 @@
     <string name="hook_save_failed">Не удалось сохранить: %1$s</string>
     <string name="hook_status_tripped">Отключён</string>
     <string name="hook_talk_to_agent">Попросите агента в чате удалить, сбросить или изменить этот хук.</string>
+    <string name="hook_cleanup_failed">Сохранено, но внедрённые файлы не были полностью удалены и могут продолжать действовать.</string>
 </resources>

@@ -18,7 +18,8 @@ class HookStore(
     private val rootDir: File,
     private val crashWindowMs: Long = 60_000L,
     private val maxCrashAttempts: Int = 2,
-    private val maxEventFileBytes: Long = 2L * 1024L * 1024L
+    private val maxEventFileBytes: Long = 2L * 1024L * 1024L,
+    private val maxPullTotalBytes: Int = MAX_PULL_TOTAL_BYTES
 ) {
     private val lock = ReentrantLock()
     private val json = Json {
@@ -263,6 +264,7 @@ class HookStore(
             val states = readCrashLoopMap().toMutableMap()
             var statesDirty = false
             val result = mutableListOf<ActiveDexBundle>()
+            var totalDexBytes = 0
 
             for (dir in dirs) {
                 val suiteName = dir.name
@@ -291,6 +293,11 @@ class HookStore(
                     continue
                 }
 
+                val dexBytes = dexFile.readBytes()
+                if (result.isNotEmpty() && totalDexBytes + dexBytes.size > maxPullTotalBytes) {
+                    break
+                }
+
                 val nextCount = if (withinWindow) prev.pendingCount + 1 else 1
                 states[key] = CrashLoopState(
                     pendingCount = nextCount,
@@ -304,9 +311,10 @@ class HookStore(
                     ActiveDexBundle(
                         bundleId = suiteName,
                         entryClass = buildState.entryClass,
-                        dexBytes = dexFile.readBytes()
+                        dexBytes = dexBytes
                     )
                 )
+                totalDexBytes += dexBytes.size
             }
 
             if (statesDirty) {
@@ -450,9 +458,6 @@ class HookStore(
     private fun crashKeyPrefix(suiteName: String, packageName: String): String =
         "$suiteName::$packageName::"
 
-    private fun isSafePackageId(id: String): Boolean =
-        id.isNotBlank() && !id.contains('/') && !id.contains('\\') && !id.contains("..")
-
     private fun validateSuiteName(name: String) {
         require(isValidSuiteName(name)) {
             "Invalid patch suite name '$name': use 1-64 characters matching [a-zA-Z0-9][a-zA-Z0-9_-]*"
@@ -498,9 +503,13 @@ class HookStore(
         const val BUILD_STATE_FILE_NAME = "build_state.json"
         const val DEX_FILE_NAME = "classes.dex"
         const val CRASH_LOOP_FILE_NAME = "crash_loop.json"
+        const val MAX_PULL_TOTAL_BYTES = 512 * 1024
 
         private val SUITE_NAME_REGEX = Regex("^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$")
 
         fun isValidSuiteName(name: String): Boolean = SUITE_NAME_REGEX.matches(name)
+
+        fun isSafePackageId(id: String): Boolean =
+            id.isNotBlank() && !id.contains('/') && !id.contains('\\') && !id.contains("..")
     }
 }

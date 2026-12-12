@@ -32,6 +32,11 @@ object HookTransportContract {
     const val KEY_OK = "ok"
     const val KEY_ERROR = "error"
 
+    const val LOCAL_HOOKS_ROOT_DIR = "zafiro_dynamic_hooks"
+    const val LOCAL_DEX_FILE = "classes.dex"
+    const val LOCAL_MANIFEST_FILE = "manifest.txt"
+    const val SYSTEM_UID_BOUNDARY = 10_000
+
     fun authorityUri(modulePackage: String): Uri =
         Uri.parse("content://$modulePackage$AUTHORITY_SUFFIX")
 }

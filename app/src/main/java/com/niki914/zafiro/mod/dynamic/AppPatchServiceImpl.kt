@@ -75,15 +75,20 @@ class AppPatchServiceImpl(
 
     override suspend fun buildSuite(name: String, force: Boolean): PatchBuildResult {
         return when (val result = manager.buildSuite(name, force = force)) {
-            is BuildSuiteResult.Success -> PatchBuildResult.Success(
-                name = result.name,
-                entryClass = result.buildState.entryClass,
-                cached = result.cached,
-                dexBytes = result.buildState.dexSizeBytes,
-                totalMs = result.metrics.totalMs,
-                suiteDir = manager.store.suiteDir(name).absolutePath,
-                eventsDir = manager.store.eventsDir.absolutePath,
-            )
+            is BuildSuiteResult.Success -> {
+                val plantReport = HookPlanter(manager).plantSuite(result.name)
+                PatchBuildResult.Success(
+                    name = result.name,
+                    entryClass = result.buildState.entryClass,
+                    cached = result.cached,
+                    dexBytes = result.buildState.dexSizeBytes,
+                    totalMs = result.metrics.totalMs,
+                    suiteDir = manager.store.suiteDir(name).absolutePath,
+                    eventsDir = manager.store.eventsDir.absolutePath,
+                    filePlantStatus = plantReport.status,
+                    filePlantDetail = plantReport.detail,
+                )
+            }
             is BuildSuiteResult.CompileFailure -> PatchBuildResult.CompileFailure(
                 diagnostics = result.diagnostics.map { diag ->
                     PatchDiagnostic(
@@ -104,42 +109,58 @@ class AppPatchServiceImpl(
 
     override fun warmUpCompiler() = manager.warmUp()
 
-    override fun moveSuite(fromName: String, toName: String): PatchOpResult {
+    override suspend fun moveSuite(fromName: String, toName: String): PatchOpResult {
         return try {
             val moved = manager.moveSuite(fromName, toName)
             if (!moved) {
                 return PatchOpResult.Failure("SUITE_NOT_FOUND", "Patch suite '$fromName' not found or rename failed.")
             }
+            val plantReport = HookPlanter(manager).plantSuite(toName)
             PatchOpResult.Success(
                 name = toName,
                 suiteDir = manager.store.suiteDir(toName).absolutePath,
                 srcDir = manager.store.srcDir(toName).absolutePath,
                 eventsDir = manager.store.eventsDir.absolutePath,
                 message = "Moved patch suite '$fromName' -> '$toName'.",
+                filePlantStatus = plantReport.status,
+                filePlantDetail = plantReport.detail,
             )
         } catch (e: IllegalArgumentException) {
             PatchOpResult.Failure("INVALID_ARGUMENTS", e.message ?: "Failed to move suite")
         }
     }
 
-    override fun deleteSuite(name: String): PatchOpResult {
+    override suspend fun deleteSuite(name: String): PatchOpResult {
+        val packages = manager.store.getManifest(name)?.targets?.map { it.packageName }
+            ?: emptyList()
         val deleted = manager.deleteSuite(name)
         if (!deleted) {
             return PatchOpResult.Failure("SUITE_NOT_FOUND", "Patch suite '$name' does not exist.")
         }
+        val removeReport = HookPlanter(manager).removeSuite(name, packages)
         return PatchOpResult.Success(
             name = name,
             suiteDir = manager.store.suiteDir(name).absolutePath,
             srcDir = manager.store.srcDir(name).absolutePath,
             eventsDir = manager.store.eventsDir.absolutePath,
             message = "Deleted patch suite '$name'.",
+            filePlantStatus = removeReport.status,
+            filePlantDetail = removeReport.detail,
         )
     }
 
-    override fun setEnabled(name: String, enabled: Boolean): PatchOpResult {
+    override suspend fun setEnabled(name: String, enabled: Boolean): PatchOpResult {
         val updated = manager.setEnabled(name, enabled)
         if (!updated) {
             return PatchOpResult.Failure("SUITE_NOT_FOUND", "Patch suite '$name' does not exist.")
+        }
+        val planter = HookPlanter(manager)
+        val plantReport = if (enabled) {
+            planter.plantSuite(name)
+        } else {
+            val packages = manager.store.getManifest(name)?.targets?.map { it.packageName }
+                ?: emptyList()
+            planter.removeSuite(name, packages)
         }
         return PatchOpResult.Success(
             name = name,
@@ -147,6 +168,8 @@ class AppPatchServiceImpl(
             srcDir = manager.store.srcDir(name).absolutePath,
             eventsDir = manager.store.eventsDir.absolutePath,
             message = "Set patch suite '$name' enabled=$enabled.",
+            filePlantStatus = plantReport.status,
+            filePlantDetail = plantReport.detail,
         )
     }
 

@@ -269,4 +269,28 @@ class HookStoreTest {
         assertFalse(states.containsKey("suite_1::com.example.target::com.example.target:push"))
         assertTrue(states["suite_1::com.example.target::com.example.target"]?.tripped == true)
     }
+
+    // WHY: 保护：拉取总量护栏的截断语义——超限套件在计数前截断才不会被误计入崩溃循环，多次拉取后不应见到已熔断或被计数的第三套件。删掉本测试，护栏改回计数后截断的回归会让用户套件无故自熔断且无从察觉。
+    @Test
+    fun pullCapExcludesOverflowingSuitesWithoutCountingThem() {
+        val store = HookStore(
+            rootDir = tempFolder.newFolder("capped"),
+            maxPullTotalBytes = 10
+        )
+        for (name in listOf("cap-a", "cap-b", "cap-c")) {
+            store.createSuite(name, listOf(TargetRule("com.example.target")))
+            writeSourcesForTest(store, name, mapOf("A.java" to "class A {}"))
+            saveDummyBuild(store, name, dex = byteArrayOf(1, 2, 3, 4))
+        }
+
+        val firstPull = store.queryActiveBundlesForPull("com.example.target", "com.example.target", 1000L)
+        val secondPull = store.queryActiveBundlesForPull("com.example.target", "com.example.target", 2000L)
+
+        assertEquals(2, firstPull.size)
+        assertEquals(2, secondPull.size)
+        val excluded = listOf("cap-a", "cap-b", "cap-c") -
+            firstPull.map { it.bundleId }.toSet()
+        assertEquals(1, excluded.size)
+        assertTrue(store.getCrashLoopStates().keys.none { it.startsWith("${excluded.single()}::") })
+    }
 }

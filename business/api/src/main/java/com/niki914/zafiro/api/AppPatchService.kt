@@ -40,6 +40,8 @@ sealed interface PatchOpResult {
         val srcDir: String,
         val eventsDir: String,
         val message: String,
+        val filePlantStatus: String? = null,
+        val filePlantDetail: String? = null,
     ) : PatchOpResult
 
     data class Failure(
@@ -57,6 +59,8 @@ sealed interface PatchBuildResult {
         val totalMs: Long,
         val suiteDir: String,
         val eventsDir: String,
+        val filePlantStatus: String? = null,
+        val filePlantDetail: String? = null,
     ) : PatchBuildResult
 
     data class CompileFailure(
@@ -84,11 +88,11 @@ interface AppPatchService {
 
     suspend fun buildSuite(name: String, force: Boolean = false): PatchBuildResult
 
-    fun moveSuite(fromName: String, toName: String): PatchOpResult
+    suspend fun moveSuite(fromName: String, toName: String): PatchOpResult
 
-    fun deleteSuite(name: String): PatchOpResult
+    suspend fun deleteSuite(name: String): PatchOpResult
 
-    fun setEnabled(name: String, enabled: Boolean): PatchOpResult
+    suspend fun setEnabled(name: String, enabled: Boolean): PatchOpResult
 
     fun setStage(name: String, stage: String): PatchOpResult
 

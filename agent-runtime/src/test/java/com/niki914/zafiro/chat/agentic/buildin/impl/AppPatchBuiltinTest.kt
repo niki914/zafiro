@@ -92,13 +92,13 @@ class AppPatchBuiltinTest {
                 }
             }
 
-            override fun moveSuite(fromName: String, toName: String) =
+            override suspend fun moveSuite(fromName: String, toName: String) =
                 PatchOpResult.Success(toName, "/h/$toName", "/h/$toName/src", "/e", "Moved")
 
-            override fun deleteSuite(name: String) =
+            override suspend fun deleteSuite(name: String) =
                 PatchOpResult.Success(name, "/h/$name", "/h/$name/src", "/e", "Deleted")
 
-            override fun setEnabled(name: String, enabled: Boolean) =
+            override suspend fun setEnabled(name: String, enabled: Boolean) =
                 PatchOpResult.Success(name, "/h/$name", "/h/$name/src", "/e", "Updated")
 
             override fun setStage(name: String, stage: String) =

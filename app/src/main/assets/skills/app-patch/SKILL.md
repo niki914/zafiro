@@ -27,7 +27,10 @@ Zafiro compiles multi-file Java 8 sources on-device into a single `.dex` and loa
    - **Done criterion**: Latest `pid` shows `BOOT`, every expected `HOOK_OK`, zero `HOOK_ERR`/`RUNTIME_ERR`, and the expected `LOG`/`EMIT` after the feature runs (by you or the user).
 7. **Finalize**: Once verified, call `app_patch(operation="set_stage", name="<slug>", stage="installed")`. Note that `stage` (`draft` vs `installed`) is an organizational label only; runtime loading depends solely on `enabled`.
 
-## Suite Layout & Data Structures
+## File Planting (DEX Delivery)
+
+- `build` / `set_enabled(true)` / `move` may also plant the built DEX locally via root; only claim it survives without Zafiro alive when the receipt says `file_plant=planted` (per package in the detail when `partial`), otherwise expect CP fallback only.
+- `delete` / `set_enabled(false)` remove the planted copy; `cleanup_failed` means it may remain — tell the user, don't claim removal. System-uid targets (uid < 10000) never load.
 
 ```text
 dynamic_hooks/
@@ -183,7 +186,7 @@ final class VersionHelper {
 ## Limits & Troubleshooting
 
 - **Compiler classpath (`stubs.jar`)**: Java 8 (`-8`, lambdas supported), `minSdk 26`. Compile-time imports are restricted to `java.*`, `javax.crypto/net/security.*`, `android.annotation/app/content/database/graphics/net/os/text/util/view/widget.*`, `org.json.*`, and `com.niki914.xposed.api.dynamic.*`. Reference target-app classes via string names and `api` reflection helpers.
-- **Size & IPC bounds**: Total source size caps at **512 KB** UTF-8, output must fit in a **single DEX** (no `classes2.dex`), and all enabled suites for the same package are returned together in one Binder `Bundle` (~1 MB Binder ceiling). Keep patches compact and avoid embedding large blobs or lookup tables in Java.
+- **Size & IPC bounds**: Total source size caps at **512 KB** UTF-8, output must fit in a **single DEX** (no `classes2.dex`). Planted suites are read from the target's local files (no Binder transfer); the CP fallback bundle for one package+process is soft-capped at **512 KB** total DEX (a single suite is never excluded by the cap) and may exclude suites beyond the cap. Keep patches compact and avoid embedding large blobs or lookup tables in Java.
 - **Runtime guardrails**: `log`/`emit` and `RUNTIME_ERR` are each rate-limited to **60/s**; `message`/`payloadJson` truncate at **8,192 chars**; `dump()` caps at depth **5**, **4,096 chars**, **16** collection items, and **24** fields/object.
 - **Timing**: `onLoad()` runs synchronously right after `Application.attachBaseContext` (before `onCreate`). Keep `onLoad()` fast (hook registration only) and read `api.appContext()` inside callbacks.
 - **Signature mismatches**: `HOOK_ERR` events automatically list candidate method/constructor signatures on the target class — read them directly instead of guessing.

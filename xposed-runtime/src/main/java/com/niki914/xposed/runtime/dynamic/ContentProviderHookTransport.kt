@@ -20,6 +20,7 @@ class ContentProviderHookTransport(
     private companion object {
         const val LOG_TAG = "niki914_zafiro_ContentProviderHookTransport"
         const val MAX_BATCH_SIZE = 64
+        const val MAX_BATCH_BYTES = 256 * 1024
         const val MAX_QUEUE_SIZE = 512
     }
 
@@ -106,9 +107,18 @@ class ContentProviderHookTransport(
         val appContext = context.applicationContext ?: context
         while (true) {
             val batch = ArrayList<HookEvent>(MAX_BATCH_SIZE)
+            var batchBytes = 0
             while (batch.size < MAX_BATCH_SIZE) {
-                val item = pendingEvents.poll() ?: break
+                val item = pendingEvents.peek() ?: break
+                val itemBytes = item.message.toByteArray(Charsets.UTF_8).size +
+                    item.payloadJson.toByteArray(Charsets.UTF_8).size +
+                    item.tag.toByteArray(Charsets.UTF_8).size
+                if (batch.isNotEmpty() && batchBytes + itemBytes > MAX_BATCH_BYTES) {
+                    break
+                }
+                pendingEvents.poll()
                 batch.add(item)
+                batchBytes += itemBytes
             }
             if (batch.isEmpty()) break
             sendBatch(appContext, batch)

@@ -854,4 +854,5 @@
     <string name="hook_save_failed">儲存失敗：%1$s</string>
     <string name="hook_status_tripped">已熔斷</string>
     <string name="hook_talk_to_agent">刪除、重置或改程式碼，請在對話裡告訴 Agent</string>
+    <string name="hook_cleanup_failed">已儲存，但種植檔案未能完全刪除，可能仍會生效。</string>
 </resources>

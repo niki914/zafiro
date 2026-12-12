@@ -871,4 +871,5 @@
     <string name="hook_save_failed">Error al guardar: %1$s</string>
     <string name="hook_status_tripped">Detenido</string>
     <string name="hook_talk_to_agent">Pide al agente en el chat que elimine, restablezca o edite este hook.</string>
+    <string name="hook_cleanup_failed">Guardado, pero los archivos plantados no se eliminaron por completo y pueden seguir activos.</string>
 </resources>

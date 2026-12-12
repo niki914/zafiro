@@ -31,19 +31,22 @@ data class HookEvent(
 data class ActiveDexBundle(
     val bundleId: String,
     val entryClass: String,
-    val dexBytes: ByteArray
+    val dexBytes: ByteArray,
+    val fromLocalFile: Boolean = false
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is ActiveDexBundle) return false
         return bundleId == other.bundleId &&
             entryClass == other.entryClass &&
+            fromLocalFile == other.fromLocalFile &&
             dexBytes.contentEquals(other.dexBytes)
     }
 
     override fun hashCode(): Int {
         var result = bundleId.hashCode()
         result = 31 * result + entryClass.hashCode()
+        result = 31 * result + fromLocalFile.hashCode()
         result = 31 * result + dexBytes.contentHashCode()
         return result
     }

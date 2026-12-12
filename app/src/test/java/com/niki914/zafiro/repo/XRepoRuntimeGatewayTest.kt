@@ -228,11 +228,11 @@ class XRepoRuntimeGatewayTest {
                 ): PatchOpResult = PatchOpResult.Failure("UNUSED", "unused")
                 override suspend fun buildSuite(name: String, force: Boolean): PatchBuildResult =
                     PatchBuildResult.Failure("UNUSED", "unused")
-                override fun moveSuite(fromName: String, toName: String): PatchOpResult =
+                override suspend fun moveSuite(fromName: String, toName: String): PatchOpResult =
                     PatchOpResult.Failure("UNUSED", "unused")
-                override fun deleteSuite(name: String): PatchOpResult =
+                override suspend fun deleteSuite(name: String): PatchOpResult =
                     PatchOpResult.Failure("UNUSED", "unused")
-                override fun setEnabled(name: String, enabled: Boolean): PatchOpResult =
+                override suspend fun setEnabled(name: String, enabled: Boolean): PatchOpResult =
                     PatchOpResult.Failure("UNUSED", "unused")
                 override fun setStage(name: String, stage: String): PatchOpResult =
                     PatchOpResult.Failure("UNUSED", "unused")

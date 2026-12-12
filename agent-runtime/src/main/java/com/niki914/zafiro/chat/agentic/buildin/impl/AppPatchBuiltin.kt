@@ -96,7 +96,9 @@ class AppPatchBuiltin : TextResultBuiltinTool() {
                     "dex_bytes=${result.dexBytes}\n" +
                     "total_ms=${result.totalMs}\n" +
                     "suite_dir=${result.suiteDir}\n" +
-                    "events_dir=${result.eventsDir}",
+                    "file_plant=${result.filePlantStatus ?: "unknown"}" +
+                    (result.filePlantDetail?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: "") +
+                    "\nevents_dir=${result.eventsDir}",
             )
             is PatchBuildResult.CompileFailure -> {
                 val diagLines = result.diagnostics.joinToString("\n") { diag ->
@@ -118,18 +120,18 @@ class AppPatchBuiltin : TextResultBuiltinTool() {
         }
     }
 
-    private fun handleMove(service: AppPatchService, args: JsonObject): TextToolResult {
+    private suspend fun handleMove(service: AppPatchService, args: JsonObject): TextToolResult {
         val name = args.string("name") ?: return invalidArg("name is required.")
         val newName = args.string("new_name") ?: return invalidArg("new_name is required.")
         return opToText(service.moveSuite(name, newName))
     }
 
-    private fun handleDelete(service: AppPatchService, args: JsonObject): TextToolResult {
+    private suspend fun handleDelete(service: AppPatchService, args: JsonObject): TextToolResult {
         val name = args.string("name") ?: return invalidArg("name is required.")
         return opToText(service.deleteSuite(name))
     }
 
-    private fun handleSetEnabled(service: AppPatchService, args: JsonObject): TextToolResult {
+    private suspend fun handleSetEnabled(service: AppPatchService, args: JsonObject): TextToolResult {
         val name = args.string("name") ?: return invalidArg("name is required.")
         val enabled = args.bool("enabled") ?: return invalidArg("enabled (boolean) is required.")
         return opToText(service.setEnabled(name, enabled))
@@ -156,6 +158,11 @@ class AppPatchBuiltin : TextResultBuiltinTool() {
                 "suite=${result.name}\n" +
                 "suite_dir=${result.suiteDir}\n" +
                 "src_dir=${result.srcDir}\n" +
+                (result.filePlantStatus?.let { status ->
+                    "file_plant=$status" +
+                        (result.filePlantDetail?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: "") +
+                        "\n"
+                } ?: "") +
                 "events_dir=${result.eventsDir}",
         )
         is PatchOpResult.Failure -> TextToolResult.failure(

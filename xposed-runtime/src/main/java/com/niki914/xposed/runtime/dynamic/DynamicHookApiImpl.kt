@@ -264,17 +264,45 @@ internal class DynamicHookApiImpl(
     }
 
     private fun createMethodHook(hookTag: String, callback: HookCallback): XC_MethodHook {
+        // WHY: 两阶段各自计数，另一阶段默认空实现的成功不算本阶段成功，不得清零本阶段的连续错误；任一跳闸则整 Hook 停用
+        val beforeBreaker = CallbackBreaker()
+        val afterBreaker = CallbackBreaker()
         return object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
-                runSafe("before:$hookTag") {
+                runCallback(hookTag, "before", beforeBreaker, afterBreaker) {
                     callback.before(HookContextImpl(param))
                 }
             }
 
             override fun afterHookedMethod(param: MethodHookParam) {
-                runSafe("after:$hookTag") {
+                runCallback(hookTag, "after", afterBreaker, beforeBreaker) {
                     callback.after(HookContextImpl(param))
                 }
+            }
+        }
+    }
+
+    private fun runCallback(
+        hookTag: String,
+        phase: String,
+        breaker: CallbackBreaker,
+        otherBreaker: CallbackBreaker,
+        block: () -> Unit
+    ) {
+        if (breaker.isDisabled || otherBreaker.isDisabled) {
+            return
+        }
+        try {
+            block()
+            breaker.onSuccess()
+        } catch (t: Throwable) {
+            emitRuntimeErr("$phase:$hookTag", t)
+            if (breaker.onError()) {
+                emitRaw(
+                    HookEventType.HOOK_ERR,
+                    hookTag,
+                    "callback_tripped consecutiveErrors=${CallbackBreaker.MAX_CONSECUTIVE_ERRORS} hook=$hookTag"
+                )
             }
         }
     }

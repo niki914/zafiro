@@ -871,4 +871,5 @@
     <string name="hook_save_failed">ذخیره ناموفق: %1$s</string>
     <string name="hook_status_tripped">متوقف‌شده</string>
     <string name="hook_talk_to_agent">برای حذف، بازنشانی یا ویرایش این هوک از عامل در گفتگو بخواهید.</string>
+    <string name="hook_cleanup_failed">ذخیره شد، اما فایل‌های کاشته‌شده به‌طور کامل حذف نشدند و ممکن است همچنان فعال باشند.</string>
 </resources>

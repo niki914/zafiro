@@ -869,4 +869,5 @@
     <string name="hook_save_failed">保存に失敗しました：%1$s</string>
     <string name="hook_status_tripped">停止中</string>
     <string name="hook_talk_to_agent">削除、リセット、コード変更はチャットで Agent に依頼してください。</string>
+    <string name="hook_cleanup_failed">保存しましたが、配置ファイルが完全に削除できず、有効なままの可能性があります。</string>
 </resources>

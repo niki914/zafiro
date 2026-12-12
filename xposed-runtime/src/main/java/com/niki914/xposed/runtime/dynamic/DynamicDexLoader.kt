@@ -4,10 +4,12 @@ package com.niki914.xposed.runtime.dynamic
 import android.content.Context
 import android.content.pm.PackageInfo
 import android.os.Build
+import android.os.Process
 import com.niki914.logging.Logger
 import com.niki914.xposed.api.dynamic.DynamicHook
 import dalvik.system.InMemoryDexClassLoader
 import de.robv.android.xposed.callbacks.XC_LoadPackage
+import java.io.File
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicLong
 
@@ -31,11 +33,31 @@ object DynamicDexLoader {
         dexTransport: HookDexTransport,
         eventTransport: HookEventTransport
     ) {
-        val bundles = try {
-            dexTransport.pullActiveBundles(context, lpparam.packageName, lpparam.processName)
-        } catch (t: Throwable) {
-            Logger.w(LOG_TAG, "pullActiveBundles failed for ${lpparam.packageName}", t)
+        if (Process.myUid() < HookTransportContract.SYSTEM_UID_BOUNDARY) {
+            Logger.w(
+                LOG_TAG,
+                "skip dynamic dex load for system uid pkg=${lpparam.packageName} process=${lpparam.processName}"
+            )
             return
+        }
+        val localTransport = FileHookDexTransport(
+            File(context.filesDir, HookTransportContract.LOCAL_HOOKS_ROOT_DIR)
+        )
+        val localBundles = try {
+            localTransport.pullActiveBundles(context, lpparam.packageName, lpparam.processName)
+        } catch (t: Throwable) {
+            Logger.w(LOG_TAG, "local pull failed for ${lpparam.packageName}", t)
+            emptyList()
+        }
+        val bundles = if (localBundles.isNotEmpty()) {
+            localBundles
+        } else {
+            try {
+                dexTransport.pullActiveBundles(context, lpparam.packageName, lpparam.processName)
+            } catch (t: Throwable) {
+                Logger.w(LOG_TAG, "pullActiveBundles failed for ${lpparam.packageName}", t)
+                emptyList()
+            }
         }
         if (bundles.isEmpty()) return
 
@@ -59,6 +81,9 @@ object DynamicDexLoader {
                 val instance = entryClazz.getDeclaredConstructor().newInstance() as DynamicHook
                 instance.onLoad(api)
                 api.emitBoot(versionCode)
+                if (bundle.fromLocalFile) {
+                    localTransport.onBundleLoaded(bundle.bundleId)
+                }
                 Logger.i(
                     LOG_TAG,
                     "loaded bundle=${bundle.bundleId} entry=${bundle.entryClass} pkg=${lpparam.packageName}"
