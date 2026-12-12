@@ -3,6 +3,8 @@ package com.niki914.zafiro.api.telemetry
 import com.niki914.zafiro.service.findService
 
 object Metrics {
+    private const val FIRST_TOKEN_CAP_MS = 120_000L
+
     private fun telemetry(): Telemetry? = findService<Telemetry>()
 
     fun markColdStart(source: String) {
@@ -51,6 +53,27 @@ object Metrics {
         telemetry()?.record(EventDef.LlmRetry)
     }
 
+    fun llmFirstToken(source: String, elapsedMs: Long) {
+        if (elapsedMs <= 0L) return
+        val label = if (source == "takeover") "takeover" else "chat"
+        telemetry()?.record(
+            EventDef.LlmFirstTokenMs,
+            label = label,
+            n = elapsedMs.coerceAtMost(FIRST_TOKEN_CAP_MS).toInt(),
+        )
+    }
+
+    fun hookLoad(source: String) {
+        telemetry()?.record(EventDef.HookLoad, label = hookSourceLabel(source))
+    }
+
+    fun hookLoadFail(source: String) {
+        telemetry()?.record(EventDef.HookLoadFail, label = hookSourceLabel(source))
+    }
+
+    private fun hookSourceLabel(source: String): String =
+        if (source == "local_file" || source == "file") "file" else "content_provider"
+
     fun turnDepth(toolCount: Int) {
         val count = toolCount.coerceAtLeast(0)
         val bucket = when {
@@ -86,6 +109,8 @@ object Metrics {
             "load_skill" -> t.record(EventDef.FirstSkill)
             "execute_python", "py_meta_tools", "custom_py" -> t.record(EventDef.FirstPyTool)
             "memory" -> t.record(EventDef.FirstMemory)
+            "codemode" -> t.record(EventDef.FirstCodemode)
+            "app_patch" -> t.record(EventDef.FirstAppPatch)
         }
     }
 

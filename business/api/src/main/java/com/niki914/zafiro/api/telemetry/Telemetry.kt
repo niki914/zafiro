@@ -32,6 +32,7 @@ sealed interface EventDef {
     data object ThinkingTurn : EventDef { override val wireName = "thinking_turn" }
     data object ChatCompact : EventDef { override val wireName = "chat_compact" }
     data object LlmRetry : EventDef { override val wireName = "llm_retry" }
+    data object LlmFirstTokenMs : EventDef { override val wireName = "llm_first_token_ms" }
     data object TurnDepth : EventDef { override val wireName = "turn_depth" }
     data object ContextBucket : EventDef { override val wireName = "context_bucket" }
     data object ToolCall : EventDef { override val wireName = "tool_call" }
@@ -40,6 +41,8 @@ sealed interface EventDef {
     data object ScreenOpen : EventDef { override val wireName = "screen_open" }
     data object TakeoverInvoke : EventDef { override val wireName = "takeover_invoke" }
     data object FeatureUse : EventDef { override val wireName = "feature_use" }
+    data object HookLoad : EventDef { override val wireName = "hook_load" }
+    data object HookLoadFail : EventDef { override val wireName = "hook_load_fail" }
 
     data object FirstOnboard : EventDef { override val wireName = "first_onboard" }
     data object FirstChat : EventDef { override val wireName = "first_chat" }
@@ -51,6 +54,8 @@ sealed interface EventDef {
     data object FirstSkill : EventDef { override val wireName = "first_skill" }
     data object FirstPyTool : EventDef { override val wireName = "first_py_tool" }
     data object FirstMemory : EventDef { override val wireName = "first_memory" }
+    data object FirstCodemode : EventDef { override val wireName = "first_codemode" }
+    data object FirstAppPatch : EventDef { override val wireName = "first_app_patch" }
 }
 
 sealed interface CustomKeyDef {
@@ -80,6 +85,8 @@ sealed interface CustomKeyDef {
     data object ToolDevOn : CustomKeyDef { override val wireName = "tool_dev_on" }
     data object CompactionPct : CustomKeyDef { override val wireName = "compaction_pct" }
     data object RepetitionSens : CustomKeyDef { override val wireName = "repetition_sens" }
+    data object CodemodeOn : CustomKeyDef { override val wireName = "codemode_on" }
+    data object AppPatchSuitesN : CustomKeyDef { override val wireName = "app_patch_suites_n" }
 
     data object UserCohort : CustomKeyDef { override val wireName = "user_cohort" }
     data object MaxTurnTools : CustomKeyDef { override val wireName = "max_turn_tools" }

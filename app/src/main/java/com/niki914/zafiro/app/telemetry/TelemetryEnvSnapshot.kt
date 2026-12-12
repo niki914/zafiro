@@ -1,5 +1,6 @@
 package com.niki914.zafiro.app.telemetry
 
+import com.niki914.zafiro.api.AppPatchService
 import com.niki914.zafiro.api.telemetry.CustomKeyDef
 import com.niki914.zafiro.api.telemetry.CustomValue
 import com.niki914.zafiro.api.telemetry.TelemetryContract
@@ -9,6 +10,7 @@ import com.niki914.zafiro.business.permission.PermissionManager
 import com.niki914.zafiro.business.permission.PermissionState
 import com.niki914.zafiro.repo.BuiltinToolGroups
 import com.niki914.zafiro.repo.XRepo
+import com.niki914.zafiro.service.findService
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.net.URI
 
@@ -113,6 +115,13 @@ internal object TelemetryEnvSnapshot {
 
         result[CustomKeyDef.ToolScreenOn.wireName] = CustomValue.Bool(toolScreenOn)
         result[CustomKeyDef.ToolDevOn.wireName] = CustomValue.Bool(toolDevOn)
+        result[CustomKeyDef.CodemodeOn.wireName] = CustomValue.Bool(
+            builtinByName["codemode"]?.enabled == true
+        )
+        result[CustomKeyDef.AppPatchSuitesN.wireName] = CustomValue.Num(
+            runCatchingCancellable { findService<AppPatchService>()?.listSuites()?.size ?: 0 }
+                .getOrDefault(0)
+        )
         result[CustomKeyDef.CompactionPct.wireName] = CustomValue.Num(
             runCatchingCancellable { XRepo.contextCompactionThresholdPercent() }.getOrDefault(70)
         )

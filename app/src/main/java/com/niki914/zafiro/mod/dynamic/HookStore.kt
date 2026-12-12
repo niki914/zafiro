@@ -7,7 +7,11 @@ import com.niki914.xposed.runtime.dynamic.HookEventCodec
 import com.niki914.xposed.runtime.dynamic.HookEventType
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
+import com.niki914.zafiro.api.telemetry.Metrics
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -326,6 +330,7 @@ class HookStore(
 
     fun recordEvents(packageName: String, events: List<HookEvent>) {
         if (events.isEmpty() || !isSafePackageId(packageName)) return
+        reportLoadTelemetry(events)
         lock.withLock {
             eventsDir.mkdirs()
             val file = File(eventsDir, "$packageName.jsonl")
@@ -350,6 +355,22 @@ class HookStore(
                     }
                 }
                 if (changed) writeCrashLoopMap(states)
+            }
+        }
+    }
+
+    private fun reportLoadTelemetry(events: List<HookEvent>) {
+        for (event in events) {
+            if (event.type != HookEventType.BOOT && event.type != HookEventType.RUNTIME_ERR) continue
+            if (event.type == HookEventType.RUNTIME_ERR && !event.tag.startsWith("onLoad:")) continue
+            val payload: JsonObject = runCatchingMeta {
+                Json.parseToJsonElement(event.payloadJson) as? JsonObject
+            } ?: continue
+            val source = (payload["source"] as? JsonPrimitive)?.contentOrNull ?: continue
+            when (event.type) {
+                HookEventType.BOOT -> Metrics.hookLoad(source)
+                HookEventType.RUNTIME_ERR -> Metrics.hookLoadFail(source)
+                else -> Unit
             }
         }
     }

@@ -5,7 +5,7 @@ internal data class MappedConst(val kotlin: String, val value: Any)
 
 internal val SERVER_MAPPING: List<MappedConst> = listOf(
     MappedConst("SCHEMA_VERSION", 1),
-    MappedConst("CONTRACT_VERSION", 2),
+    MappedConst("CONTRACT_VERSION", 3),
     MappedConst("LIMIT_BODY_BYTES", 65536),
     MappedConst("LIMIT_DAYS_MIN", 1),
     MappedConst("LIMIT_DAYS_MAX", 8),
@@ -70,6 +70,6 @@ internal val SERVER_MAPPING: List<MappedConst> = listOf(
         "PROFILE_FIELDS",
         "api_level,brand,model,abi,ram_gb,screen_class,lang,app_lang,locale_region,tz_id,tz_offset_min,installer",
     ),
-    MappedConst("EVENT_COUNT", 30),
-    MappedConst("CUSTOM_KEY_COUNT", 26),
+    MappedConst("EVENT_COUNT", 35),
+    MappedConst("CUSTOM_KEY_COUNT", 28),
 )

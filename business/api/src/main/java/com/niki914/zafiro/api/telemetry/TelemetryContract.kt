@@ -3,7 +3,7 @@ package com.niki914.zafiro.api.telemetry
 // WHY: every entry must remain a single-line literal matching telemetry-contract/contract.yaml for contract check scripts.
 object TelemetryContract {
     const val SCHEMA_VERSION = 1
-    const val CONTRACT_VERSION = 2
+    const val CONTRACT_VERSION = 3
 
     const val LIMIT_BODY_BYTES = 65536
     const val LIMIT_DAYS_MIN = 1
@@ -69,6 +69,6 @@ object TelemetryContract {
     const val SCREEN_DENSITY_BUCKETS = "mdpi:160,hdpi:240,xhdpi:320,xxhdpi:480,xxxhdpi:640"
     const val BUILD_TYPES = "release,debug"
     const val PROFILE_FIELDS = "api_level,brand,model,abi,ram_gb,screen_class,lang,app_lang,locale_region,tz_id,tz_offset_min,installer"
-    const val EVENT_COUNT = 30
-    const val CUSTOM_KEY_COUNT = 26
+    const val EVENT_COUNT = 35
+    const val CUSTOM_KEY_COUNT = 28
 }

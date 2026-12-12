@@ -88,6 +88,9 @@ class AgentImpl(
     private var turnToolCount = 0
     private var turnHasThinking = false
     private var turnHasUsage = false
+    private var turnStartedAtNs = 0L
+    private var turnSourceForTelemetry = "chat"
+    private var turnFirstTokenReported = false
     private var lastStatusEmitMs = 0L
 
     private var reduced = Reduced(Conversation())
@@ -212,6 +215,9 @@ class AgentImpl(
         turnToolCount = 0
         turnHasThinking = false
         turnHasUsage = false
+        turnFirstTokenReported = false
+        turnStartedAtNs = 0L
+        turnSourceForTelemetry = source
 
         val images = draft.images.mapNotNull { image ->
             when (image) {
@@ -545,9 +551,18 @@ class AgentImpl(
         publishStatus(reducedStatus.status, event)
 
         when (event) {
-            is LlmStreamEvent.ThinkingStarted,
+            is LlmStreamEvent.RoundStarted -> {
+                turnStartedAtNs = System.nanoTime()
+            }
+            is LlmStreamEvent.ThinkingStarted -> {
+                turnHasThinking = true
+                reportFirstContentForTelemetry()
+            }
             is LlmStreamEvent.ThinkingEnded -> {
                 turnHasThinking = true
+            }
+            is LlmStreamEvent.TextDelta, is LlmStreamEvent.ToolPending -> {
+                reportFirstContentForTelemetry()
             }
             is LlmStreamEvent.Retrying -> {
                 Metrics.llmRetry()
@@ -578,6 +593,15 @@ class AgentImpl(
             }
             else -> Unit
         }
+    }
+
+    private fun reportFirstContentForTelemetry() {
+        if (turnFirstTokenReported || turnStartedAtNs <= 0L) return
+        turnFirstTokenReported = true
+        Metrics.llmFirstToken(
+            turnSourceForTelemetry,
+            (System.nanoTime() - turnStartedAtNs) / 1_000_000L,
+        )
     }
 
     private fun stopTurnStatus(): String {

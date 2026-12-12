@@ -95,7 +95,7 @@ object DynamicDexLoader {
                     "failed loading bundle=${bundle.bundleId} pkg=${lpparam.packageName} source=$source",
                     t
                 )
-                api.emitLoadError("onLoad:${bundle.entryClass}", t)
+                api.emitLoadError("onLoad:${bundle.entryClass}", t, source)
             }
         }
     }

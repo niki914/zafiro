@@ -251,8 +251,8 @@ internal class DynamicHookApiImpl(
         )
     }
 
-    fun emitLoadError(tag: String, throwable: Throwable) {
-        emitRuntimeErr(tag, throwable)
+    fun emitLoadError(tag: String, throwable: Throwable, source: String = "") {
+        emitRuntimeErr(tag, throwable, source)
     }
 
     private fun findClassOrReport(className: String, hookTag: String): Class<*>? {
@@ -320,12 +320,17 @@ internal class DynamicHookApiImpl(
         emitRaw(HookEventType.HOOK_ERR, tag, DynamicHookHelpers.truncate(message, MAX_PAYLOAD_CHARS))
     }
 
-    private fun emitRuntimeErr(tag: String, throwable: Throwable) {
+    private fun emitRuntimeErr(tag: String, throwable: Throwable, source: String = "") {
         // WHY: 先限流再生成栈文本，省热点开销且不让异常洪水淹没 BOOT 等回执
         when (errorRateLimiter.tryAcquire()) {
             EventRateLimiter.Decision.ALLOW -> {
                 val trace = DynamicHookHelpers.truncate(throwable.stackTraceToString(), MAX_PAYLOAD_CHARS)
-                emitRaw(HookEventType.RUNTIME_ERR, tag, trace)
+                emitRaw(
+                    HookEventType.RUNTIME_ERR,
+                    tag,
+                    trace,
+                    payloadJson = if (source.isEmpty()) "" else """{"source":"$source"}"""
+                )
             }
             EventRateLimiter.Decision.NOTIFY_THROTTLED -> {
                 emitRaw(
