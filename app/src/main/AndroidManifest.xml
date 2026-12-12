@@ -69,6 +69,11 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <provider
+            android:name="com.niki914.zafiro.mod.dynamic.HookProvider"
+            android:authorities="${applicationId}.hookprovider"
+            android:exported="true" />
+
         <activity
             android:name="com.niki914.zafiro.app.MainActivity"
             android:exported="true"

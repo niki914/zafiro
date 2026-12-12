@@ -228,8 +228,6 @@
     <string name="ui_settings_storage_error_clear_failed">削除に失敗しました：%1$s</string>
 
     <!-- Settings Detail Shared -->
-    <string name="ui_todo_page_title">開発中の機能です</string>
-    <string name="ui_todo_page_description">今後のバージョンで対応予定です。お楽しみに。</string>
     <string name="unsaved_changes_dialog_title">未保存の変更があります</string>
     <string name="unsaved_changes_dialog_text">終了してもよろしいですか？</string>
     <string name="unsaved_changes_dialog_fields_prefix">以下の変更が保存されていません：</string>
@@ -328,6 +326,10 @@
     <string name="screen_control_consent_body">Zafiro が画面を操作するには次の権限が必要です：\n1. ユーザー補助サービス：UI の読み取りとタップの実行\n2. 他のアプリの上に重ねて表示：ポインターインジケーターの表示\n\nこの後、システムの許可ダイアログや設定画面が表示される場合があります。</string>
     <string name="screen_control_consent_agree">同意</string>
     <string name="screen_control_consent_deny">拒否</string>
+    <string name="app_patch_consent_title">動的フックへの同意</string>
+    <string name="app_patch_consent_body">あなたの依頼により、エージェントはコードを作成し、システムアプリや Zafiro 自身を含む任意のアプリに動的フックを注入します。\n\n誤ったフックは、端末が起動できなくなる、再起動ループに陥る、データが失われる原因になります。自己責任です。文鎮化しても責任を負いません。まず重要なデータをバックアップしてください。\n\nフックは、LSPosed マネージャーで対象アプリのスコープを有効にした後にのみ反映されます。問題が起きた場合は LSPosed セーフモードで復旧してください。</string>
+    <string name="app_patch_consent_agree">同意</string>
+    <string name="app_patch_consent_deny">拒否</string>
     <string name="execution_rules_field_patterns">ルール</string>
     <string name="execution_rules_field_patterns_hint">例：\brm\s+-rf\b</string>
     <string name="execution_rules_field_patterns_description">1行につき1つのキーワードまたは正規表現を入力します。いずれかにマッチした場合、そのコマンドをブロックします。</string>
@@ -857,4 +859,15 @@
     <string name="mcp_service_codemode_warning_title">CodeMode 有効化の警告</string>
     <string name="mcp_service_codemode_warning_message">CodeMode を外部 MCP クライアントに公開すると、サンドボックススクリプト経由で MCP Service で無効になっている他のツールが間接的に呼び出される可能性があります。それでも有効にしますか？</string>
     <string name="mcp_service_codemode_warning_confirm">有効にする</string>
+    <string name="ui_settings_section_extensions">拡張機能</string>
+    <string name="ui_settings_hook">フック</string>
+    <string name="ui_settings_hook_summary">Agent が作成したフックを管理</string>
+    <string name="ui_backup_group_hooks">フック</string>
+    <string name="hook_page_description">フックを管理します。</string>
+    <string name="hook_page_empty_description">フックはまだありません。チャットで Agent に作成を依頼してください。</string>
+    <string name="hook_loading">フックを読み込み中…</string>
+    <string name="hook_save_failed">保存に失敗しました：%1$s</string>
+    <string name="hook_status_tripped">停止中</string>
+    <string name="hook_talk_to_agent">削除、リセット、コード変更はチャットで Agent に依頼してください。</string>
+    <string name="hook_cleanup_failed">保存しましたが、配置ファイルが完全に削除できず、有効なままの可能性があります。</string>
 </resources>

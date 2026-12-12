@@ -3,7 +3,15 @@ package com.niki914.zafiro.repo
 import android.content.Context
 import android.content.ContextWrapper
 import com.niki914.store.StoreDescriptorRegistry
+import com.niki914.zafiro.api.AppPatchService
+import com.niki914.zafiro.api.PatchBuildResult
+import com.niki914.zafiro.api.PatchOpResult
+import com.niki914.zafiro.api.PatchPaths
+import com.niki914.zafiro.api.PatchSuiteSummary
+import com.niki914.zafiro.api.PatchTarget
 import com.niki914.zafiro.app.util.SilentLoggerRule
+import com.niki914.zafiro.service.ServiceRegistry
+import com.niki914.zafiro.service.installService
 import com.niki914.zafiro.settings.model.DEFAULT_CONTEXT_WINDOW_TOKENS
 import com.niki914.zafiro.settings.model.DEFAULT_MAX_TOKENS
 import kotlinx.coroutines.test.runTest
@@ -35,6 +43,7 @@ class XRepoRuntimeGatewayTest {
 
     @After
     fun tearDown() {
+        ServiceRegistry.clearForTest()
         XRepo.resetForTest()
     }
 
@@ -197,6 +206,54 @@ class XRepoRuntimeGatewayTest {
             loadedSkill?.content
         )
         assertNull(gateway.loadSkill("missing"))
+    }
+
+    // WHY: 只有成功加载 app-patch 才该拉起 :compiler 预热——触发条件被改坏会让普通 Skill 无谓占用编译器进程，或让 app-patch 首建套件吃满冷启等待。
+    @Test
+    fun loadSkill_appPatchSkill_triggersCompilerWarmUpOtherSkillsDoNot() = runTest {
+        XRepo.installStoreForTest(FakeDomainSettingsStore())
+        XRepo.init(context)
+        writeSkill("skill-a", skillContent(name = "Skill A", description = "Other skill"))
+        writeSkill("app-patch", skillContent(name = "App Patch", description = "Patch skill"))
+        var warmUpCount = 0
+        installService<AppPatchService>(
+            object : AppPatchService {
+                override fun paths(): PatchPaths = PatchPaths("", "")
+                override fun listSuites(): List<PatchSuiteSummary> = emptyList()
+                override suspend fun createSuite(
+                    name: String,
+                    targets: List<PatchTarget>,
+                    description: String,
+                    enabled: Boolean,
+                ): PatchOpResult = PatchOpResult.Failure("UNUSED", "unused")
+                override suspend fun buildSuite(name: String, force: Boolean): PatchBuildResult =
+                    PatchBuildResult.Failure("UNUSED", "unused")
+                override suspend fun moveSuite(fromName: String, toName: String): PatchOpResult =
+                    PatchOpResult.Failure("UNUSED", "unused")
+                override suspend fun deleteSuite(name: String): PatchOpResult =
+                    PatchOpResult.Failure("UNUSED", "unused")
+                override suspend fun setEnabled(name: String, enabled: Boolean): PatchOpResult =
+                    PatchOpResult.Failure("UNUSED", "unused")
+                override fun setStage(name: String, stage: String): PatchOpResult =
+                    PatchOpResult.Failure("UNUSED", "unused")
+                override fun resetTrip(
+                    name: String,
+                    packageName: String?,
+                    processName: String?,
+                ): PatchOpResult = PatchOpResult.Failure("UNUSED", "unused")
+                override fun warmUpCompiler() {
+                    warmUpCount++
+                }
+            }
+        )
+
+        val gateway = XRepoRuntimeGateway(XRepo)
+
+        gateway.loadSkill("skill-a")
+        assertEquals(0, warmUpCount)
+
+        gateway.loadSkill("app-patch")
+        assertEquals(1, warmUpCount)
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.niki914.zafiro.app.ui.home.dialog
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -8,12 +9,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.niki914.uikit.dialog.ZafiroDialog
 import com.niki914.uikit.dialog.ZafiroDialogButton
-import com.niki914.zafiro.app.R
 
 @Composable
-internal fun ScreenControlConsentDialog(
+internal fun ConsentDialog(
     onAgree: () -> Unit,
     onDeny: () -> Unit,
+    @StringRes titleRes: Int,
+    @StringRes bodyRes: Int,
+    @StringRes agreeRes: Int,
+    @StringRes denyRes: Int,
 ) {
     ZafiroDialog(
         visible = true,
@@ -21,7 +25,7 @@ internal fun ScreenControlConsentDialog(
         dismissOnBackgroundTap = false,
         title = {
             Text(
-                text = stringResource(R.string.screen_control_consent_title),
+                text = stringResource(titleRes),
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.fillMaxWidth(),
@@ -29,19 +33,19 @@ internal fun ScreenControlConsentDialog(
         },
         text = {
             Text(
-                text = stringResource(R.string.screen_control_consent_body),
+                text = stringResource(bodyRes),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         },
         actions = {
             ZafiroDialogButton(
-                text = stringResource(R.string.screen_control_consent_deny),
+                text = stringResource(denyRes),
                 onClick = onDeny,
                 isPrimary = false,
             )
             ZafiroDialogButton(
-                text = stringResource(R.string.screen_control_consent_agree),
+                text = stringResource(agreeRes),
                 onClick = onAgree,
                 isPrimary = true,
             )

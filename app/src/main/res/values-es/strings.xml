@@ -230,8 +230,6 @@
     <string name="ui_settings_storage_error_clear_failed">No se pudo borrar: %1$s</string>
 
     <!-- Settings Detail Shared -->
-    <string name="ui_todo_page_title">Función en desarrollo</string>
-    <string name="ui_todo_page_description">Estará disponible en próximas versiones.</string>
     <string name="unsaved_changes_dialog_title">Cambios sin guardar</string>
     <string name="unsaved_changes_dialog_text">¿Está seguro de que desea salir?</string>
     <string name="unsaved_changes_dialog_fields_prefix">Los siguientes cambios no se han guardado:</string>
@@ -330,6 +328,10 @@
     <string name="screen_control_consent_body">Zafiro necesita estos permisos para controlar la pantalla:\n1. Servicio de accesibilidad: leer la interfaz y realizar toques\n2. Superponer sobre otras apps: mostrar el indicador de puntero\n\nA continuación puede aparecer un aviso del sistema o una página de ajustes.</string>
     <string name="screen_control_consent_agree">Aceptar</string>
     <string name="screen_control_consent_deny">Denegar</string>
+    <string name="app_patch_consent_title">Consentimiento para hooks dinámicos</string>
+    <string name="app_patch_consent_body">A petición tuya, el agente escribirá código e inyectará hooks dinámicos en cualquier app, incluidas las del sistema y la propia Zafiro.\n\nUn hook mal escrito puede dejar el teléfono sin poder encender, atrapado en un bucle de reinicio o provocar pérdida de datos. Úsalo bajo tu responsabilidad: no nos hacemos responsables de un dispositivo inutilizable. Haz primero una copia de seguridad de tus datos importantes.\n\nLos hooks solo se activan cuando la app destino está habilitada en el alcance de LSPosed de Zafiro. Si algo sale mal, usa el modo seguro de LSPosed para recuperarte.</string>
+    <string name="app_patch_consent_agree">Aceptar</string>
+    <string name="app_patch_consent_deny">Denegar</string>
     <string name="execution_rules_field_patterns">Reglas</string>
     <string name="execution_rules_field_patterns_hint">Ejemplo: \brm\s+-rf\b</string>
     <string name="execution_rules_field_patterns_description">Introduzca una palabra clave o expresión regular por línea. El comando se interceptará si coincide con cualquiera de ellas.</string>
@@ -859,4 +861,15 @@
     <string name="mcp_service_codemode_warning_title">Advertencia al activar CodeMode</string>
     <string name="mcp_service_codemode_warning_message">Exponer CodeMode a clientes MCP externos puede permitir que invoquen indirectamente otras herramientas desactivadas en MCP Service mediante scripts en el sandbox. ¿Activar de todos modos?</string>
     <string name="mcp_service_codemode_warning_confirm">Activar de todos modos</string>
+    <string name="ui_settings_section_extensions">Extensiones</string>
+    <string name="ui_settings_hook">Hooks</string>
+    <string name="ui_settings_hook_summary">Gestiona los hooks escritos por el agente para ti</string>
+    <string name="ui_backup_group_hooks">Hooks</string>
+    <string name="hook_page_description">Gestiona tus hooks.</string>
+    <string name="hook_page_empty_description">Aún no hay hooks. Pide al agente en el chat que cree uno.</string>
+    <string name="hook_loading">Cargando hooks…</string>
+    <string name="hook_save_failed">Error al guardar: %1$s</string>
+    <string name="hook_status_tripped">Detenido</string>
+    <string name="hook_talk_to_agent">Pide al agente en el chat que elimine, restablezca o edite este hook.</string>
+    <string name="hook_cleanup_failed">Guardado, pero los archivos plantados no se eliminaron por completo y pueden seguir activos.</string>
 </resources>

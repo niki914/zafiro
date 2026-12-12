@@ -12,6 +12,7 @@ val backupSheetOptions: List<BackupGroup> = listOf(
     BackupGroup.ExecutionRules,
     BackupGroup.MaskingRules,
     BackupGroup.TakeoverRules,
+    BackupGroup.Hooks,
 )
 
 enum class BackupSheetKind {

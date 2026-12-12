@@ -27,6 +27,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import kotlin.time.Duration.Companion.seconds
 import java.io.File
 import java.util.UUID
 import com.niki914.zafiro.settings.model.RuntimeAgentMemoryMode as AgentMemoryMode
@@ -106,6 +107,7 @@ object XRepo {
         floatingBallSubmergedOffsetDpField.flow.value = 8
         languageTagField.flow.value = ""
         phoneUseConsentGrantedField.flow.value = false
+        appPatchConsentGrantedField.flow.value = false
         mcpService.resetForTest()
         llmConfigs.resetForTest()
         skills.resetForTest()
@@ -113,7 +115,7 @@ object XRepo {
 
     internal suspend fun context(): Context {
         appContext?.let { return it }
-        val context = ContextProvider.await()
+        val context = ContextProvider.await(2.seconds)
         init(context)
         return appContext ?: context
     }
@@ -553,6 +555,17 @@ object XRepo {
 
     suspend fun setPhoneUseConsentGranted(value: Boolean) =
         phoneUseConsentGrantedField.set(value)
+
+    private val appPatchConsentGrantedField = ReactiveAppStateField(
+        default = false,
+        select = { appPatchConsentGranted },
+        update = { copy(appPatchConsentGranted = it) },
+    )
+    val appPatchConsentGrantedSetting: MutableStateFlow<Boolean>
+        get() = appPatchConsentGrantedField.flow
+
+    suspend fun setAppPatchConsentGranted(value: Boolean) =
+        appPatchConsentGrantedField.set(value)
 
     private val markdownScaleField = ReactiveAppStateField(
         default = 1.0f,

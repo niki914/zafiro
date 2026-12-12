@@ -8,6 +8,7 @@ import com.niki914.zafiro.app.conversation.ConversationEntryEntity
 import com.niki914.zafiro.app.conversation.ConversationRepo
 import com.niki914.zafiro.app.ui.model.ThemeController
 import com.niki914.zafiro.repo.SkillApi
+import com.niki914.zafiro.mod.dynamic.HookStore
 import com.niki914.zafiro.repo.XRepo
 import java.io.File
 import java.nio.file.Files
@@ -29,6 +30,10 @@ internal interface BackupStore {
         skills: List<SkillSnapshot>,
         deleteIds: List<String>,
     )
+    suspend fun writeHooks(
+        suites: List<HookSuiteSnapshot>,
+        deleteIds: List<String>,
+    )
 }
 
 internal fun BackupPartition.storeId(): String? {
@@ -46,7 +51,7 @@ internal fun BackupPartition.storeId(): String? {
         BackupPartition.ExecutionRules -> StoreDescriptorRegistry.RULES_EXECUTION_ID
         BackupPartition.TakeoverRules -> StoreDescriptorRegistry.RULES_TAKEOVER_ID
         BackupPartition.MaskingRules -> StoreDescriptorRegistry.RULES_MASKING_ID
-        BackupPartition.Conversations, BackupPartition.Skills -> null
+        BackupPartition.Conversations, BackupPartition.Skills, BackupPartition.Hooks -> null
     }
 }
 
@@ -84,6 +89,27 @@ internal fun writeSkillTree(
     val statusFile = tryOrNull { File(root, "status.json").canonicalFile } ?: error("status")
     if (statusFile.parentFile?.path != root.path) error("status escapes skills root")
     statusFile.writeText(statusJson, Charsets.UTF_8)
+}
+
+internal fun writeHookTree(
+    hooksRoot: File,
+    suites: List<HookSuiteSnapshot>,
+    deleteIds: List<String>,
+) {
+    val root = hooksRoot.canonicalFile
+    root.mkdirs()
+    deleteIds.forEach { name -> deleteHookDir(root, name) }
+    suites.forEach { suite ->
+        if (!HookStore.isValidSuiteName(suite.name)) return@forEach
+        deleteHookDir(root, suite.name)
+        suite.files.forEach { (relative, bytes) ->
+            if (!safeHookFile(relative)) return@forEach
+            val target = File(root, "${suite.name}/$relative").canonicalFile
+            if (!staysInside(root, target)) return@forEach
+            target.parentFile?.mkdirs()
+            target.writeBytes(bytes)
+        }
+    }
 }
 
 internal class LiveBackupStore(
@@ -124,6 +150,14 @@ internal class LiveBackupStore(
         val root = File(context.filesDir, SkillApi.SKILLS_DIR_NAME)
         writeSkillTree(root, statusJson, skills, deleteIds)
     }
+
+    override suspend fun writeHooks(
+        suites: List<HookSuiteSnapshot>,
+        deleteIds: List<String>,
+    ) {
+        val root = File(context.filesDir, "$DYNAMIC_HOOKS_DIR/${HookStore.HOOKS_DIR_NAME}")
+        writeHookTree(root, suites, deleteIds)
+    }
 }
 
 // WHY: reload in-memory settings and theme state after writing preference files.
@@ -160,9 +194,18 @@ private fun EntryBackup.toEntity(): ConversationEntryEntity {
     )
 }
 
-private fun deleteSkillDir(root: File, id: String) {
-    if (!safeSkillId(id)) return
-    val dir = File(root, id)
+private fun deleteSkillDir(root: File, id: String) = deleteDir(root, id, ::safeSkillId)
+
+private fun staysInside(root: File, file: File): Boolean {
+    val canonical = tryOrNull { file.canonicalFile } ?: return false
+    return canonical.path == root.path || canonical.path.startsWith(root.path + File.separator)
+}
+
+private fun deleteHookDir(root: File, name: String) = deleteDir(root, name, HookStore::isValidSuiteName)
+
+private fun deleteDir(root: File, name: String, isValid: (String) -> Boolean) {
+    if (!isValid(name)) return
+    val dir = File(root, name)
     if (Files.isSymbolicLink(dir.toPath())) {
         dir.delete()
         return
@@ -172,9 +215,5 @@ private fun deleteSkillDir(root: File, id: String) {
     if (canonical.isDirectory) canonical.deleteRecursively()
 }
 
-private fun staysInside(root: File, file: File): Boolean {
-    val canonical = tryOrNull { file.canonicalFile } ?: return false
-    return canonical.path == root.path || canonical.path.startsWith(root.path + File.separator)
-}
-
+private const val DYNAMIC_HOOKS_DIR = "dynamic_hooks"
 private const val IMAGE_CACHE_DIR = "image_cache"

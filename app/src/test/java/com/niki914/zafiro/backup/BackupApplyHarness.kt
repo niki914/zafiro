@@ -17,6 +17,7 @@ import java.io.FileOutputStream
 import java.io.InputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import kotlin.time.Duration.Companion.milliseconds
 
 internal class BackupApplyHarness(
     private val folder: TemporaryFolder,
@@ -32,7 +33,7 @@ internal class BackupApplyHarness(
         store: MemoryBackupStore,
         isCancelled: () -> Boolean = { false },
     ): BackupApplyResult = runBlocking {
-        withTimeout(5_000) {
+        withTimeout(5_000.milliseconds) {
             BackupImporter.apply(
                 source = source,
                 selectedGroups = groups,
@@ -300,6 +301,7 @@ internal class MemoryBackupStore(
     var conversations = emptyList<ConversationBackup>()
     var entries = emptyList<EntryBackup>()
     var skills = emptyList<SkillSnapshot>()
+    var hooks = emptyList<HookSuiteSnapshot>()
     var failPartition: BackupPartition? = null
     var imagesWritten = 0
 
@@ -320,6 +322,7 @@ internal class MemoryBackupStore(
             maskingRulesJson = maskingRulesJson,
             skillsStatusJson = skillsStatusJson,
             skills = skills,
+            hooks = hooks,
             conversations = conversations,
             entries = entries,
             readImage = { path -> File(path).takeIf { it.isFile }?.readBytes() },
@@ -348,7 +351,7 @@ internal class MemoryBackupStore(
             BackupPartition.ExecutionRules -> executionRulesJson = json
             BackupPartition.TakeoverRules -> takeoverRulesJson = json
             BackupPartition.MaskingRules -> maskingRulesJson = json
-            BackupPartition.Conversations, BackupPartition.Skills -> error(partition.id)
+            BackupPartition.Conversations, BackupPartition.Skills, BackupPartition.Hooks -> error(partition.id)
         }
     }
 
@@ -380,6 +383,15 @@ internal class MemoryBackupStore(
         this.skills = this.skills.filter { it.id !in deleteIds && it.id !in incoming } + skills
         skillsStatusJson = statusJson
         writeSkillTree(skillsRoot, statusJson, skills, deleteIds)
+    }
+
+    override suspend fun writeHooks(
+        suites: List<HookSuiteSnapshot>,
+        deleteIds: List<String>,
+    ) {
+        bomb(BackupPartition.Hooks)
+        val incoming = suites.map { it.name }.toSet()
+        this.hooks = this.hooks.filter { it.name !in deleteIds && it.name !in incoming } + suites
     }
 
     fun clear() {

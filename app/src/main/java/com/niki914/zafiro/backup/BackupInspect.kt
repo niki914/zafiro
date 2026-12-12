@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
 
 private const val SKILLS_PREFIX = "partitions/skills"
+private const val HOOKS_PREFIX = "partitions/hooks"
 
 internal fun inspectEntries(entries: Map<String, ByteArray>): InspectResult {
     val manifestBytes = entries["manifest.json"] ?: return InspectResult.Rejected(RejectReason.MissingManifest)
@@ -50,7 +51,12 @@ private fun summaryOf(
     entries: Map<String, ByteArray>,
     texts: MutableMap<String, String>,
 ): PartitionSummary? {
-    val shape = if (partition == BackupPartition.Skills) {
+    val shape = if (partition == BackupPartition.Hooks) {
+        if (entries.keys.none { it.startsWith("$HOOKS_PREFIX/") }) return null
+        val count = entries.keys.count { it.startsWith("$HOOKS_PREFIX/") && it.endsWith("/hook.json") }
+        val state = if (count == 0) PartitionState.Empty else PartitionState.Items
+        ListShape(state, count)
+    } else if (partition == BackupPartition.Skills) {
         if (entries.keys.none { it.startsWith("$SKILLS_PREFIX/") }) return null
         val count = entries.keys.count { it.startsWith("$SKILLS_PREFIX/") && it.endsWith("/SKILL.md") }
         val state = if (count == 0) PartitionState.Empty else PartitionState.Items

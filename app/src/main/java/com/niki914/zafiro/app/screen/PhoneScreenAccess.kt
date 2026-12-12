@@ -12,16 +12,19 @@ import com.niki914.zafiro.service.findService
 import com.niki914.zafiro.service.requireService
 import kotlinx.coroutines.delay
 
-open class PhoneScreenAccess(
-    private val permissions: () -> PermissionManager = { requireService() },
-    private val settings: () -> XSettings? = { findService() },
-    private val askConsent: suspend () -> ApprovalDecision = {
+open class PhoneScreenAccess {
+    private val permissions: PermissionManager get() = requireService()
+    private val settings: XSettings? get() = findService()
+
+    protected open fun connected(): Boolean = SystemAccessibilityDriver.isConnected
+
+    protected open suspend fun waitUntilConnected(): Boolean =
+        waitForDriverConnected { connected() }
+
+    private suspend fun askConsent(): ApprovalDecision =
         findService<AgentControl>()?.decideApproval(ApprovalRequest.ScreenControlConsent)
             ?: ApprovalDecision.Deny
-    },
-    private val connected: () -> Boolean = { SystemAccessibilityDriver.isConnected },
-    private val waitUntilConnected: suspend () -> Boolean = { waitForDriverConnected(connected) },
-) {
+
     enum class Need { Control, Capture, OpenApp, VirtualDisplay }
 
     open suspend fun prepare(need: Need): PhoneScreenDenial? {
@@ -36,7 +39,7 @@ open class PhoneScreenAccess(
             ensureOne(Permission.ACCESSIBILITY)
         }
         if (waitUntilConnected()) return null
-        if (permissions().status(Permission.ACCESSIBILITY) != PermissionState.GRANTED) {
+        if (permissions.status(Permission.ACCESSIBILITY) != PermissionState.GRANTED) {
             return PhoneScreenDenial(
                 code = "ACCESSIBILITY_UNAVAILABLE",
                 message = "The Zafiro accessibility service is not available. " +
@@ -50,7 +53,7 @@ open class PhoneScreenAccess(
     }
 
     private suspend fun ensureConsent(): PhoneScreenDenial? {
-        if (settings()?.phoneUseConsentGranted?.value == true) return null
+        if (settings?.phoneUseConsentGranted?.value == true) return null
         if (askConsent() != ApprovalDecision.Allow) {
             return PhoneScreenDenial(
                 code = "CONSENT_DENIED",
@@ -59,12 +62,12 @@ open class PhoneScreenAccess(
                     "they can retry or grant them manually in Settings.",
             )
         }
-        settings()?.setPhoneUseConsentGranted(true)
+        settings?.setPhoneUseConsentGranted(true)
         return null
     }
 
     private suspend fun ensureOne(permission: Permission) {
-        val manager = permissions()
+        val manager = permissions
         if (manager.status(permission) == PermissionState.GRANTED) return
         manager.request(permission)
     }

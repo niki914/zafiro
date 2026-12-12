@@ -230,8 +230,6 @@
     <string name="ui_settings_storage_error_clear_failed">Failed to clear: %1$s</string>
 
     <!-- Settings Detail Shared -->
-    <string name="ui_todo_page_title">Coming Soon</string>
-    <string name="ui_todo_page_description">This will be available in a future release. Stay tuned.</string>
     <string name="unsaved_changes_dialog_title">Unsaved Changes</string>
     <string name="unsaved_changes_dialog_text">Exit without saving?</string>
     <string name="unsaved_changes_dialog_fields_prefix">The following changes are unsaved:</string>
@@ -330,6 +328,10 @@
     <string name="screen_control_consent_body">Zafiro needs these permissions to control the screen:\n1. Accessibility service: read the UI and perform taps\n2. Display over other apps: show the pointer indicator\n\nA system prompt or a Settings page may appear next.</string>
     <string name="screen_control_consent_agree">Agree</string>
     <string name="screen_control_consent_deny">Deny</string>
+    <string name="app_patch_consent_title">High-risk consent: dynamic hooks</string>
+    <string name="app_patch_consent_body">At your request, the agent will write code and inject dynamic hooks into any app, including system apps and Zafiro itself.\n\nA bad hook may leave your phone unable to boot, stuck in a reboot loop, or cause data loss. Use at your own risk. We are not responsible for a bricked device. Back up important data first.\n\nHooks only take effect after the target app is enabled in the LSPosed scope of Zafiro. If something goes wrong, use LSPosed safe mode to recover.</string>
+    <string name="app_patch_consent_agree">Agree</string>
+    <string name="app_patch_consent_deny">Deny</string>
     <string name="execution_rules_field_patterns">Patterns</string>
     <string name="execution_rules_field_patterns_hint">For example: \brm\s+-rf\b</string>
     <string name="execution_rules_field_patterns_description">Enter one keyword or regular expression per line. The command is blocked as soon as any rule matches.</string>
@@ -859,4 +861,15 @@
     <string name="mcp_service_codemode_warning_title">Enable CodeMode Warning</string>
     <string name="mcp_service_codemode_warning_message">Exposing CodeMode to external MCP clients may allow callers to indirectly invoke other tools that are not enabled in MCP Service through sandbox scripts. Enable anyway?</string>
     <string name="mcp_service_codemode_warning_confirm">Enable Anyway</string>
+    <string name="ui_settings_section_extensions">Extensions</string>
+    <string name="ui_settings_hook">Hook</string>
+    <string name="ui_settings_hook_summary">Manage hooks written by the agent for you</string>
+    <string name="ui_backup_group_hooks">Hooks</string>
+    <string name="hook_page_description">Manage your hooks.</string>
+    <string name="hook_page_empty_description">No hooks yet. Ask the agent in chat to create one.</string>
+    <string name="hook_loading">Loading hooks…</string>
+    <string name="hook_save_failed">Save failed: %1$s</string>
+    <string name="hook_status_tripped">Tripped</string>
+    <string name="hook_talk_to_agent">Ask the agent in chat to delete, reset, or edit this hook.</string>
+    <string name="hook_cleanup_failed">Saved, but planted files could not be fully removed and may still take effect.</string>
 </resources>

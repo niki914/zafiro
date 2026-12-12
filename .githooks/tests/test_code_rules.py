@@ -303,6 +303,68 @@ class RunCatchingRequireServiceTest(unittest.TestCase):
         self.assertEqual(rules_hit("launch { requireService<Foo>() }\n"), [])
 
 
+class CtorServiceDefaultTest(unittest.TestCase):
+    def test_single_line_ctor_default_is_flagged(self):
+        source = (
+            "class A(\n"
+            "    private val p: () -> Foo = { requireService() },\n"
+            ")\n"
+        )
+        self.assertEqual(rules_hit(source, {"ctor-service-default"}), ["ctor-service-default"])
+
+    def test_multiline_ctor_default_is_flagged(self):
+        source = (
+            "class A(\n"
+            "    private val ask: suspend () -> Decision = {\n"
+            "        findService<Foo>()?.decide() ?: Decision.Deny\n"
+            "    },\n"
+            ")\n"
+        )
+        self.assertEqual(rules_hit(source, {"ctor-service-default"}), ["ctor-service-default"])
+
+    def test_member_getter_is_allowed(self):
+        source = "class A {\n    val p: Foo get() = requireService()\n}\n"
+        self.assertEqual(rules_hit(source, {"ctor-service-default"}), [])
+
+    def test_fun_local_is_allowed(self):
+        source = "class A {\n    fun f() {\n        val s = requireService<Foo>()\n    }\n}\n"
+        self.assertEqual(rules_hit(source, {"ctor-service-default"}), [])
+
+
+class EagerServiceMemberTest(unittest.TestCase):
+    def test_class_member_is_flagged(self):
+        source = "class A {\n    val p: Foo = requireService()\n}\n"
+        self.assertEqual(rules_hit(source, {"eager-service-member"}), ["eager-service-member"])
+
+    def test_member_after_multiline_ctor_header_is_flagged(self):
+        source = (
+            "class A(\n"
+            "    private val x: Int,\n"
+            ") {\n"
+            "    private val p: Foo = requireService()\n"
+            "}\n"
+        )
+        self.assertEqual(rules_hit(source, {"eager-service-member"}), ["eager-service-member"])
+
+    def test_member_after_sibling_method_is_flagged(self):
+        source = (
+            "class A {\n"
+            "    fun f() {\n"
+            "    }\n"
+            "    val p = requireService<Foo>()\n"
+            "}\n"
+        )
+        self.assertEqual(rules_hit(source, {"eager-service-member"}), ["eager-service-member"])
+
+    def test_member_getter_is_allowed(self):
+        source = "class A {\n    val p: Foo get() = requireService()\n}\n"
+        self.assertEqual(rules_hit(source, {"eager-service-member"}), [])
+
+    def test_fun_local_is_allowed(self):
+        source = "fun f() {\n    val p = requireService<Foo>()\n}\n"
+        self.assertEqual(rules_hit(source, {"eager-service-member"}), [])
+
+
 class BareCatchTest(unittest.TestCase):
     def test_catch_throwable_is_flagged(self):
         self.assertEqual(rules_hit("} catch (t: Throwable) {\n"), ["bare-catch"])

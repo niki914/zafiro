@@ -12,4 +12,7 @@
     <string name="screen_control_consent_title">画面操作権限のリクエスト</string>
     <string name="screen_control_consent_body">Zafiro が画面を操作するにはユーザー補助とオーバーレイ権限が必要です。</string>
     <string name="screen_control_consent_agree">同意</string>
+    <string name="app_patch_consent_title">動的フックへの同意</string>
+    <string name="app_patch_consent_body">エージェントはあなたの依頼によりコードを作成し、システムアプリや Zafiro 自身を含む任意のアプリに動的フックを注入します。誤ったフックは起動不能や再起動ループ、データ消失の原因になります。自己責任です。文鎮化しても責任を負いません。まず重要なデータをバックアップしてください。</string>
+    <string name="app_patch_consent_agree">同意</string>
 </resources>

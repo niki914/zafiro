@@ -12,6 +12,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
+import kotlin.time.Duration.Companion.seconds
 
 // WHY: caps reads at 12MB (ImageFormat.MAX_IMAGE_BYTES) as defense-in-depth for legacy paths.
 class AndroidImageLoader(
@@ -38,11 +39,7 @@ internal object SharedImageCodec {
 
     suspend fun get(): ImageCodec? {
         codec?.let { return it }
-        val context = try {
-            ContextProvider.await().applicationContext
-        } catch (e: Exception) {
-            return null
-        } ?: return null
+        val context = ContextProvider.awaitOrNull(2.seconds)?.applicationContext ?: return null
         return ImageCodec(context).also { codec = it }
     }
 

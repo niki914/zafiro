@@ -230,8 +230,6 @@
     <string name="ui_settings_storage_error_clear_failed">پاک کردن نشد: %1$s</string>
 
     <!-- Settings Detail Shared -->
-    <string name="ui_todo_page_title">به‌زودی</string>
-    <string name="ui_todo_page_description">در نسخه‌ای بعدی در دسترس خواهد بود.</string>
     <string name="unsaved_changes_dialog_title">تغییرهای ذخیره‌نشده</string>
     <string name="unsaved_changes_dialog_text">بدون ذخیره خارج می‌شوید؟</string>
     <string name="unsaved_changes_dialog_fields_prefix">این‌ها هنوز ذخیره نشده‌اند:</string>
@@ -330,6 +328,10 @@
     <string name="screen_control_consent_body">Zafiro برای کنترل صفحه به این مجوزها نیاز دارد:\n1. خدمت دسترس‌پذیری: خواندن رابط و انجام لمس\n2. نمایش روی برنامه‌های دیگر: نشان دادن نشانگر\n\nممکن است بعد از این کادر مجوز سیستم باز شود یا به صفحه تنظیمات بروید.</string>
     <string name="screen_control_consent_agree">موافقم</string>
     <string name="screen_control_consent_deny">رد</string>
+    <string name="app_patch_consent_title">رضایت برای هوک‌های پویا</string>
+    <string name="app_patch_consent_body">به درخواست شما، عامل کد می‌نویسد و هوک‌های پویا را به هر برنامه‌ای، از جمله برنامه‌های سیستمی و خود Zafiro، تزریق می‌کند.\n\nهوک اشتباه ممکن است مانع روشن‌شدن گوشی شود، آن را در حلقه راه‌اندازی مجدد بیندازد یا باعث از دست رفتن داده‌ها شود. استفاده با مسئولیت شماست و ما مسئول خرابی کامل دستگاه نیستیم. ابتدا از داده‌های مهم خود نسخه پشتیبان بگیرید.\n\nهوک‌ها فقط پس از فعال‌کردن برنامه هدف در محدوده LSPosed در Zafiro اثر می‌کنند. اگر مشکلی پیش آمد، از حالت امن LSPosed برای بازیابی استفاده کنید.</string>
+    <string name="app_patch_consent_agree">موافقم</string>
+    <string name="app_patch_consent_deny">رد</string>
     <string name="execution_rules_field_patterns">الگوها</string>
     <string name="execution_rules_field_patterns_hint">نمونه: \brm\s+-rf\b</string>
     <string name="execution_rules_field_patterns_description">در هر خط یک کلیدواژه یا عبارت منظم بنویسید. با مطابقت هر کدام، آن فرمان مسدود می‌شود.</string>
@@ -859,4 +861,15 @@
     <string name="mcp_service_codemode_warning_title">هشدار فعال‌سازی CodeMode</string>
     <string name="mcp_service_codemode_warning_message">در دسترس قرار دادن CodeMode برای کلاینت‌های خارجی MCP ممکن است به آن‌ها اجازه دهد ابزارهای غیرفعال در MCP Service را به‌صورت غیرمستقیم از طریق اسکریپت‌های سندباکس فراخوانی کنند. با این حال فعال شود؟</string>
     <string name="mcp_service_codemode_warning_confirm">فعال‌سازی در هر حال</string>
+    <string name="ui_settings_section_extensions">افزونه‌ها</string>
+    <string name="ui_settings_hook">هوک‌ها</string>
+    <string name="ui_settings_hook_summary">مدیریت هوک‌هایی که عامل برای شما نوشته است</string>
+    <string name="ui_backup_group_hooks">هوک‌ها</string>
+    <string name="hook_page_description">هوک‌های خود را مدیریت کنید.</string>
+    <string name="hook_page_empty_description">هنوز هوکی وجود ندارد. از عامل در گفتگو بخواهید یکی بسازد.</string>
+    <string name="hook_loading">در حال بارگذاری هوک‌ها…</string>
+    <string name="hook_save_failed">ذخیره ناموفق: %1$s</string>
+    <string name="hook_status_tripped">متوقف‌شده</string>
+    <string name="hook_talk_to_agent">برای حذف، بازنشانی یا ویرایش این هوک از عامل در گفتگو بخواهید.</string>
+    <string name="hook_cleanup_failed">ذخیره شد، اما فایل‌های کاشته‌شده به‌طور کامل حذف نشدند و ممکن است همچنان فعال باشند.</string>
 </resources>

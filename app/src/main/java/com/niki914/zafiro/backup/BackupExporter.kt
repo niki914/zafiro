@@ -1,5 +1,6 @@
 package com.niki914.zafiro.backup
 
+import com.niki914.zafiro.mod.dynamic.HookStore
 import java.io.File
 
 internal object BackupExporter {
@@ -62,6 +63,9 @@ internal object BackupExporter {
         }
         if (BackupGroup.Skills in request.groups) {
             built += skillEntries(snapshot)
+        }
+        if (BackupGroup.Hooks in request.groups) {
+            built += hookEntries(snapshot)
         }
         if (BackupGroup.ExecutionRules in request.groups) {
             built[BackupPartition.ExecutionRules.jsonName] = snapshot.executionRulesJson.toByteArray()
@@ -127,6 +131,20 @@ internal object BackupExporter {
         return out
     }
 
+    private fun hookEntries(snapshot: BackupSnapshot): Map<String, ByteArray> {
+        val out = linkedMapOf<String, ByteArray>()
+        // WHY: presence is the explicit-empty marker so an empty Hooks backup still clears suites on Overwrite; content is never read.
+        out["$HOOKS_PREFIX/status.json"] = "{}".toByteArray()
+        snapshot.hooks.forEach { suite ->
+            if (!HookStore.isValidSuiteName(suite.name)) return@forEach
+            suite.files.forEach { (relative, bytes) ->
+                if (!safeHookFile(relative)) return@forEach
+                out["$HOOKS_PREFIX/${suite.name}/$relative"] = bytes
+            }
+        }
+        return out
+    }
+
     private fun manifestBytes(
         request: BackupRequest,
         secrets: SecretsMode,
@@ -161,6 +179,11 @@ internal object BackupExporter {
     }
 
     private fun shapeOf(partition: BackupPartition, files: Map<String, ByteArray>): ListShape {
+        if (partition == BackupPartition.Hooks) {
+            val count = files.keys.count { it.startsWith("$HOOKS_PREFIX/") && it.endsWith("/${HookStore.MANIFEST_FILE_NAME}") }
+            val state = if (count == 0) PartitionState.Empty else PartitionState.Items
+            return ListShape(state, count)
+        }
         if (partition == BackupPartition.Skills) {
             val count = files.keys.count { it.startsWith("$SKILLS_PREFIX/") && it.endsWith("/SKILL.md") }
             val state = if (count == 0) PartitionState.Empty else PartitionState.Items
@@ -172,5 +195,11 @@ internal object BackupExporter {
 }
 
 private const val SKILLS_PREFIX = "partitions/skills"
+private const val HOOKS_PREFIX = "partitions/hooks"
+
+internal fun safeHookFile(relative: String): Boolean {
+    if (!safeRelative(relative)) return false
+    return relative == HookStore.MANIFEST_FILE_NAME || relative.startsWith("${HookStore.SRC_DIR_NAME}/")
+}
 
 private fun String.toByteArray(): ByteArray = toByteArray(Charsets.UTF_8)

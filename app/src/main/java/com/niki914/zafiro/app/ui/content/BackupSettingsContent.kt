@@ -468,4 +468,5 @@ private fun BackupGroup.titleRes(): Int = when (this) {
     BackupGroup.ExecutionRules -> R.string.ui_backup_group_execution
     BackupGroup.MaskingRules -> R.string.ui_backup_group_masking
     BackupGroup.TakeoverRules -> R.string.ui_backup_group_takeover
+    BackupGroup.Hooks -> R.string.ui_backup_group_hooks
 }

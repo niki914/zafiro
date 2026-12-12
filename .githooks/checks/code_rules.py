@@ -48,6 +48,18 @@ TAG_DECL = re.compile(r'(?i)(?:val|var)\s+(\w+)\s*(?::\s*[\w<>?.]+\s*)?=\s*"([^"
 LOGGER_LITERAL_TAG = re.compile(r'Logger\.[dviwe]\s*\(\s*"([^"]*)"')
 RUN_CATCHING_WORD = re.compile(r"\b(?:runCatching\w*|try[A-Z]\w*|try)\b")
 REQUIRE_SERVICE_WORD = re.compile(r"\brequireService\b")
+SERVICE_API_WORD = re.compile(r"\b(?:requireService|findService)\b")
+CLASS_HEADER_WORD = re.compile(r"\b(?:class|interface|object)\b")
+FUN_WORD = re.compile(r"\bfun\b")
+GETTER_ASSIGNMENT = re.compile(r"\bget\(\)\s*=")
+EAGER_SERVICE_MEMBER = re.compile(
+    r"^\s*(?:private\s+|internal\s+|protected\s+|public\s+)?val\s+\w+"
+    r"(?:\s*:\s*[\w<>?.]+)?\s*=\s*(?:requireService|findService)\b"
+)
+SERVICE_LOOKUP_EXEMPT_SUFFIXES = (
+    "/service/ServiceRegistry.kt",
+    "app/src/main/java/com/niki914/zafiro/app/AppServices.kt",
+)
 SCOPE_BOUNDARY = re.compile(r"\b(?:fun|class|interface|object)\b")
 UNCANCELLABLE_RUN_CATCHING = re.compile(
     r"\b(?:runCatching|mapCatching)\s*(?:[\(\{]|::)|^\s*import\s+[\w.]*\b(?:runCatching|mapCatching)\b"
@@ -472,6 +484,96 @@ def hit_run_catching_require_service(line: str, ctx: LineContext) -> bool:
     return False
 
 
+def _service_lookup_exempt_path(ctx: LineContext) -> bool:
+    path = ctx.path.replace("\\", "/")
+    if "/test/" in path or "/androidTest/" in path:
+        return True
+    return any(path.endswith(suffix) for suffix in SERVICE_LOOKUP_EXEMPT_SUFFIXES)
+
+
+def _inside_ctor_param_list(ctx: LineContext, api_start: int) -> bool:
+    depth = 0
+    lower = max(0, ctx.lineno - 41)
+    for idx in range(ctx.lineno - 1, lower - 1, -1):
+        if idx >= len(ctx.lines):
+            continue
+        clean = strip_inline_comment(ctx.lines[idx])
+        stop = api_start if idx == ctx.lineno - 1 else len(clean)
+        for i in range(min(stop, len(clean)) - 1, -1, -1):
+            ch = clean[i]
+            if ch == ")":
+                depth += 1
+            elif ch == "(":
+                if depth == 0:
+                    prefix = clean[:i]
+                    word = re.search(r"(\w+)\s*$", prefix)
+                    if word and word.group(1) in ("requireService", "findService"):
+                        continue
+                    return bool(
+                        CLASS_HEADER_WORD.search(prefix)
+                        or re.search(r"\bconstructor\s*$", prefix)
+                    )
+                depth -= 1
+    return False
+
+
+def hit_ctor_service_default(line: str, ctx: LineContext) -> bool:
+    if not ctx.is_kotlin or is_comment(line, in_block_comment=ctx.in_block_comment):
+        return False
+    if _service_lookup_exempt_path(ctx):
+        return False
+    clean = strip_inline_comment(line)
+    if clean.lstrip().startswith(("import ", "package ")):
+        return False
+    api = SERVICE_API_WORD.search(clean)
+    if not api:
+        return False
+    if GETTER_ASSIGNMENT.search(clean[: api.start()]):
+        return False
+    return _inside_ctor_param_list(ctx, api.start())
+
+
+def _enclosing_block_is_class(ctx: LineContext) -> bool:
+    depth = 0
+    seeking = False
+    lower = max(0, ctx.lineno - 401)
+    for idx in range(ctx.lineno - 2, lower - 1, -1):
+        if idx >= len(ctx.lines):
+            continue
+        clean = strip_inline_comment(ctx.lines[idx])
+        if seeking:
+            if CLASS_HEADER_WORD.search(clean):
+                return True
+            if FUN_WORD.search(clean):
+                return False
+            continue
+        for i in range(len(clean) - 1, -1, -1):
+            ch = clean[i]
+            if ch == "}":
+                depth += 1
+            elif ch == "{":
+                depth -= 1
+                if depth < 0:
+                    if CLASS_HEADER_WORD.search(clean) and not FUN_WORD.search(clean):
+                        return True
+                    if FUN_WORD.search(clean) or re.search(r"\binit\b", clean):
+                        return False
+                    seeking = True
+                    break
+    return False
+
+
+def hit_eager_service_member(line: str, ctx: LineContext) -> bool:
+    if not ctx.is_kotlin or is_comment(line, in_block_comment=ctx.in_block_comment):
+        return False
+    if _service_lookup_exempt_path(ctx):
+        return False
+    clean = strip_inline_comment(line)
+    if not EAGER_SERVICE_MEMBER.match(clean):
+        return False
+    return _enclosing_block_is_class(ctx)
+
+
 def hit_bare_catch(line: str, ctx: LineContext) -> bool:
     if not ctx.is_kotlin or is_comment(line, in_block_comment=ctx.in_block_comment):
         return False
@@ -555,6 +657,26 @@ CODE_RULES: list[tuple[Rule, callable]] = [
             hint="改用 findService<T>()；确实需要时加 // githooks:ignore run-catching-require-service",
         ),
         hit_run_catching_require_service,
+    ),
+    (
+        Rule(
+            name="ctor-service-default",
+            category=Category.SAFETY,
+            severity=Severity.WARN,
+            description="构造器参数默认值里调用了 requireService/findService",
+            hint="参数里不要做服务定位；改在成员 getter 或函数体内调用，测试缝确有需要时加 // githooks:ignore ctor-service-default",
+        ),
+        hit_ctor_service_default,
+    ),
+    (
+        Rule(
+            name="eager-service-member",
+            category=Category.SAFETY,
+            severity=Severity.WARN,
+            description="类成员属性在构造期急切调用了 requireService/findService",
+            hint="改用 get() 惰性属性避免装配顺序耦合；确有需要时加 // githooks:ignore eager-service-member",
+        ),
+        hit_eager_service_member,
     ),
     (
         Rule(

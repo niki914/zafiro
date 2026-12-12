@@ -12,4 +12,7 @@
     <string name="screen_control_consent_title">Запрос разрешения на управление экраном</string>
     <string name="screen_control_consent_body">Для управления экраном Zafiro нужны разрешения: служба специальных возможностей и показ поверх других приложений.</string>
     <string name="screen_control_consent_agree">Согласен</string>
+    <string name="app_patch_consent_title">Согласие на динамические хуки</string>
+    <string name="app_patch_consent_body">Агент будет писать код и внедрять динамические хуки в любые приложения, включая системные и сам Zafiro. Неправильный хук может помешать телефону загрузиться, отправить его в бесконечную перезагрузку или привести к потере данных. Вы используете это на свой риск: мы не несём ответственности за превращение устройства в «кирпич». Сначала сделайте резервную копию важных данных.</string>
+    <string name="app_patch_consent_agree">Согласен</string>
 </resources>

@@ -20,6 +20,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import kotlin.time.Duration.Companion.seconds
 
 class NotifyBuiltin : BuiltinTool() {
     override val name: String = "notify"
@@ -65,7 +66,11 @@ class NotifyBuiltin : BuiltinTool() {
 
         val data = buildPayload(args)
         val notificationChannelManager = requireService<NotificationChannelManager>()
-        val context = ContextProvider.await().applicationContext
+        val context = ContextProvider.awaitOrNull(2.seconds)?.applicationContext
+            ?: return BuiltinToolResult.failure(
+                code = "CONTEXT_UNAVAILABLE",
+                message = "notify is not available because the app context is unavailable.",
+            )
         val id = notificationId(args.title, args.content, args.uri)
 
         val posted = notificationChannelManager.post(AppNotificationChannel.Alerts, id) {

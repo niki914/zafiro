@@ -12,4 +12,7 @@
     <string name="screen_control_consent_title">درخواست مجوز کنترل صفحه</string>
     <string name="screen_control_consent_body">Zafiro برای کنترل صفحه به خدمت دسترس‌پذیری و مجوز نمایش روی برنامه‌ها نیاز دارد.</string>
     <string name="screen_control_consent_agree">موافقم</string>
+    <string name="app_patch_consent_title">رضایت برای هوک‌های پویا</string>
+    <string name="app_patch_consent_body">عامل کد می‌نویسد و هوک‌های پویا را به هر برنامه‌ای، از جمله برنامه‌های سیستمی و خود Zafiro، تزریق می‌کند. هوک اشتباه ممکن است مانع روشن‌شدن گوشی شود، آن را در حلقه راه‌اندازی مجدد بیندازد یا باعث از دست رفتن داده‌ها شود. استفاده با مسئولیت شماست و ما مسئول خرابی کامل دستگاه نیستیم. ابتدا از داده‌های مهم خود نسخه پشتیبان بگیرید.</string>
+    <string name="app_patch_consent_agree">موافقم</string>
 </resources>

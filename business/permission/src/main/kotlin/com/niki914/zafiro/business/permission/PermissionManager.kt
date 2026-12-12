@@ -15,6 +15,8 @@ interface PermissionManager {
     suspend fun request(permission: Permission, vararg channels: Channel): PermissionResult
 
     fun applyScope(vararg channels: Channel): PermissionScope
+
+    suspend fun exec(command: String): ShellOutcome = ShellOutcome(exitCode = null)
 }
 
 private fun chainOf(permission: Permission, channels: List<Channel>): List<Channel> =
@@ -29,18 +31,20 @@ class PermissionManagerImpl(
     private val accessibilityService: ComponentName,
 ) : PermissionManager {
 
-    private val appService: ApplicationService = requireService()
-    private val app: Context = appService.getApplication()
+    private val appService: ApplicationService get() = requireService()
+    private val app: Context get() = appService.getApplication()
 
-    private val engine = PermissionEngine(
+    private val rootShellHandler by lazy { RootShellHandler(app, accessibilityService) }
+
+    private val engine by lazy { PermissionEngine(
         currentApi = Build.VERSION.SDK_INT,
         handlers = mapOf(
-            Channel.ROOT_SHELL to RootShellHandler(app, accessibilityService),
+            Channel.ROOT_SHELL to rootShellHandler,
             Channel.SHIZUKU to ShizukuHandler(app, accessibilityService),
             Channel.SYSTEM_DIALOG to SystemDialogHandler(appService),
             Channel.JUMP_SETTINGS to JumpSettingsHandler(app, appService, accessibilityService),
         ),
-    )
+    ) }
 
     override fun status(permission: Permission): PermissionState =
         engine.status(permission, defaultChain(permission))
@@ -56,6 +60,9 @@ class PermissionManagerImpl(
 
     override fun applyScope(vararg channels: Channel): PermissionScope =
         Scope(engine, channels.toList())
+
+    override suspend fun exec(command: String): ShellOutcome =
+        rootShellHandler.exec(command)
 
     private class Scope(
         private val engine: PermissionEngine,

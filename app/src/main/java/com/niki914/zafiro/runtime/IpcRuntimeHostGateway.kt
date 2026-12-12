@@ -10,6 +10,7 @@ import com.niki914.zafiro.business.notification.AppNotificationChannel
 import com.niki914.zafiro.business.notification.NotificationChannelManager
 import com.niki914.zafiro.service.requireService
 import com.niki914.zafiro.settings.RuntimeHostGateway
+import kotlin.time.Duration.Companion.seconds
 
 class IpcRuntimeHostGateway : RuntimeHostGateway {
     override suspend fun postNotification(
@@ -17,7 +18,7 @@ class IpcRuntimeHostGateway : RuntimeHostGateway {
         content: String,
         uri: String?,
     ): Boolean {
-        val context = ContextProvider.await()
+        val context = ContextProvider.awaitOrNull(2.seconds) ?: return false
         val notiManager = requireService<NotificationChannelManager>()
         val id = notificationId(title, content, uri)
         return notiManager.post(AppNotificationChannel.Alerts, id) {

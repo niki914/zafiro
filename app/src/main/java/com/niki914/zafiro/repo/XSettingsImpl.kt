@@ -20,4 +20,11 @@ object XSettingsImpl : XSettings {
     override suspend fun setPhoneUseConsentGranted(granted: Boolean) {
         XRepo.setPhoneUseConsentGranted(granted)
     }
+
+    override val appPatchConsentGranted: StateFlow<Boolean>
+        get() = XRepo.appPatchConsentGrantedSetting
+
+    override suspend fun setAppPatchConsentGranted(granted: Boolean) {
+        XRepo.setAppPatchConsentGranted(granted)
+    }
 }

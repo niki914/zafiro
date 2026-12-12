@@ -22,6 +22,7 @@ internal const val ONBOARDING_COMPLETED = "onboarding_completed"
 
 internal val neverExportKeys = setOf(
     "phone_use_consent_granted",
+    "app_patch_consent_granted",
     "last_notified_update_version",
 )
 

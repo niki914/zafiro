@@ -1,0 +1,3 @@
+-keep class com.niki914.dexcompiler.ipc.IDexCompilerService { *; }
+-keep class com.niki914.dexcompiler.ipc.IDexCompilerService$* { *; }
+-keep class com.niki914.dexcompiler.ipc.DexCompilerService { *; }

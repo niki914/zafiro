@@ -12,4 +12,7 @@
     <string name="screen_control_consent_title">Screen control permission request</string>
     <string name="screen_control_consent_body">Zafiro needs accessibility and overlay permissions to control the screen.</string>
     <string name="screen_control_consent_agree">Agree</string>
+    <string name="app_patch_consent_title">High-risk consent: dynamic hooks</string>
+    <string name="app_patch_consent_body">The agent will write code and inject dynamic hooks into any app, including system apps and Zafiro itself. A bad hook may leave your phone unable to boot, stuck in a reboot loop, or cause data loss. Use at your own risk. We are not responsible for a bricked device. Back up important data first.</string>
+    <string name="app_patch_consent_agree">Agree</string>
 </resources>

@@ -12,4 +12,7 @@
     <string name="screen_control_consent_title">طلب إذن التحكم في الشاشة</string>
     <string name="screen_control_consent_body">يحتاج Zafiro إلى خدمة إمكانية الوصول وإذن الظهور فوق التطبيقات ليتحكم في الشاشة.</string>
     <string name="screen_control_consent_agree">موافقة</string>
+    <string name="app_patch_consent_title">الموافقة على الخطافات الديناميكية</string>
+    <string name="app_patch_consent_body">سيكتب الوكيل تعليمات برمجية ويحقن خطافات ديناميكية في أي تطبيق، بما في ذلك تطبيقات النظام و Zafiro نفسه. قد يؤدي الخطاف الخاطئ إلى منع الهاتف من الإقلاع أو الدخول في حلقة إعادة تشغيل أو فقدان البيانات. الاستخدام على مسؤوليتك — لسنا مسؤولين عن تعطل الجهاز نهائياً. انسخ بياناتك المهمة احتياطياً أولاً.</string>
+    <string name="app_patch_consent_agree">موافقة</string>
 </resources>

@@ -5,6 +5,7 @@ import com.niki914.store.IpcReadResult
 import com.niki914.store.IpcWriteResult
 import com.niki914.store.XIpcBridge
 import com.niki914.xposed.api.util.ContextProvider
+import kotlin.time.Duration.Companion.seconds
 
 object XService {
 
@@ -30,7 +31,7 @@ object XService {
         uri: String?,
         client: XIpcBridge.StoreClient?,
     ): Boolean {
-        val context = ContextProvider.await()
+        val context = ContextProvider.awaitOrNull(2.seconds) ?: return false
         return XIpcBridge.postNotification(
             context,
             title,

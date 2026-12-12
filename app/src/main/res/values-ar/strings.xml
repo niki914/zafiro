@@ -238,8 +238,6 @@
     <string name="ui_settings_storage_error_clear_failed">تعذّر المسح: %1$s</string>
 
     <!-- Settings Detail Shared -->
-    <string name="ui_todo_page_title">قريبًا</string>
-    <string name="ui_todo_page_description">سيتوفر في إصدار لاحق.</string>
     <string name="unsaved_changes_dialog_title">تغييرات لم تُحفظ</string>
     <string name="unsaved_changes_dialog_text">الخروج دون حفظ؟</string>
     <string name="unsaved_changes_dialog_fields_prefix">هذا لم يُحفظ بعد:</string>
@@ -338,6 +336,10 @@
     <string name="screen_control_consent_body">يحتاج Zafiro إلى هذه الأذونات ليتحكم في الشاشة:\n1. خدمة إمكانية الوصول: قراءة الواجهة وتنفيذ اللمس\n2. الظهور فوق التطبيقات الأخرى: إظهار مؤشر الشاشة\n\nقد يظهر بعد ذلك مربع إذن من النظام، أو تنتقل إلى صفحة الإعدادات.</string>
     <string name="screen_control_consent_agree">موافقة</string>
     <string name="screen_control_consent_deny">رفض</string>
+    <string name="app_patch_consent_title">الموافقة على الخطافات الديناميكية</string>
+    <string name="app_patch_consent_body">بناءً على طلبك، سيكتب الوكيل تعليمات برمجية ويحقن خطافات ديناميكية في أي تطبيق، بما في ذلك تطبيقات النظام و Zafiro نفسه.\n\nقد يؤدي الخطاف الخاطئ إلى منع الهاتف من الإقلاع أو الدخول في حلقة إعادة تشغيل أو فقدان البيانات. الاستخدام على مسؤوليتك — لسنا مسؤولين عن تعطل الجهاز نهائياً. انسخ بياناتك المهمة احتياطياً أولاً.\n\nلا تسري الخطافات إلا بعد تفعيل التطبيق الهدف في نطاق LSPosed داخل Zafiro. وإذا حدثت مشكلة فاستخدم وضع أمان LSPosed للاسترداد.</string>
+    <string name="app_patch_consent_agree">موافقة</string>
+    <string name="app_patch_consent_deny">رفض</string>
     <string name="execution_rules_field_patterns">الأنماط</string>
     <string name="execution_rules_field_patterns_hint">مثال: \brm\s+-rf\b</string>
     <string name="execution_rules_field_patterns_description">أدخل كلمة مفتاحية أو تعبيرًا نمطيًا في كل سطر. عند مطابقة أي سطر، يُحظر الأمر.</string>
@@ -867,4 +869,15 @@
     <string name="mcp_service_codemode_warning_title">تحذير تفعيل CodeMode</string>
     <string name="mcp_service_codemode_warning_message">قد يسمح تعريض CodeMode لعملاء MCP الخارجيين باستدعاء أدوات أخرى غير مفعلة في MCP Service بشكل غير مباشر عبر نصوص البيئة المعزولة. هل تريد التفعيل على أي حال؟</string>
     <string name="mcp_service_codemode_warning_confirm">التفعيل على أي حال</string>
+    <string name="ui_settings_section_extensions">الإضافات</string>
+    <string name="ui_settings_hook">الخطافات</string>
+    <string name="ui_settings_hook_summary">إدارة الخطافات التي كتبها الوكيل من أجلك</string>
+    <string name="ui_backup_group_hooks">الخطافات</string>
+    <string name="hook_page_description">إدارة الخطافات الخاصة بك.</string>
+    <string name="hook_page_empty_description">لا توجد خطافات بعد. اطلب من الوكيل إنشاء واحد في المحادثة.</string>
+    <string name="hook_loading">جارٍ تحميل الخطافات…</string>
+    <string name="hook_save_failed">فشل الحفظ: %1$s</string>
+    <string name="hook_status_tripped">متوقف</string>
+    <string name="hook_talk_to_agent">اطلب من الوكيل في المحادثة حذف هذا الخطاف أو إعادة تعيينه أو تعديله.</string>
+    <string name="hook_cleanup_failed">تم الحفظ، لكن لم تُحذف الملفات المزروعة بالكامل وقد تظل مفعّلة.</string>
 </resources>

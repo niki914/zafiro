@@ -23,6 +23,7 @@ android {
             )
         }
     }
+    // WHY: C2 stubs.jar recompiles dynamic/ sources at --release 8; this module's Java 17 classfiles (v61) are rejected by ecj.
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

@@ -11,4 +11,6 @@ sealed interface ApprovalRequest {
     ) : ApprovalRequest
 
     data object ScreenControlConsent : ApprovalRequest
+
+    data object AppPatchConsent : ApprovalRequest
 }

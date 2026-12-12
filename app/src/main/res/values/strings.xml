@@ -228,8 +228,6 @@
     <string name="ui_settings_storage_error_clear_failed">清理失败：%1$s</string>
 
     <!-- Settings Detail Shared -->
-    <string name="ui_todo_page_title">功能正在开发中</string>
-    <string name="ui_todo_page_description">将在后续版本支持，敬请期待。</string>
     <string name="unsaved_changes_dialog_title">有未保存的修改</string>
     <string name="unsaved_changes_dialog_text">确定退出吗？</string>
     <string name="unsaved_changes_dialog_fields_prefix">以下内容尚未保存：</string>
@@ -328,6 +326,10 @@
     <string name="screen_control_consent_body">Zafiro 需要以下权限才能控制屏幕：\n1. 无障碍服务：读取界面、执行点按\n2. 显示在其他应用上层：显示指针指示器\n\n接下来可能会弹出系统授权框或跳转到设置页。</string>
     <string name="screen_control_consent_agree">同意</string>
     <string name="screen_control_consent_deny">拒绝</string>
+    <string name="app_patch_consent_title">高风险授权：动态 Hook</string>
+    <string name="app_patch_consent_body">Agent 将按你的要求编写代码，并把动态 Hook 注入任意应用运行，包括系统应用与 Zafiro 自身。\n\n写错的 Hook 可能让手机无法开机、陷入无限重启，甚至丢失数据。后果自负，变砖概不负责，请提前备份重要数据。\n\nHook 只在 LSPosed 管理器中为目标应用启用作用域后生效。出问题时可用 LSPosed 安全模式自救。</string>
+    <string name="app_patch_consent_agree">同意</string>
+    <string name="app_patch_consent_deny">拒绝</string>
     <string name="execution_rules_field_patterns">规则</string>
     <string name="execution_rules_field_patterns_hint">例如：\brm\s+-rf\b</string>
     <string name="execution_rules_field_patterns_description">每行输入一个关键字或正则表达式，命中任意一条时，拦截该命令。</string>
@@ -857,4 +859,15 @@
     <string name="mcp_service_codemode_warning_title">启用 CodeMode 风险提示</string>
     <string name="mcp_service_codemode_warning_message">将 CodeMode 暴露给外部 MCP 客户端后，调用方可能通过沙箱脚本间接调用当前未在 MCP Service 中开启的其他工具。确定要开启吗？</string>
     <string name="mcp_service_codemode_warning_confirm">仍然开启</string>
+    <string name="ui_settings_section_extensions">扩展</string>
+    <string name="ui_settings_hook">Hook</string>
+    <string name="ui_settings_hook_summary">管理 Agent 为你编写的 Hook</string>
+    <string name="ui_backup_group_hooks">Hook</string>
+    <string name="hook_page_description">管理你的 Hook</string>
+    <string name="hook_page_empty_description">还没有 Hook。去对话里让 Agent 帮你创建。</string>
+    <string name="hook_loading">正在读取 Hook…</string>
+    <string name="hook_save_failed">保存失败：%1$s</string>
+    <string name="hook_status_tripped">已熔断</string>
+    <string name="hook_talk_to_agent">删除、重置或改代码，请在对话里告诉 Agent</string>
+    <string name="hook_cleanup_failed">已保存，但种植文件未能完全删除，可能仍会生效。</string>
 </resources>

@@ -1,4 +1,4 @@
-// githooks:ignore-file monitor-lock 终端进程句柄池采用细粒度监视器锁保障原子状态切换
+// githooks:ignore-file monitor-lock,file-token-limit 终端进程句柄池采用细粒度监视器锁保障原子状态切换；存量大文件待按职责拆分
 package com.niki914.zafiro.chat.agentic.shell
 
 import com.niki914.libterm.OpenResult
@@ -34,6 +34,7 @@ import kotlinx.coroutines.sync.Mutex
 import java.io.File
 import java.util.UUID
 import kotlin.random.Random
+import kotlin.time.Duration.Companion.seconds
 
 object TerminalSessionPool {
     private const val LOG_TAG = "niki914_zafiro_TerminalSessionPool"
@@ -826,7 +827,8 @@ object TerminalSessionPool {
     }
 
     private suspend fun createLibTermRuntimePort(scope: CoroutineScope): TerminalRuntimePort {
-        val context = ContextProvider.await().applicationContext
+        val context = ContextProvider.awaitOrNull(2.seconds)?.applicationContext
+            ?: throw IllegalStateException("Context unavailable after timeout: cannot create terminal runtime")
         return LibTermTerminalRuntimePort(
             runtime = LibTerm.runtime(context = context, scope = scope) {},
         )

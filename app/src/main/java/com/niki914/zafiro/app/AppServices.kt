@@ -5,6 +5,7 @@ import android.content.ComponentName
 import com.niki914.xsettings.XSettings
 import com.niki914.zafiro.api.AgentControl
 import com.niki914.zafiro.api.AgentManager
+import com.niki914.zafiro.api.AppPatchService
 import com.niki914.zafiro.api.McpService
 import com.niki914.zafiro.api.telemetry.Telemetry
 import com.niki914.zafiro.api.util.runCatchingCancellable
@@ -26,6 +27,7 @@ import com.niki914.zafiro.business.remote.TelemetryImpl
 import com.niki914.zafiro.app.env.AndroidDeviceStateProvider
 import com.niki914.zafiro.envcontext.DeviceStateProvider
 import com.niki914.zafiro.mcp.service.McpServiceImpl
+import com.niki914.zafiro.mod.dynamic.AppPatchServiceImpl
 import com.niki914.zafiro.mod.feat.ZafiroAccessibilityService
 import com.niki914.zafiro.repo.SharedHttp
 import com.niki914.zafiro.repo.XRepo
@@ -52,6 +54,7 @@ object AppServices {
         )
         installService<PermissionManager>(permissionManager)
         installService<Screens>(AppScreens)
+        installService<AppPatchService>(AppPatchServiceImpl(application))
         installService<FilesService>(FilesServiceImpl())
         installService<NotificationChannelManager>(NotificationChannelManagerImpl(application))
 

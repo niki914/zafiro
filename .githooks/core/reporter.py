@@ -19,17 +19,34 @@ def print_findings(
     blocking_findings = [f for f in findings if f.severity == Severity.BLOCK.value]
     warning_findings = [f for f in findings if f.severity != Severity.BLOCK.value]
 
-    grouped: dict[str, list[Finding]] = defaultdict(list)
-    for f in findings:
-        grouped[f.path].append(f)
+    blocked_by_path: dict[str, list[Finding]] = defaultdict(list)
+    for f in blocking_findings:
+        blocked_by_path[f.path].append(f)
 
-    for path in sorted(grouped):
-        for f in sorted(grouped[path], key=lambda x: (x.lineno or 0)):
+    for path in sorted(blocked_by_path):
+        for f in sorted(blocked_by_path[path], key=lambda x: (x.lineno or 0)):
             prefix = f"{f.path}:{f.lineno}:" if f.lineno is not None else f"{f.path}:"
-            tag = "阻断" if f.severity == Severity.BLOCK.value else "警告"
-            print(f"{prefix} [{tag}] [{f.category}] {f.rule}: {f.message}")
+            print(f"{prefix} [阻断] [{f.category}] {f.rule}: {f.message}")
             if f.hint:
                 print(f"    → {f.hint}")
+
+    warned_by_rule: dict[str, list[Finding]] = defaultdict(list)
+    for f in warning_findings:
+        warned_by_rule[f.rule].append(f)
+
+    for rule in sorted(warned_by_rule):
+        group = sorted(warned_by_rule[rule], key=lambda x: (x.path, x.lineno or 0))
+        first = group[0]
+        locations = [
+            f"{f.path}:{f.lineno}" if f.lineno is not None else f.path for f in group
+        ]
+        shown = ", ".join(locations[:10])
+        if len(locations) > 10:
+            shown += f" 等 {len(locations)} 处"
+        print(f"[警告] [{first.category}] {rule}: {first.message}（共 {len(group)} 处）")
+        print(f"    位置: {shown}")
+        if first.hint:
+            print(f"    → {first.hint}")
 
     if findings or ignored:
         parts: list[str] = []

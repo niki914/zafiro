@@ -13,7 +13,6 @@ import com.niki914.zafiro.business.notification.AppNotificationChannel
 import com.niki914.zafiro.business.notification.NotificationChannelManager
 import com.niki914.zafiro.repo.XRepo
 import com.niki914.zafiro.service.findService
-import com.niki914.zafiro.service.requireService
 
 object TurnNotificationManager {
 
@@ -70,7 +69,7 @@ object TurnNotificationManager {
         }
 
         val context =
-            app ?: runCatching { requireService<ApplicationService>().getApplication() }.getOrNull()
+            app ?: findService<ApplicationService>()?.getApplication()
             ?: return
         val titleRes = ResidentNotificationBuilder.resolveTitleResId(state)
         val title = context.getString(titleRes)

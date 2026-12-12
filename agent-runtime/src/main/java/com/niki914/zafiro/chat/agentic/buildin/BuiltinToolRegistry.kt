@@ -1,5 +1,6 @@
 package com.niki914.zafiro.chat.agentic.buildin
 
+import com.niki914.zafiro.chat.agentic.buildin.impl.AppPatchBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.CodeModeBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.ExecutePythonBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.FindInstalledAppsBuiltin
@@ -37,6 +38,7 @@ class BuiltinToolRegistry(
                 MemoryBuiltin(),
                 NotifyBuiltin(),
                 LoadSkillBuiltin(),
+                AppPatchBuiltin(),
                 ShellBuiltin(),
                 SshBuiltin(),
                 FindInstalledAppsBuiltin(),

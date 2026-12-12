@@ -8,6 +8,7 @@ import com.niki914.zafiro.app.conversation.ConversationEntryEntity
 import com.niki914.zafiro.app.conversation.ConversationRepo
 import com.niki914.zafiro.repo.SkillApi
 import com.niki914.zafiro.repo.SkillPathResolver
+import com.niki914.zafiro.mod.dynamic.HookStore
 import com.niki914.zafiro.repo.XRepo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -24,6 +25,7 @@ internal object BackupLiveSource {
         val includeExecutionRules = BackupGroup.ExecutionRules in groups
         val includeTakeoverRules = BackupGroup.TakeoverRules in groups
         val includeMaskingRules = BackupGroup.MaskingRules in groups
+        val includeHooks = BackupGroup.Hooks in groups
 
         val (conversations, entries) = if (includeConversations) {
             val table = ConversationRepo.readConsistentForBackup()
@@ -34,73 +36,22 @@ internal object BackupLiveSource {
         val skillsRoot = File(context.filesDir, SkillApi.SKILLS_DIR_NAME)
         val imageRoot = File(context.filesDir, IMAGE_CACHE_DIR)
         BackupSnapshot(
-            appStateJson = if (includeConfig || includeConversations) {
-                XRepo.readJson(StoreDescriptorRegistry.APP_STATE_ID)
-            } else {
-                "{}"
-            },
-            uiStylesJson = if (includeConfig) {
-                XRepo.readJson(StoreDescriptorRegistry.UI_STYLES_ID)
-            } else {
-                "{}"
-            },
-            modelsJson = if (includeConfig) {
-                XRepo.readJson(StoreDescriptorRegistry.LLM_CONFIGS_ID)
-            } else {
-                "{}"
-            },
-            memoryJson = if (includeConversations) {
-                XRepo.readJson(StoreDescriptorRegistry.AGENT_MAIN_MEMORY_ID)
-            } else {
-                "{}"
-            },
-            mcpServersJson = if (includeTools) {
-                XRepo.readJson(StoreDescriptorRegistry.TOOLS_MCP_SERVERS_ID)
-            } else {
-                "{}"
-            },
-            mcpServiceJson = if (includeTools) {
-                XRepo.readJson(StoreDescriptorRegistry.TOOLS_MCP_SERVICE_ID)
-            } else {
-                "{}"
-            },
-            builtinToolsJson = if (includeTools) {
-                XRepo.readJson(StoreDescriptorRegistry.TOOLS_BUILTIN_ID)
-            } else {
-                "{}"
-            },
-            pyToolsJson = if (includeTools) {
-                XRepo.readJson(StoreDescriptorRegistry.TOOLS_PY_ID)
-            } else {
-                "{}"
-            },
-            textActionsJson = if (includeTools) {
-                XRepo.readJson(StoreDescriptorRegistry.TOOLS_TEXT_ACTIONS_ID)
-            } else {
-                "{}"
-            },
-            quickPromptsJson = if (includeTools) {
-                XRepo.readJson(StoreDescriptorRegistry.PROMPTS_QUICK_ID)
-            } else {
-                "{}"
-            },
-            executionRulesJson = if (includeExecutionRules) {
-                XRepo.readJson(StoreDescriptorRegistry.RULES_EXECUTION_ID)
-            } else {
-                "{}"
-            },
-            takeoverRulesJson = if (includeTakeoverRules) {
-                XRepo.readJson(StoreDescriptorRegistry.RULES_TAKEOVER_ID)
-            } else {
-                "{}"
-            },
-            maskingRulesJson = if (includeMaskingRules) {
-                XRepo.readJson(StoreDescriptorRegistry.RULES_MASKING_ID)
-            } else {
-                "{}"
-            },
+            appStateJson = readJsonIf(includeConfig || includeConversations, StoreDescriptorRegistry.APP_STATE_ID),
+            uiStylesJson = readJsonIf(includeConfig, StoreDescriptorRegistry.UI_STYLES_ID),
+            modelsJson = readJsonIf(includeConfig, StoreDescriptorRegistry.LLM_CONFIGS_ID),
+            memoryJson = readJsonIf(includeConversations, StoreDescriptorRegistry.AGENT_MAIN_MEMORY_ID),
+            mcpServersJson = readJsonIf(includeTools, StoreDescriptorRegistry.TOOLS_MCP_SERVERS_ID),
+            mcpServiceJson = readJsonIf(includeTools, StoreDescriptorRegistry.TOOLS_MCP_SERVICE_ID),
+            builtinToolsJson = readJsonIf(includeTools, StoreDescriptorRegistry.TOOLS_BUILTIN_ID),
+            pyToolsJson = readJsonIf(includeTools, StoreDescriptorRegistry.TOOLS_PY_ID),
+            textActionsJson = readJsonIf(includeTools, StoreDescriptorRegistry.TOOLS_TEXT_ACTIONS_ID),
+            quickPromptsJson = readJsonIf(includeTools, StoreDescriptorRegistry.PROMPTS_QUICK_ID),
+            executionRulesJson = readJsonIf(includeExecutionRules, StoreDescriptorRegistry.RULES_EXECUTION_ID),
+            takeoverRulesJson = readJsonIf(includeTakeoverRules, StoreDescriptorRegistry.RULES_TAKEOVER_ID),
+            maskingRulesJson = readJsonIf(includeMaskingRules, StoreDescriptorRegistry.RULES_MASKING_ID),
             skillsStatusJson = if (includeSkills) readStatus(skillsRoot) else EMPTY_STATUS,
             skills = if (includeSkills) readSkills(context, skillsRoot) else emptyList(),
+            hooks = if (includeHooks) readHooks(HookStore(File(context.filesDir, "dynamic_hooks")).hooksDir) else emptyList(),
             conversations = conversations,
             entries = entries,
             readImage = { path -> readCachedImage(imageRoot, path) },
@@ -108,6 +59,9 @@ internal object BackupLiveSource {
             pyDownloadFileDir = File(context.filesDir, "downloads/py_download_file").absolutePath,
         )
     }
+
+    private suspend fun readJsonIf(include: Boolean, id: String): String =
+        if (include) XRepo.readJson(id) else "{}"
 
     private fun readStatus(skillsRoot: File): String {
         val root = tryOrNull { skillsRoot.canonicalFile } ?: return EMPTY_STATUS
@@ -120,7 +74,7 @@ internal object BackupLiveSource {
         return SkillPathResolver(skillsRoot).scanSkillFiles().map { resolved ->
             SkillSnapshot(
                 id = resolved.id,
-                files = readSkillFiles(resolved.skillDir),
+                files = readFileTree(resolved.skillDir),
                 bundledSkillMd = bundledSkill(context, resolved.id),
             )
         }
@@ -133,7 +87,26 @@ internal object BackupLiveSource {
         }
     }
 
-    private fun readSkillFiles(dir: File): Map<String, ByteArray> {
+    private fun readHooks(hooksRoot: File): List<HookSuiteSnapshot> {
+        val root = tryOrNull { hooksRoot.canonicalFile } ?: return emptyList()
+        if (!root.isDirectory) return emptyList()
+        val dirs = tryOrNull { root.listFiles()?.sortedBy { it.name } } ?: return emptyList()
+        return dirs.mapNotNull { dir ->
+            if (!HookStore.isValidSuiteName(dir.name)) return@mapNotNull null
+            val suiteDir = tryOrNull { dir.canonicalFile } ?: return@mapNotNull null
+            if (!suiteDir.isDirectory || !staysInside(root, suiteDir)) return@mapNotNull null
+            val manifest = File(suiteDir, HookStore.MANIFEST_FILE_NAME)
+            if (!manifest.isFile) return@mapNotNull null
+            val manifestBytes = tryOrNull { manifest.readBytes() } ?: return@mapNotNull null
+            val files = linkedMapOf(HookStore.MANIFEST_FILE_NAME to manifestBytes)
+            readFileTree(File(suiteDir, HookStore.SRC_DIR_NAME)).forEach { (relative, bytes) ->
+                files["${HookStore.SRC_DIR_NAME}/$relative"] = bytes
+            }
+            HookSuiteSnapshot(name = dir.name, files = files)
+        }
+    }
+
+    private fun readFileTree(dir: File): Map<String, ByteArray> {
         val root = tryOrNull { dir.canonicalFile } ?: return emptyMap()
         val out = linkedMapOf<String, ByteArray>()
         val files = tryOrNull {

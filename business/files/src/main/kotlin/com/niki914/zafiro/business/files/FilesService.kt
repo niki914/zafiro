@@ -30,8 +30,8 @@ interface FilesService {
 // WHY: main-process only because PermissionManager is registered only in the main process.
 class FilesServiceImpl : FilesService {
 
-    private val permissions: PermissionManager = requireService()
-    private val appService: ApplicationService = requireService()
+    private val permissions: PermissionManager get() = requireService()
+    private val appService: ApplicationService get() = requireService()
 
     override fun resolve(uri: String): FileRef? {
         val parsedUri = Uri.parse(uri)
