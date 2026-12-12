@@ -72,6 +72,7 @@ object DynamicDexLoader {
                 lpparam = lpparam,
                 eventTransport = eventTransport
             )
+            val source = if (bundle.fromLocalFile) "local_file" else "content_provider"
             try {
                 val dexLoader = InMemoryDexClassLoader(
                     ByteBuffer.wrap(bundle.dexBytes),
@@ -80,18 +81,18 @@ object DynamicDexLoader {
                 val entryClazz = dexLoader.loadClass(bundle.entryClass)
                 val instance = entryClazz.getDeclaredConstructor().newInstance() as DynamicHook
                 instance.onLoad(api)
-                api.emitBoot(versionCode)
+                api.emitBoot(versionCode, source)
                 if (bundle.fromLocalFile) {
                     localTransport.onBundleLoaded(bundle.bundleId)
                 }
                 Logger.i(
                     LOG_TAG,
-                    "loaded bundle=${bundle.bundleId} entry=${bundle.entryClass} pkg=${lpparam.packageName}"
+                    "loaded bundle=${bundle.bundleId} entry=${bundle.entryClass} pkg=${lpparam.packageName} source=$source"
                 )
             } catch (t: Throwable) {
                 Logger.e(
                     LOG_TAG,
-                    "failed loading bundle=${bundle.bundleId} pkg=${lpparam.packageName}",
+                    "failed loading bundle=${bundle.bundleId} pkg=${lpparam.packageName} source=$source",
                     t
                 )
                 api.emitLoadError("onLoad:${bundle.entryClass}", t)

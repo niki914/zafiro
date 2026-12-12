@@ -242,12 +242,12 @@ internal class DynamicHookApiImpl(
     override fun dump(obj: Any?, maxDepth: Int): String =
         DynamicHookHelpers.renderDump(obj, maxDepth)
 
-    fun emitBoot(versionCode: Long) {
+    fun emitBoot(versionCode: Long, source: String) {
         emitRaw(
             type = HookEventType.BOOT,
             tag = "boot",
             message = "loaded",
-            payloadJson = """{"versionCode":$versionCode}"""
+            payloadJson = """{"versionCode":$versionCode,"source":"$source"}"""
         )
     }
 
