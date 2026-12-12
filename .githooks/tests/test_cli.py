@@ -27,7 +27,7 @@ class CliResolutionTest(unittest.TestCase):
         self.assertIn("dir-file-count", rules)
         self.assertIn("dir-nesting-depth", rules)
         self.assertIn("module-file-count", rules)
-        self.assertEqual(len(rules), 20)
+        self.assertEqual(len(rules), 22)
 
     def test_category_filter_limits_rules(self):
         rules = resolve_active_rules(["ui"], None)
@@ -55,6 +55,8 @@ class CliResolutionTest(unittest.TestCase):
                 "monitor-lock",
                 "uncancellable-run-catching",
                 "run-catching-require-service",
+                "ctor-service-default",
+                "eager-service-member",
                 "bare-catch",
                 "log-api",
                 "log-tag",
@@ -79,7 +81,7 @@ class CliResolutionTest(unittest.TestCase):
     def test_code_wrapper_rules_resolve_only_code_rules(self):
         from check import RULE_NAMES
         rules = resolve_active_rules(None, [",".join(RULE_NAMES)])
-        self.assertEqual(len(rules), 13)
+        self.assertEqual(len(rules), 15)
         self.assertIn("no-comment", rules)
         self.assertNotIn("strings-alignment", rules)
         self.assertNotIn("verbose-ui", rules)
@@ -105,6 +107,32 @@ class CliResolutionTest(unittest.TestCase):
 
         res = check_code_files(files, candidates, {"no-comment", "legacy-comment"})
         self.assertEqual(res.findings, [])
+
+
+class WarnDedupePrintTest(unittest.TestCase):
+    def test_warn_findings_print_once_per_rule(self):
+        import io
+        from contextlib import redirect_stdout
+
+        from core.models import Finding
+        from core.reporter import print_findings
+
+        findings = [
+            Finding("a.kt", 3, "ctor-service-default", "safety", "warn", "msg", "hint-text"),
+            Finding("b.kt", 7, "ctor-service-default", "safety", "warn", "msg", "hint-text"),
+            Finding("a.kt", 9, "ctor-service-default", "safety", "warn", "msg", "hint-text"),
+        ]
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = print_findings(findings, 0)
+        text = out.getvalue()
+        self.assertEqual(code, 0)
+        self.assertEqual(text.count("ctor-service-default"), 1)
+        self.assertEqual(text.count("hint-text"), 1)
+        self.assertIn("a.kt:3", text)
+        self.assertIn("b.kt:7", text)
+        self.assertIn("a.kt:9", text)
+        self.assertIn("共 3 处", text)
 
 
 if __name__ == "__main__":
