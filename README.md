@@ -36,7 +36,7 @@ Zafiro is more than just a chatbot—it can perform tasks across apps through Ph
 
 ### Demo
 
-https://github.com/user-attachments/assets/84caf72d-9ed0-424f-a9a2-564c3bc02746
+https://github.com/user-attachments/assets/88f0217d-9543-417b-9641-4e5e78a05a30
 
 <p align="middle">
   <img src="https://github.com/niki914/zafiro/blob/main/res/screenshots/1.png?raw=true" width="13%" />

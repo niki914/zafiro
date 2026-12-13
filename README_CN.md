@@ -36,7 +36,7 @@ Zafiro 不仅仅是一个聊天机器人——它可以通过 Phone-Use 跨应�
 
 ### Demo
 
-https://github.com/user-attachments/assets/e82f2546-9120-47f5-b40c-908c3c6e6f5b
+https://github.com/user-attachments/assets/4e8ca8cd-87db-4c41-9804-42c254d71ea7
 
 <p align="middle">
   <img src="https://github.com/niki914/zafiro/blob/main/res/screenshots/1.png?raw=true" width="13%" />
