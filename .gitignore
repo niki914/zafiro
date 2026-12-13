@@ -56,3 +56,4 @@ pnpm-debug.log*
 media/
 nexus-res/
 *.mp4
+.tmp/
