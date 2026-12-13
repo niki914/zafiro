@@ -17,7 +17,7 @@ Zafiro compiles multi-file Java 8 sources on-device into a single `.dex` and loa
 
 1. **Recon**: Confirm target package name, exact class/method/field names, and process name — from known framework APIs if the request is simple, otherwise from your reverse-engineering MCP (see Scope).
 2. **Scaffold**: Call `app_patch(operation="create", name="<slug>", targets=["com.example.app"])` (use `{"package_name": "...", "include_sub_processes": true}` when sub-processes are involved). Record `src_dir` and `events_dir` from the reply. Suites start `enabled=true`.
-3. **Write Java**: Use `execute_python` to create or update `.java` files under `src_dir` (Python avoids shell quoting/escaping corruption).
+3. **Write Java**: Use `write`/`edit`/`python` for updating Java files.
 4. **Build**: Call `app_patch(operation="build", name="<slug>")`. Fix any `src/...:line:col` diagnostics and rebuild until `build` succeeds. A successful build automatically clears any prior crash-loop trip for that suite.
 5. **Cold-start target** (load `phone-use` first): force-stop, then relaunch the app on a virtual display so `Application.attachBaseContext` pulls the new DEX without hijacking the user's main screen:
    - `shell(identity="shizuku", command="am force-stop com.example.app")` — the default `user` identity is Zafiro's own UID and cannot stop other apps; use `identity="root"` when Shizuku is unavailable. Identity is fixed per session, so set it on the creating call.
@@ -37,7 +37,7 @@ dynamic_hooks/
 ├── hooks/
 │   └── <suite-name>/               # slug: [a-zA-Z0-9][a-zA-Z0-9_-]{0,63}
 │       ├── hook.json               # manifest (name, description, targets, stage, enabled); manage via app_patch
-│       ├── src/                    # Java source tree (package paths); read/write via execute_python
+│       ├── src/                    # Java source tree (package paths); create via `write`, fix via `edit`
 │       └── build/                  # compiler-managed (read-only)
 │           ├── classes.dex         # compiled single DEX loaded at target cold start
 │           └── build_state.json    # SHA-256 sourceHash, toolchainFingerprint, entryClass, dexSizeBytes

@@ -5,10 +5,10 @@ description: Read or change Zafiro's own settings by editing the JSON files in i
 
 # Zafiro config
 
-Zafiro keeps its settings as plain JSON files in its own sandbox. There is no config
-tool and no API: you read and write those files directly with `execute_python` or
-`shell`. This skill gives you the file map, the shape of each file, the rules that
-keep you from damaging user data, and how long a change takes to take effect.
+Zafiro keeps its settings as plain JSON files in its own sandbox — no config tool,
+no API. Targeted change: read the exact text first (read-only print via
+`execute_python`/`shell`), then `edit` on it. Bulk/structural change you are
+confident about: python, still read-first. No `edit` enabled: python, read-first.
 
 ## Where the settings live
 
@@ -40,8 +40,7 @@ the file for the first time is normal and correct.
 | `agents/<id>/memory.json` | one agent's saved memories | `{"memories":[{id,content,created_at,updated_at}]}` |
 | `llm/saved_configs.json` | saved model configs and the active one | `{"active_id":"...","prompt":"...","configs":[{id,name,provider,endpoint,api_key,model,protocol,supports_images,proxy,thinking_level,max_tokens,context_window_tokens,created_at,updated_at}]}` |
 
-Read a file before you change it. Never invent fields — copy the shape you actually
-saw, and keep every key you are not deliberately changing.
+Read before changing; never invent fields. `oldText` must quote that read verbatim.
 
 ## Two rules you must not skip
 
@@ -63,17 +62,17 @@ read enters this conversation and therefore goes to the model provider.
   key or token must change, tell the user to edit it themselves in the Zafiro settings
   UI, then carry on with whatever part of the task does not need it.
 
-### 2. Write to a temp file, verify, then replace
+### 2. Targeted: `edit`. Bulk: python via temp file
 
-Never edit a settings file in place. A half-written JSON file can make Zafiro fail to
-start. Write the whole document beside the original as `<name>__tmp.json` in the same
-directory, read it back and confirm it parses and has the shape you intended, then
-replace the original in one atomic step so Zafiro never sees a partial file. Do not
-stream a file and close it in place, and do not truncate and rewrite.
+- **`edit`:** quote `oldText` from your read; small, single-purpose. On secret-holding
+  files, mask first (rule 1), keep `oldText` off secret values. After: re-read,
+  confirm it parses and shows the change; if broken, restore what you read and say so.
+- **Bulk/structural (python):** print/load the original first — never rewrite from a
+  guessed shape. Write beside the original as `<name>__tmp.json`, verify it parses
+  with the intended shape, then replace atomically. Verification fails: delete the
+  temp, original untouched. Never dump in place on this path.
 
-Always leave the file a valid JSON document: if it parsed before your change, it must
-parse after. If your verification fails, delete the temp file and leave the original
-untouched.
+Either way the file must parse after, as it did before.
 
 ## When a change takes effect
 
@@ -102,5 +101,5 @@ that a restart is needed, hand the decision over, and stop there.
   not numbers — an empty string means "not set, use the default". Do not convert them.
 - Deleting an entry from `tools/text_actions.json` is permanent; unlike some other
   defaults it is not restored.
-- Prefer `execute_python` over `shell` here: JSON handling in Python is safer, and it
-  avoids shell quoting bugs around regex patterns, which contain backslashes.
+- Reading via python/shell is fine; writing blind is the risk. When python writes,
+  prefer it over shell (JSON safety, regex backslashes).

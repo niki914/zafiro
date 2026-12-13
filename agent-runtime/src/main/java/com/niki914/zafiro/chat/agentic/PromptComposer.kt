@@ -226,7 +226,8 @@ class PromptComposer {
                     "Skills come first: when you learn something while doing a task — a " +
                     "procedure, a pitfall, or the user's preferences and corrections " +
                     "for that kind of work — save it in a SKILL.md under the skills " +
-                    "directory using execute_python or shell (see the skill-creator skill), " +
+                    "directory using the write/edit/execute_python/shell " +
+                    "(see the skill-creator skill), " +
                     "where it loads only when relevant. " +
                     "Memory is the narrow exception for durable facts that apply to EVERY " +
                     "session regardless of task: who the user is, language preferences, environment details, " +

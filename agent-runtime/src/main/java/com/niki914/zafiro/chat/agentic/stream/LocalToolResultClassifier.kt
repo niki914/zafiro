@@ -25,6 +25,8 @@ data class ParsedToolResult(
 
     companion object {
         private val TEXT_RESULT_TOOL_NAMES = setOf(
+            "edit",
+            "write",
             "app_patch",
             "execute_python",
             "load_skill",

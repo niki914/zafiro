@@ -22,13 +22,19 @@ internal object CodeModeToolCatalogAdapter {
     private const val NAMESPACE_BUILTIN = "builtin"
     private const val NAMESPACE_CUSTOM_PY = "custom_py"
 
+    // WHY: write/edit 是常驻直调工具，不进 codemode 目录（避免脚本内批量落盘绕过直调面的可见性）。
+    private val CODEMODE_EXCLUDED_LOCAL_NAMES = setOf("codemode", "write", "edit")
+
     fun build(
         toolRegistry: ToolRegistry,
         isCustomPyTool: (String) -> Boolean,
         tenantContext: AgentTenantContext?,
     ): CodeModeCatalogBundle {
         val registeredTools = toolRegistry.snapshot()
-            .filter { it.descriptor.exposure != ToolExposure.ModelOnly && it.descriptor.name != "codemode" }
+            .filter {
+                it.descriptor.exposure != ToolExposure.ModelOnly &&
+                    !(it.descriptor.kind is ToolKind.Local && it.descriptor.name in CODEMODE_EXCLUDED_LOCAL_NAMES)
+            }
 
         val mcpServers = linkedSetOf<String>()
         var hasBuiltin = false

@@ -6,6 +6,7 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Terminal
@@ -38,6 +39,7 @@ object ToolPresentation {
     private val Phone = Icons.Rounded.PhoneAndroid
     private val OpenInNew = Icons.AutoMirrored.Filled.OpenInNew
     private val ImageTool = Icons.Filled.Image
+    private val Pen = Icons.Filled.Edit
 
     // WHY: retains historical phone-use tool IDs so persisted conversations render with the right icon and label.
     val PHONE_USE_TOOLS = setOf(
@@ -65,6 +67,7 @@ object ToolPresentation {
         name == "codemode" || name.contains("shell", ignoreCase = true) || name.contains("ssh", ignoreCase = true) ->
             IconSource.Vector(TerminalIcon)
         name == "view_image" -> IconSource.Vector(ImageTool)
+        name == "write" || name == "edit" -> IconSource.Vector(Pen)
         name.contains("skill", ignoreCase = true) -> IconSource.Vector(Skill)
         else -> IconSource.Vector(Default)
     }
