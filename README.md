@@ -32,11 +32,11 @@
 
 Zafiro is an intelligent [BYOK](https://www.ibm.com/think/topics/byok) Agent with elegant UI design, running on Android.
 
-Zafiro is more than just a chatbot—it can perform tasks across apps through Phone-Use, with full support for Skills, MCP, and memory. It can also run Shell and Python 3 natively and wrap tools on its own to perform tasks such as web search and file downloads, or connect to a remote dev machine via SSH.
+Zafiro is more than just a chatbot—it can perform tasks across apps through Phone-Use, with full support for Skills, MCP, and memory. It can also run Shell and Python 3 natively and wrap tools on its own to perform tasks such as web search and file downloads, or connect to a remote dev machine via SSH. It can even write Xposed code for your apps and have it take effect immediately.
 
 ### Demo
 
-https://github.com/user-attachments/assets/c2c8ffac-1609-4b98-a624-c65b93990435
+https://github.com/user-attachments/assets/84caf72d-9ed0-424f-a9a2-564c3bc02746
 
 <p align="middle">
   <img src="https://github.com/niki914/zafiro/blob/main/res/screenshots/1.png?raw=true" width="13%" />
@@ -50,7 +50,7 @@ https://github.com/user-attachments/assets/c2c8ffac-1609-4b98-a624-c65b93990435
 
 ## Installation
 
-[Download here](https://github.com/niki914/zafiro/releases/latest) or [build from source](#build-from-source)
+[Download here](https://github.com/niki914/zafiro/releases/latest/download/zafiro-release.apk) or [build from source](#build-from-source)
 
 ## Core Capabilities
 
@@ -58,6 +58,7 @@ https://github.com/user-attachments/assets/c2c8ffac-1609-4b98-a624-c65b93990435
 
 - **Out-of-the-Box** - built-in BYOK support for OpenAI, Anthropic, Google Gemini, DeepSeek, OpenRouter, etc.
 - **Extend as Needed** - full support for Skills, MCP, memory and a workspace — extend it your way
+- **CodeMode** - advanced progressive tool discovery on demand and chained tool calls, at lower cost
 - **Safety & Privacy** - sensitive data masking and per-command safety checks
 - **Agentic** - inspect context window usage, rewind, fork, "/" recommendations and more
 - **Local-first** - keep your sessions local with safe backup & restore
@@ -66,12 +67,13 @@ https://github.com/user-attachments/assets/c2c8ffac-1609-4b98-a624-c65b93990435
 ### Phone-Use
 
 - **Screen Interaction** - open apps, pick music, order food — all done for you, in the background
-- **Visual Screen** - a mini screen shows every step Zafiro takes
+- **Virtual Display ([Shizuku](https://github.com/rikkaapps/shizuku) required)** - tasks run silently in the background while your foreground stays untouched
 - **Stability** - leverages a11y trees, screenshots and many other ways to get the job done
 
 ### Tooling
 
 - **Shell & SSH** - run shell commands and connect to a machine like [Termux](https://github.com/termux/termux-app)
+- **Dynamic Hooks (Root required)** - write Xposed code for your apps to easily remove ads and customize as needed
 - **Python** - run Python 3 natively on your device
 - **Quick text actions** - let Zafiro handle tasks for you in just one click
 - **Android** - send notifications, launch apps, and open URLs smoothly
@@ -83,7 +85,7 @@ https://github.com/user-attachments/assets/c2c8ffac-1609-4b98-a624-c65b93990435
 - **Multilingual Support** - English, 中文, 日本語, Español, Русский and RTL languages
 - **Background Interaction** - sleek floating bubble and notification tray UI to follow up on every task
 
-## Voice Assistant Takeover (Root required)
+### Voice Assistant Takeover (Root required)
 
 Through the [LSPosed](https://github.com/lsposed/lsposed) framework, Zafiro can take over your system voice assistant — wake Breeno or XiaoAi, and Zafiro answers the questions.
 
@@ -185,6 +187,8 @@ keytool -genkeypair -v -keystore my-release.jks \
 ├── xposed-api/          # Xposed event types, shared constants (shared by main app and host process)
 ├── xposed-runtime/      # Xposed runtime, hook base classes
 └── libs/
+    ├── codemode/        # CodeMode sandbox (QuickJS) and progressive tool discovery engine
+    ├── dex-compiler/    # On-device dex compiler (Java sources compiled to dex instantly)
     ├── logging/         # Logging library
     ├── okia/            # Okia Agent runtime base library
     ├── shizuku/         # Shizuku privileged API bindings & display service encapsulation

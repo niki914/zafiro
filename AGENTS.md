@@ -32,6 +32,8 @@
 ├── xposed-api/          # Xposed 事件类型、共享常量（主应用与宿主进程共享）
 ├── xposed-runtime/      # Xposed 运行时、Hook 基类
 └── libs/
+    ├── codemode/        # CodeMode 沙箱（QuickJS）与工具渐进式发现引擎
+    ├── dex-compiler/    # 设备上 Dex 编译器（Java 源码即时编译为 dex）
     ├── logging/         # 日志库
     ├── okia/            # Okia Agent 运行时基础库
     ├── shizuku/         # Shizuku 提权绑定与特权服务封装

@@ -32,11 +32,11 @@
 
 Zafiro 是一个运行在 Android 上的智能 [BYOK](https://www.ibm.com/think/topics/byok) Agent，拥有优雅的 UI 设计。
 
-Zafiro 不仅仅是一个聊天机器人——它可以通过 Phone-Use 跨应用执行任务，并完整支持 Skills、MCP 和记忆。它还可以原生运行 Shell 与 Python 3，并自行封装工具来执行网络搜索和文件下载等任务，或通过 SSH 连接到远程开发机。
+Zafiro 不仅仅是一个聊天机器人——它可以通过 Phone-Use 跨应用执行任务，并完整支持 Skills、MCP 和记忆。它还可以原生运行 Shell 与 Python 3，并自行封装工具来执行网络搜索和文件下载等任务，或通过 SSH 连接到远程开发机。它甚至能为你的 App 编写 Xposed 代码并立即生效。
 
 ### Demo
 
-https://github.com/user-attachments/assets/c2c8ffac-1609-4b98-a624-c65b93990435
+https://github.com/user-attachments/assets/e82f2546-9120-47f5-b40c-908c3c6e6f5b
 
 <p align="middle">
   <img src="https://github.com/niki914/zafiro/blob/main/res/screenshots/1.png?raw=true" width="13%" />
@@ -50,7 +50,7 @@ https://github.com/user-attachments/assets/c2c8ffac-1609-4b98-a624-c65b93990435
 
 ## 安装
 
-[在此下载](https://github.com/niki914/zafiro/releases/latest) 或 [从源码构建](#从源码构建)
+[在此下载](https://github.com/niki914/zafiro/releases/latest/download/zafiro-release.apk) 或 [从源码构建](#从源码构建)
 
 ## 核心能力
 
@@ -58,6 +58,7 @@ https://github.com/user-attachments/assets/c2c8ffac-1609-4b98-a624-c65b93990435
 
 - **开箱即用** - 对 OpenAI、Anthropic、Google Gemini、DeepSeek、OpenRouter 等提供 BYOK 支持
 - **随心扩展** - 完整支持 Skills、MCP、记忆与工作区
+- **CodeMode** - 先进的工具按需渐进式发现和链式工具调用，花销更低
 - **安全与隐私** - 敏感数据脱敏与逐条命令安全检查
 - **Agentic** - 查看上下文窗口占用、回退、分支、"/" 推荐等
 - **本地优先** - 会话保留在本地，提供安全的备份与恢复
@@ -66,12 +67,13 @@ https://github.com/user-attachments/assets/c2c8ffac-1609-4b98-a624-c65b93990435
 ### Phone-Use
 
 - **屏幕交互** - 打开应用、挑选音乐、点外卖——在后台为你完成一切
-- **虚拟屏幕** - 迷你屏幕显示 Zafiro 执行的每一步
+- **虚拟屏幕（需要 [Shizuku](https://github.com/rikkaapps/shizuku)）** - 在后台静默执行任务，前台一切如常
 - **稳定性** - 利用无障碍树和截图等一切手段完成任务
 
 ### 工具
 
 - **Shell 与 SSH** - 运行 Shell 命令或连上你的 [Termux](https://github.com/termux/termux-app)
+- **动态 Hook（需要 Root）** - 为你的 App 编写 Xposed 代码，轻松实现去广告、定制需要
 - **Python** - 在设备上原生运行 Python 3
 - **快捷文本操作** - 一键让 Zafiro 为你处理任务
 - **Android** - 流畅地发送通知、启动应用和打开 URL
@@ -83,7 +85,7 @@ https://github.com/user-attachments/assets/c2c8ffac-1609-4b98-a624-c65b93990435
 - **多语言支持** - English、中文、日本語、Español、Русский 以及 RTL 语言
 - **后台交互** - 流畅的悬浮气泡与通知栏 UI，便于跟进每个进展
 
-## 语音助手接管（需要 Root）
+### 语音助手接管（需要 Root）
 
 通过 [LSPosed](https://github.com/lsposed/lsposed) 框架，Zafiro 可以接管系统语音助手——唤醒 Breeno 或 XiaoAi，由 Zafiro 回答你的问题。
 
@@ -185,6 +187,8 @@ keytool -genkeypair -v -keystore my-release.jks \
 ├── xposed-api/          # Xposed 事件类型、共享常量（主应用与宿主进程共享）
 ├── xposed-runtime/      # Xposed 运行时、Hook 基类
 └── libs/
+    ├── codemode/        # CodeMode 沙箱（QuickJS）与工具渐进式发现引擎
+    ├── dex-compiler/    # 设备上 Dex 编译器（Java 源码即时编译为 dex）
     ├── logging/         # 日志库
     ├── okia/            # Okia Agent 运行时基础库
     ├── shizuku/         # Shizuku 特权 API 绑定与显示服务封装
