@@ -8,6 +8,7 @@ import com.niki914.xposed.api.dynamic.DynamicHook
 import com.niki914.xposed.api.dynamic.DynamicHookApi
 import com.niki914.xposed.api.dynamic.HookCallback
 import dalvik.system.InMemoryDexClassLoader
+import java.lang.reflect.Member
 import java.nio.ByteBuffer
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -181,6 +182,12 @@ class DexCompilerDeviceTest {
         override fun hookConstructor(className: String?, paramTypes: Array<Any?>?, callback: HookCallback?): Runnable =
             Runnable {}
 
+        override fun hookAllConstructors(className: String?, callback: HookCallback?): Runnable =
+            Runnable {}
+
+        override fun hookMember(member: Member?, callback: HookCallback?): Runnable =
+            Runnable {}
+
         override fun findClass(className: String): Class<*>? = null
         override fun callMethod(target: Any?, methodName: String, vararg args: Any?): Any? = null
         override fun callStaticMethod(className: String, methodName: String, vararg args: Any?): Any? = null
@@ -193,6 +200,7 @@ class DexCompilerDeviceTest {
         override fun packageName(): String = "com.test.target"
         override fun processName(): String = "com.test.target"
         override fun classLoader(): ClassLoader = javaClass.classLoader!!
+        override fun withClassLoader(classLoader: ClassLoader?): DynamicHookApi = this
         override fun log(message: String) {
             logs.add(message)
         }

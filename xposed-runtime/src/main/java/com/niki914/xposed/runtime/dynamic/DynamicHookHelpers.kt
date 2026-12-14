@@ -10,7 +10,12 @@ import java.util.concurrent.atomic.AtomicLong
 
 sealed interface ParamTypeResolution {
     data class Success(val classes: Array<Class<*>>) : ParamTypeResolution
-    data class Failure(val index: Int, val rawValue: String, val reason: String) : ParamTypeResolution
+    data class Failure(
+        val index: Int,
+        val rawValue: String,
+        val reason: String,
+        val isClassNotFound: Boolean = false
+    ) : ParamTypeResolution
 }
 
 internal object DynamicHookHelpers {
@@ -20,6 +25,8 @@ internal object DynamicHookHelpers {
     private const val MAX_COLLECTION_ITEMS = 16
     private const val MAX_FIELDS_PER_OBJECT = 24
     private const val MAX_CANDIDATE_SIGNATURES = 20
+    private const val MAX_CLASSLOADER_DEPTH = 6
+    private const val MAX_CLASSLOADER_NODE_CHARS = 180
 
     private val primitiveTypes: Map<String, Class<*>> = mapOf(
         "boolean" to Boolean::class.javaPrimitiveType!!,
@@ -47,9 +54,11 @@ internal object DynamicHookHelpers {
 
     fun resolveParamTypes(
         paramTypes: Array<out Any?>?,
-        classLoader: ClassLoader
+        classLoader: ClassLoader,
+        fallbackClassLoader: ClassLoader? = null,
+        tertiaryClassLoader: ClassLoader? = null
     ): ParamTypeResolution {
-        if (paramTypes == null || paramTypes.isEmpty()) {
+        if (paramTypes.isNullOrEmpty()) {
             return ParamTypeResolution.Success(emptyArray())
         }
         val resolved = Array<Class<*>>(paramTypes.size) { Any::class.java }
@@ -58,12 +67,18 @@ internal object DynamicHookHelpers {
             when (element) {
                 is Class<*> -> resolved[index] = element
                 is String -> {
-                    val clazz = resolveTypeName(element.trim(), classLoader)
+                    val clazz = resolveTypeName(
+                        element.trim(),
+                        classLoader,
+                        fallbackClassLoader,
+                        tertiaryClassLoader
+                    )
                     if (clazz == null) {
                         return ParamTypeResolution.Failure(
                             index = index,
                             rawValue = element,
-                            reason = "Class not found for type name"
+                            reason = "Class not found for type name",
+                            isClassNotFound = true
                         )
                     }
                     resolved[index] = clazz
@@ -87,24 +102,44 @@ internal object DynamicHookHelpers {
         return ParamTypeResolution.Success(resolved)
     }
 
-    fun resolveTypeName(rawName: String, classLoader: ClassLoader): Class<*>? {
+    fun resolveTypeName(
+        rawName: String,
+        classLoader: ClassLoader,
+        fallbackClassLoader: ClassLoader? = null,
+        tertiaryClassLoader: ClassLoader? = null
+    ): Class<*>? {
         if (rawName.isEmpty()) return null
         primitiveTypes[rawName]?.let { return it }
 
         if (rawName.endsWith("[]")) {
             val baseName = rawName.dropLast(2).trim()
-            val component = resolveTypeName(baseName, classLoader) ?: return null
+            val component = resolveTypeName(
+                baseName,
+                classLoader,
+                fallbackClassLoader,
+                tertiaryClassLoader
+            ) ?: return null
             return JavaArray.newInstance(component, 0)::class.java
         }
 
         if (rawName.startsWith("[")) {
-            return resolveJvmArrayDescriptor(rawName, classLoader)
+            return resolveJvmArrayDescriptor(
+                rawName,
+                classLoader,
+                fallbackClassLoader,
+                tertiaryClassLoader
+            )
         }
 
-        return loadClass(rawName, classLoader)
+        return loadClass(rawName, classLoader, fallbackClassLoader, tertiaryClassLoader)
     }
 
-    private fun resolveJvmArrayDescriptor(descriptor: String, classLoader: ClassLoader): Class<*>? {
+    private fun resolveJvmArrayDescriptor(
+        descriptor: String,
+        classLoader: ClassLoader,
+        fallbackClassLoader: ClassLoader?,
+        tertiaryClassLoader: ClassLoader?
+    ): Class<*>? {
         var dimensions = 0
         while (dimensions < descriptor.length && descriptor[dimensions] == '[') {
             dimensions++
@@ -116,7 +151,7 @@ internal object DynamicHookHelpers {
             descriptorPrimitives[rest[0]] ?: return null
         } else if (rest.startsWith("L") && rest.endsWith(";") && rest.length > 2) {
             val binaryName = rest.substring(1, rest.length - 1).replace('/', '.')
-            loadClass(binaryName, classLoader) ?: return null
+            loadClass(binaryName, classLoader, fallbackClassLoader, tertiaryClassLoader) ?: return null
         } else {
             return null
         }
@@ -128,12 +163,76 @@ internal object DynamicHookHelpers {
         return result
     }
 
-    private fun loadClass(name: String, classLoader: ClassLoader): Class<*>? {
+    private fun loadClass(
+        name: String,
+        primary: ClassLoader,
+        fallback: ClassLoader?,
+        tertiary: ClassLoader?
+    ): Class<*>? {
+        return loadClassSingle(name, primary)
+            ?: fallback?.takeIf { it !== primary }?.let { loadClassSingle(name, it) }
+            ?: tertiary?.takeIf { it !== primary && it !== fallback }?.let { loadClassSingle(name, it) }
+    }
+
+    private fun loadClassSingle(name: String, classLoader: ClassLoader): Class<*>? {
         return try {
             Class.forName(name, false, classLoader)
         } catch (_: Throwable) {
             null
         }
+    }
+
+    fun describeClassLoaderChain(
+        primary: ClassLoader?,
+        fallback: ClassLoader? = null,
+        appLoader: ClassLoader? = null
+    ): String {
+        val sb = StringBuilder()
+        appendLoaderChain(sb, primary)
+        if (fallback != null && fallback !== primary) {
+            sb.append("; fallback=").append(formatClassLoaderNode(fallback))
+        }
+        if (appLoader != null && appLoader !== primary && appLoader !== fallback) {
+            sb.append("; appContext.classLoader=").append(formatClassLoaderNode(appLoader))
+        }
+        return sb.toString()
+    }
+
+    private fun appendLoaderChain(sb: StringBuilder, start: ClassLoader?) {
+        if (start == null) {
+            sb.append("null")
+            return
+        }
+        val visited = Collections.newSetFromMap(IdentityHashMap<ClassLoader, Boolean>())
+        var current: ClassLoader? = start
+        var depth = 0
+        while (current != null && depth < MAX_CLASSLOADER_DEPTH) {
+            if (depth > 0) sb.append(" -> ")
+            if (!visited.add(current)) {
+                sb.append("<cycle:").append(current::class.java.name).append('>')
+                return
+            }
+            sb.append(formatClassLoaderNode(current))
+            current = try {
+                current.parent
+            } catch (_: Throwable) {
+                null
+            }
+            depth++
+        }
+        if (current != null) {
+            sb.append(" -> ...")
+        }
+    }
+
+    private fun formatClassLoaderNode(loader: ClassLoader): String {
+        val raw = try {
+            loader.toString()
+        } catch (_: Throwable) {
+            loader::class.java.name
+        }
+        val text = if (raw.isBlank()) loader::class.java.name else raw
+        return truncate(text, MAX_CLASSLOADER_NODE_CHARS)
     }
 
     fun describeCandidates(clazz: Class<*>, methodName: String?): String {

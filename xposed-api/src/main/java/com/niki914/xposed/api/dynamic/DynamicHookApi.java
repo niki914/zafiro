@@ -1,6 +1,7 @@
 package com.niki914.xposed.api.dynamic;
 
 import android.content.Context;
+import java.lang.reflect.Member;
 
 /**
  * Operations available to a dynamically compiled hook in the target process.
@@ -23,6 +24,12 @@ public interface DynamicHookApi {
 
     /** Hook one constructor signature; paramTypes elements as in hookMethod. */
     Runnable hookConstructor(String className, Object[] paramTypes, HookCallback callback);
+
+    /** Hook every constructor of the named class. */
+    Runnable hookAllConstructors(String className, HookCallback callback);
+
+    /** Hook a reflectively obtained Method or Constructor directly. */
+    Runnable hookMember(Member member, HookCallback callback);
 
     /** Single-phase convenience over hookMethod: run before the original. */
     default Runnable hookBefore(String className, String methodName, Object[] paramTypes, HookAction action) {
@@ -97,6 +104,12 @@ public interface DynamicHookApi {
     String processName();
 
     ClassLoader classLoader();
+
+    /**
+     * Return a lightweight view bound to a specific ClassLoader, sharing rate
+     * limiters and event transport. Returns this unchanged when classLoader is null.
+     */
+    DynamicHookApi withClassLoader(ClassLoader classLoader);
 
     /** Plain debug line to the hook owner. Keep it short; it crosses a process boundary. */
     void log(String message);

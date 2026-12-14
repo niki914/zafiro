@@ -1,7 +1,9 @@
+// WHY: 保护：参数类型双查与缺失标记、ClassLoader 链截断/防环、对象图 dump 边界与限流窗口
 package com.niki914.xposed.runtime.dynamic
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -82,5 +84,62 @@ class DynamicHookHelpersTest {
         assertEquals(EventRateLimiter.Decision.NOTIFY_THROTTLED, limiter.tryAcquire(1200L))
         assertEquals(EventRateLimiter.Decision.DROP, limiter.tryAcquire(1300L))
         assertEquals(EventRateLimiter.Decision.ALLOW, limiter.tryAcquire(2005L))
+    }
+
+    @Test
+    fun resolveParamTypes_fallsBackToSecondaryClassLoaderAndMarksClassNotFound() {
+        val isolated = object : ClassLoader(null) {
+            override fun loadClass(name: String?, resolve: Boolean): Class<*> {
+                throw ClassNotFoundException(name)
+            }
+        }
+        val appLoader = this::class.java.classLoader!!
+
+        val resolved = DynamicHookHelpers.resolveParamTypes(
+            arrayOf("java.lang.String", "java.lang.Runnable[]"),
+            classLoader = isolated,
+            fallbackClassLoader = appLoader
+        )
+        assertTrue(resolved is ParamTypeResolution.Success)
+        assertArrayEquals(
+            arrayOf<Class<*>>(String::class.java, Array<Runnable>::class.java),
+            (resolved as ParamTypeResolution.Success).classes
+        )
+
+        val missing = DynamicHookHelpers.resolveParamTypes(
+            arrayOf("com.nonexistent.PluginType"),
+            classLoader = isolated,
+            fallbackClassLoader = appLoader
+        ) as ParamTypeResolution.Failure
+        assertTrue(missing.isClassNotFound)
+
+        val nullElem = DynamicHookHelpers.resolveParamTypes(
+            arrayOf<Any?>(null),
+            classLoader = appLoader
+        ) as ParamTypeResolution.Failure
+        assertFalse(nullElem.isClassNotFound)
+    }
+
+    @Test
+    fun describeClassLoaderChain_truncatesDeepHierarchyAndAnnotatesDifferentLoaders() {
+        class NamedLoader(private val label: String, parent: ClassLoader?) : ClassLoader(parent) {
+            override fun toString(): String = label
+        }
+
+        var leaf: ClassLoader = NamedLoader("L0", null)
+        for (i in 1..8) {
+            leaf = NamedLoader("L$i", leaf)
+        }
+        val fallback = NamedLoader("FallbackLoader", null)
+        val appLoader = NamedLoader("AppLoader", null)
+
+        val desc = DynamicHookHelpers.describeClassLoaderChain(
+            primary = leaf,
+            fallback = fallback,
+            appLoader = appLoader
+        )
+        assertTrue(desc.startsWith("L8 -> L7 -> L6 -> L5 -> L4 -> L3 -> ..."))
+        assertTrue(desc.contains("fallback=FallbackLoader"))
+        assertTrue(desc.contains("appContext.classLoader=AppLoader"))
     }
 }

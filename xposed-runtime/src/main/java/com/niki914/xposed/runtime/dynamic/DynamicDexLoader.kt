@@ -74,10 +74,13 @@ object DynamicDexLoader {
             )
             val source = if (bundle.fromLocalFile) "local_file" else "content_provider"
             try {
-                val dexLoader = InMemoryDexClassLoader(
-                    ByteBuffer.wrap(bundle.dexBytes),
-                    parentLoader
-                )
+                // WHY: 构造补丁自身的 InMemoryDexClassLoader 时屏蔽延迟补挂监听，避免自触发扫类
+                val dexLoader = DeferredHookManager.shared.runWithSuppressedClassLoaderCreation {
+                    InMemoryDexClassLoader(
+                        ByteBuffer.wrap(bundle.dexBytes),
+                        parentLoader
+                    )
+                }
                 val entryClazz = dexLoader.loadClass(bundle.entryClass)
                 val instance = entryClazz.getDeclaredConstructor().newInstance() as DynamicHook
                 instance.onLoad(api)
