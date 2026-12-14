@@ -1,3 +1,4 @@
+// WHY: 保护：stubs.jar Java 8 契约编译、ecj->d8 多文件打包、入口类校验与错误行号诊断
 package com.niki914.dexcompiler
 
 import java.io.DataInputStream
@@ -208,6 +209,51 @@ class InProcessDexCompilerJvmTest {
         assertEquals("com.bench.BenchMainHook", success.entryClass)
         assertTrue(success.metrics.totalLines >= 900)
         assertValidDexMagic(success.dexBytes)
+    }
+
+    @Test
+    fun compilesJava8PatchUsingNewClassLoaderAndMemberApis() = runTest {
+        val sources = mapOf(
+            "com/demo/AdvancedHook.java" to """
+                package com.demo;
+
+                import com.niki914.xposed.api.dynamic.DynamicHook;
+                import com.niki914.xposed.api.dynamic.DynamicHookApi;
+                import com.niki914.xposed.api.dynamic.HookCallback;
+                import com.niki914.xposed.api.dynamic.HookContext;
+                import java.lang.reflect.Member;
+                import java.lang.reflect.Method;
+
+                public class AdvancedHook implements DynamicHook {
+                    @Override
+                    public void onLoad(DynamicHookApi api) {
+                        DynamicHookApi scoped = api.withClassLoader(api.classLoader());
+                        scoped.hookAllConstructors("java.lang.StringBuilder", new HookCallback() {
+                            @Override
+                            public void after(HookContext ctx) {
+                                Member m = ctx.method();
+                                scoped.log("ctor=" + (m != null ? m.getName() : "null"));
+                            }
+                        });
+                        try {
+                            Method toString = Object.class.getDeclaredMethod("toString");
+                            scoped.hookMember(toString, new HookCallback() {
+                                @Override
+                                public void before(HookContext ctx) {
+                                    api.log("member=" + ctx.method().getName());
+                                }
+                            });
+                        } catch (NoSuchMethodException ignored) {
+                        }
+                    }
+                }
+            """.trimIndent()
+        )
+
+        val result = compiler.compile(sources)
+        assertTrue("Expected success, got $result", result is CompileResult.Success)
+        assertEquals("com.demo.AdvancedHook", (result as CompileResult.Success).entryClass)
+        assertValidDexMagic(result.dexBytes)
     }
 
     private fun assertValidDexMagic(bytes: ByteArray) {
