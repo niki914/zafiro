@@ -1,8 +1,5 @@
 package com.niki914.okia.tooling
 
-import java.lang.Long
-import kotlin.Int
-import kotlin.String
 
 // WHY: providers enforce ^[a-zA-Z0-9_-]{1,64}$ on function names, so MCP/local names are sanitized, truncated, and FNV-1a disambiguated.
 object ToolWireName {
@@ -65,6 +62,6 @@ object ToolWireName {
             hash = hash xor (b.toLong() and 0xffL)
             hash = hash * 1099511628211L
         }
-        return Long.toHexString(hash)
+        return hash.toHexString()
     }
 }
