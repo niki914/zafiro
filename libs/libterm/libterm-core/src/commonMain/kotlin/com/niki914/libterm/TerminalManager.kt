@@ -1,5 +1,7 @@
 package com.niki914.libterm
 
+import com.niki914.libterm.internal.SimpleLock
+
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 
@@ -12,7 +14,7 @@ class TerminalManager(
     private val backendFactory: (TerminalIdentity, TerminalOpenOptions) -> TerminalBackend,
     private val bufferConfig: TerminalBufferConfig = TerminalBufferConfig(),
 ) {
-    private val registryLock = Any()
+    private val registryLock = SimpleLock()
     private val sessionsById = LinkedHashMap<String, TerminalSession>()
 
     suspend fun open(
@@ -47,26 +49,26 @@ class TerminalManager(
     }
 
     suspend fun close(id: String): Boolean {
-        val session = synchronized(registryLock) {
+        val session = registryLock.withLock {
             sessionsById[id]
         } ?: return false
 
         session.close()
 
-        synchronized(registryLock) {
+        registryLock.withLock {
             sessionsById.remove(id)
         }
         return true
     }
 
     fun get(id: String): TerminalSession? {
-        return synchronized(registryLock) {
+        return registryLock.withLock {
             sessionsById[id]
         }
     }
 
     fun list(): List<TerminalSession> {
-        return synchronized(registryLock) {
+        return registryLock.withLock {
             sessionsById.values.toList()
         }
     }
@@ -119,7 +121,7 @@ class TerminalManager(
 
         return when (val state = session.start(openOptions)) {
             SessionState.Running -> {
-                synchronized(registryLock) {
+                registryLock.withLock {
                     sessionsById[session.id] = session
                 }
                 OpenResult.Success(session)

@@ -1,5 +1,7 @@
 package com.niki914.libterm
 
+import com.niki914.libterm.internal.SimpleLock
+
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -22,8 +24,8 @@ class TerminalSession(
 ) {
     val identity: TerminalIdentity = backend.identity
 
-    private val lifecycleLock = Any()
-    private val bufferLock = Any()
+    private val lifecycleLock = SimpleLock()
+    private val bufferLock = SimpleLock()
     private val buffer = mutableListOf<OutputChunk>()
 
     private val _state = MutableStateFlow<SessionState>(SessionState.Closed)
@@ -50,11 +52,11 @@ class TerminalSession(
     suspend fun start(
         openOptions: TerminalOpenOptions = TerminalOpenOptions(),
     ): SessionState {
-        val pendingStart = synchronized(lifecycleLock) {
-            startDeferred?.let { return@synchronized it }
+        val pendingStart = lifecycleLock.withLock {
+            startDeferred?.let { return@withLock it }
 
             if (startAttempted) {
-                return@synchronized completedDeferred(_state.value)
+                return@withLock completedDeferred(_state.value)
             }
 
             startAttempted = true
@@ -85,9 +87,9 @@ class TerminalSession(
         var closeToAwait: CompletableDeferred<SessionState>? = null
         var shouldInvokeCloseAfterStart = false
         var shouldLaunchBackgroundJobs = false
-        val resolvedState: SessionState? = synchronized(lifecycleLock) {
+        val resolvedState: SessionState? = lifecycleLock.withLock {
             if (closeRequested) {
-                return@synchronized when (startResult) {
+                return@withLock when (startResult) {
                     BackendStartResult.Started -> {
                         closeToAwait = closeDeferred
                         shouldLaunchBackgroundJobs = true
@@ -146,7 +148,7 @@ class TerminalSession(
             return emptyList()
         }
 
-        return synchronized(bufferLock) {
+        return bufferLock.withLock {
             buffer.takeLast(limit).toList()
         }
     }
@@ -183,9 +185,9 @@ class TerminalSession(
     }
 
     suspend fun close(): SessionState {
-        val immediateState = synchronized(lifecycleLock) {
+        val immediateState = lifecycleLock.withLock {
             if (!startAttempted && _state.value == SessionState.Closed) {
-                return@synchronized SessionState.Closed
+                return@withLock SessionState.Closed
             }
             null
         }
@@ -194,21 +196,21 @@ class TerminalSession(
         }
 
         var shouldInvokeClose = false
-        val pendingClose = synchronized(lifecycleLock) {
-            closeDeferred?.let { return@synchronized it }
+        val pendingClose = lifecycleLock.withLock {
+            closeDeferred?.let { return@withLock it }
 
             closeRequested = true
             startAttempted = true
             when (val existingState = _state.value) {
                 is SessionState.Failed -> {
-                    return@synchronized completedAndRememberClose(existingState)
+                    return@withLock completedAndRememberClose(existingState)
                 }
 
                 SessionState.Closed -> {
                     if (startDeferred != null) {
-                        return@synchronized completedAndRememberClose(existingState)
+                        return@withLock completedAndRememberClose(existingState)
                     }
-                    return@synchronized completedAndRememberClose(existingState)
+                    return@withLock completedAndRememberClose(existingState)
                 }
 
                 SessionState.Running -> {
@@ -228,7 +230,7 @@ class TerminalSession(
         if (shouldInvokeClose) {
             invokeCloseIfNeeded()
         }
-        synchronized(lifecycleLock) {
+        lifecycleLock.withLock {
             when (val existingState = _state.value) {
                 is SessionState.Failed -> completeIfNeeded(pendingClose, existingState)
                 SessionState.Closed -> completeIfNeeded(pendingClose, existingState)
@@ -241,7 +243,7 @@ class TerminalSession(
     }
 
     private fun ensureOutputCollectionStarted() {
-        synchronized(lifecycleLock) {
+        lifecycleLock.withLock {
             if (outputCollectionJob == null) {
                 outputCollectionJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
                     try {
@@ -261,7 +263,7 @@ class TerminalSession(
     }
 
     private fun ensureExitAwaitStarted() {
-        synchronized(lifecycleLock) {
+        lifecycleLock.withLock {
             if (exitAwaitJob == null) {
                 exitAwaitJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
                     val exitFailure = awaitExitSafely()
@@ -272,14 +274,14 @@ class TerminalSession(
     }
 
     private fun cancelOutputCollection() {
-        synchronized(lifecycleLock) {
+        lifecycleLock.withLock {
             outputCollectionJob?.cancel()
             outputCollectionJob = null
         }
     }
 
     private fun appendChunk(chunk: OutputChunk) {
-        synchronized(bufferLock) {
+        bufferLock.withLock {
             buffer += chunk
             totalBufferedBytes += chunk.bytes.size
             trimBufferLocked()
@@ -296,7 +298,7 @@ class TerminalSession(
     }
 
     private fun applyExitResult(exitFailure: TerminalFailure?): SessionState {
-        return synchronized(lifecycleLock) {
+        return lifecycleLock.withLock {
             val resolvedState = when (val existingState = _state.value) {
                 is SessionState.Failed -> existingState
                 SessionState.Closed,
@@ -318,7 +320,7 @@ class TerminalSession(
         failure: TerminalFailure,
         cancelOutputJob: Boolean = true,
     ): SessionState {
-        return synchronized(lifecycleLock) {
+        return lifecycleLock.withLock {
             val resolvedState = when (val existingState = _state.value) {
                 is SessionState.Failed -> existingState
                 SessionState.Closed -> existingState
@@ -352,7 +354,7 @@ class TerminalSession(
     }
 
     private suspend fun invokeCloseIfNeeded() {
-        val shouldClose = synchronized(lifecycleLock) {
+        val shouldClose = lifecycleLock.withLock {
             if (closeInvoked) {
                 false
             } else {
