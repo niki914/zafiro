@@ -107,6 +107,22 @@ https://github.com/user-attachments/assets/88f0217d-9543-417b-9641-4e5e78a05a30
 
 </details>
 
+## 文档
+
+| 主题 | 说明 |
+|---|---|
+| [为什么是 Zafiro](https://github.com/niki914/zafiro/blob/main/docs/zh/why-zafiro.md) | 能力全景、方案对比与免 Root 到 Root 权限阶梯 |
+| [动态 Hook](https://github.com/niki914/zafiro/blob/main/docs/zh/ai-xposed-dynamic-hooks.md) | 在手机上编写、编译 DEX 并通过虚拟屏自测 Xposed / LSPosed 模块 |
+| [CodeMode 与上下文管理](https://github.com/niki914/zafiro/blob/main/docs/zh/codemode-token-optimization.md) | QuickJS 沙箱、工具折叠与 BM25 渐进发现降低 Token 消耗 |
+| [Phone-Use 与后台虚拟屏](https://github.com/niki914/zafiro/blob/main/docs/zh/virtual-display-phone-use.md) | 基于 Shizuku / Sui 的后台虚拟屏与语义树/截图双模自动操作 |
+| [双向 MCP](https://github.com/niki914/zafiro/blob/main/docs/zh/two-way-mcp.md) | 连接外部 MCP 服务，或把手机暴露为 MCP Server 给 Coding Agent |
+| [系统语音助手接管](https://github.com/niki914/zafiro/blob/main/docs/zh/voice-assistant-takeover.md) | 通过 LSPosed 接管小布助手与小爱同学，日常指令秒回原生 |
+| [Python、Shell、SSH 与 Skills](https://github.com/niki914/zafiro/blob/main/docs/zh/python-shell-ssh-skills.md) | 设备端 Python 3、Py-Meta-Tool、SSH 保活与技能系统 |
+| [日常交互与记忆](https://github.com/niki914/zafiro/blob/main/docs/zh/daily-workflow.md) | 全局划词快捷操作、快速提示词、树状对话分支与内置预览 |
+| [安全与隐私](https://github.com/niki914/zafiro/blob/main/docs/zh/security-and-privacy.md) | 发往模型前本地脱敏与 Shell 四态命令审批策略 |
+| [本地备份与换机迁移](https://github.com/niki914/zafiro/blob/main/docs/zh/backup-and-restore.md) | 单一 `.zafiro` 文件的 8 个备份分组与默认密钥剥离 |
+| [常见问题解答](https://github.com/niki914/zafiro/blob/main/docs/zh/faq.md) | 高频问题汇总（FAQ） |
+
 ## 社区
 
 - [Telegram](https://t.me/+ZPX2xtSl6RwyZGNl) — 讨论、提问、反馈
