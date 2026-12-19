@@ -1,23 +1,32 @@
-import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-
 // Vendored from https://github.com/niki914/libterm @ 55d02c3
-// Kotlin plugins are on the build classpath via AGP 9 built-in Kotlin
+// KMP structure: Android + JVM targets only, following :libs:logging.
+// Kotlin plugins are on the build classpath via AGP 9 built-in Kotlin.
 plugins {
-    id("org.jetbrains.kotlin.jvm")
+    id("org.jetbrains.kotlin.multiplatform")
+    id("com.android.kotlin.multiplatform.library")
 }
 
 kotlin {
-    compilerOptions {
-        jvmTarget = JvmTarget.JVM_17
+    android {
+        namespace = "com.niki914.libterm"
+        compileSdk = 37
+        minSdk = 26
     }
-}
 
-tasks.withType<JavaCompile>().configureEach {
-    options.release = 17
-}
+    jvm {
+        compilerOptions {
+            jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+        }
+    }
 
-dependencies {
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
-    testImplementation("org.jetbrains.kotlin:kotlin-test-junit:2.2.10")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
+    sourceSets {
+        commonMain.dependencies {
+            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+        }
+
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
+        }
+    }
 }
