@@ -107,6 +107,22 @@ Flexible settings let you decide when to invoke Zafiro and when to fall back to 
 
 </details>
 
+## Documentation
+
+| Topic | Description |
+|---|---|
+| [Why Zafiro](https://github.com/niki914/zafiro/blob/main/docs/en/why-zafiro.md) | Capability map, how it compares to alternatives, and the permission ladder, from no-root to root |
+| [Dynamic Hooks](https://github.com/niki914/zafiro/blob/main/docs/en/ai-xposed-dynamic-hooks.md) | Writing Xposed / LSPosed modules on the phone, compiling DEX, and self-testing on a virtual display |
+| [CodeMode and context management](https://github.com/niki914/zafiro/blob/main/docs/en/codemode-token-optimization.md) | QuickJS sandbox, tool collapsing, and BM25 progressive discovery to lower token usage |
+| [Phone-Use and background virtual displays](https://github.com/niki914/zafiro/blob/main/docs/en/virtual-display-phone-use.md) | Shizuku / Sui background virtual displays, semantic-tree first with screenshots as fallback |
+| [Two-way MCP](https://github.com/niki914/zafiro/blob/main/docs/en/two-way-mcp.md) | Connect external MCP services, or expose the phone as an MCP server for coding agents |
+| [System voice assistant takeover](https://github.com/niki914/zafiro/blob/main/docs/en/voice-assistant-takeover.md) | Taking over Breeno and XiaoAi via LSPosed, with everyday commands handed straight back to the native assistant |
+| [Python, Shell, SSH, and Skills](https://github.com/niki914/zafiro/blob/main/docs/en/python-shell-ssh-skills.md) | On-device Python 3, Py-Meta-Tool, SSH keep-alive, and the Skills system |
+| [Everyday interaction and memory](https://github.com/niki914/zafiro/blob/main/docs/en/daily-workflow.md) | Global text-selection actions, quick prompts, tree-structured conversation branches, and in-app previews |
+| [Security and privacy](https://github.com/niki914/zafiro/blob/main/docs/en/security-and-privacy.md) | Local masking before data reaches the model, and the four-mode Shell command approval policy |
+| [Local backup and device migration](https://github.com/niki914/zafiro/blob/main/docs/en/backup-and-restore.md) | A single `.zafiro` file with 8 backup groups and default secret stripping |
+| [FAQ](https://github.com/niki914/zafiro/blob/main/docs/en/faq.md) | Frequently asked questions |
+
 ## Community
 
 - [Telegram](https://t.me/+ZPX2xtSl6RwyZGNl) — discuss, ask questions, give feedback
