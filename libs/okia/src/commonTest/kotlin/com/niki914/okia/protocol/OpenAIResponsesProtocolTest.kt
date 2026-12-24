@@ -807,5 +807,66 @@ class OpenAIResponsesProtocolTest {
         )
         val reasoning = body(request)["reasoning"]!!.jsonObject
         assertEquals("none", reasoning["effort"]!!.jsonPrimitive.content)
+        assertNull(reasoning["summary"])
+        assertNull(body(request)["include"])
+    }
+
+    @Test
+    fun activeThinkingLevelIncludesEncryptedReasoningContent() = runBlocking {
+        val request = protocol.buildRequest(
+            snapshot().copy(thinkingLevel = ThinkingLevel.HIGH),
+            emptyList()
+        )
+        val include = body(request)["include"]!!.jsonArray.map { it.jsonPrimitive.content }
+        assertEquals(listOf("reasoning.encrypted_content"), include)
+        assertEquals("auto", body(request)["reasoning"]!!.jsonObject["summary"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun reasoningSummaryPartDoneInsertsParagraphSeparator() = runTest {
+        val events = parse(
+            ev(
+                "response.output_item.added",
+                """{"type":"response.output_item.added","item":{"type":"reasoning","id":"rs_1"},"output_index":0}"""
+            ),
+            ev(
+                "response.reasoning_summary_text.delta",
+                """{"type":"response.reasoning_summary_text.delta","delta":"段一"}"""
+            ),
+            ev(
+                "response.reasoning_summary_part.done",
+                """{"type":"response.reasoning_summary_part.done","part":{"type":"summary_text","text":"段一"}}"""
+            ),
+            ev(
+                "response.reasoning_summary_text.delta",
+                """{"type":"response.reasoning_summary_text.delta","delta":"段二"}"""
+            ),
+            *textTurnStream("答").toTypedArray()
+        )
+        assertEquals(
+            listOf("段一", "\n\n", "段二"),
+            events.filterIsInstance<ProtocolEvent.ThinkingDelta>().map { it.text }
+        )
+    }
+
+    @Test
+    fun reasoningOutputItemDoneFallsBackToSummaryWhenNoDeltasStreamed() = runTest {
+        val reasoningItem =
+            """{"type":"reasoning","id":"rs_1","summary":[{"type":"summary_text","text":"一"},{"type":"summary_text","text":"二"}],"content":[],"encrypted_content":"enc_1"}"""
+        val events = parse(
+            ev(
+                "response.output_item.added",
+                """{"type":"response.output_item.added","item":{"type":"reasoning","id":"rs_1"},"output_index":0}"""
+            ),
+            ev(
+                "response.output_item.done",
+                """{"type":"response.output_item.done","item":$reasoningItem,"output_index":0}"""
+            ),
+            *textTurnStream("答").toTypedArray()
+        )
+        assertEquals(
+            listOf("一\n\n二"),
+            events.filterIsInstance<ProtocolEvent.ThinkingDelta>().map { it.text }
+        )
     }
 }
