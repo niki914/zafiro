@@ -147,13 +147,13 @@ flowchart TD
 
 > 严格落实第一版即具备完整配置持久化与对话持久化，不写一次性临时存储。
 
-- [ ] **PR-05** `feat/kmp-config-store` — **配置持久化 KMP 化与通用 Codec 抽离**
-  - **内容**：从 `store` 抽离“多 JSON 单元 + 原子写 + `.good` 快照自愈”能力到 KMP 模块（Android 保留 `XIpcBridge` 给宿主）；Apple 侧实现原子文件存储 + Keychain 敏感凭据适配；抽离 `SettingsJsonCodecUtils`、`LlmConfigsSettingsCodec`、`AgentSettingsCodec`、`McpSettingsCodec` 等跨端通用 Codec。
+- [ ] **PR-05（进行中，PR #495）** `feat/kmp-config-store` — **配置持久化 KMP 化与通用 Codec 抽离**
+  - **内容**：从 `store` 抽离“多 JSON 单元 + 原子写 + `.good` 快照自愈”能力到 KMP 模块（Android 保留 `XIpcBridge` 给宿主）；Apple 侧实现原子文件存储 + Keychain 敏感凭据适配；抽离 `SettingsJsonCodecUtils`、`LlmConfigsSettingsCodec`、`AgentSettingsCodec`、`McpSettingsCodec` 等跨端通用 Codec。（注：Keychain 已决定第一版不做，与 Android 一致明文存沙盒 JSON、文件格式不变；将来只在存储层替换。）
   - **大致工作量**：2～3 天
   - **验收标准**：
-    - [ ] 损坏 JSON 自动回退 `.good` 快照的单测在 JVM 与 Apple target 通过
-    - [ ] Android 端既有 `SettingsDomainCodecsTest` 与宿主配置读写无回归
-    - [ ] Apple target 可读写并持久化多 Provider 配置
+    - [x] 损坏 JSON 自动回退 `.good` 快照的单测在 JVM 与 Apple target 通过（JVM 通过；commonTest 已在 macosArm64 target 实跑通过，但其中用 InMemory 替身，`AppleFileSystem` 本体只验证编译）
+    - [x] Android 端既有 `SettingsDomainCodecsTest` 与宿主配置读写无回归（相关单测全绿；覆盖安装存量读取已验证）
+    - [ ] Apple target 可读写并持久化多 Provider 配置（Apple 仅编译验证，实读写待 PR-08 facade 提供 Apple 入口）
 
 - [ ] **PR-06** `feat/kmp-conversation-db` — **对话持久化 Room KMP 化**
   - **内容**：基于项目现有 `Room 2.7.2` KMP 能力 + `androidx.sqlite:sqlite-bundled`，抽离 `ConversationEntities`、`ConversationDao`、`ConversationDatabase`、`ConversationMigrations`、`ConversationBranchTree`、`ConversationPersister` 到独立 KMP 模块。
