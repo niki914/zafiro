@@ -7,7 +7,7 @@ plugins {
 kotlin {
     android {
         namespace = "com.niki914.okia"
-        compileSdk = 36
+        compileSdk = 37
         minSdk = 26
         compilerOptions {
             jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17

@@ -11,6 +11,9 @@ kotlin {
         namespace = "com.niki914.libterm"
         compileSdk = 37
         minSdk = 26
+        compilerOptions {
+            jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+        }
     }
 
     jvm {

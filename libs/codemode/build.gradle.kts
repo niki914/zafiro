@@ -9,6 +9,9 @@ kotlin {
         namespace = "com.niki914.codemode"
         compileSdk = 37
         minSdk = 26
+        compilerOptions {
+            jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+        }
 
         optimization {
             consumerKeepRules.apply {
