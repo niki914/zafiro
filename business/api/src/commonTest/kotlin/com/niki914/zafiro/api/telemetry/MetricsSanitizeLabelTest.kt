@@ -14,7 +14,7 @@ class MetricsSanitizeLabelTest {
     }
 
     @Test
-    fun `strips disallowed characters, collapses whitespace to underscore, and truncates at 80`() {
+    fun `strips disallowed characters and collapses whitespace and truncates at 80`() {
         assertEquals("my_model", sanitizeLabel("my model!?#"))
         assertEquals("unknown", sanitizeLabel("   !!!   "))
         assertEquals(80, sanitizeLabel("a".repeat(120)).length)
