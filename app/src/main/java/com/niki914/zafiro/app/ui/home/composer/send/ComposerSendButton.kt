@@ -4,8 +4,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.Icon
@@ -26,13 +24,17 @@ import com.niki914.uikit.control.ZafiroLoadingIndicator
 import com.niki914.zafiro.app.R
 import com.niki914.zafiro.app.ui.home.composer.drawContextRingOverlay
 
-private const val SEND_STOP_ENTER_MS = 160
-private const val SEND_STOP_EXIT_MS = 120
-private const val SEND_STOP_SCALE = 0.8f
+private const val SEND_ICON_FADE_MS = 150
+
+enum class ComposerSendButtonMode {
+    Send,
+    Stop,
+    Steer,
+}
 
 @Composable
 internal fun ComposerSendButton(
-    isGenerating: Boolean,
+    mode: ComposerSendButtonMode,
     contextProgress: Float?,
     onSendClick: () -> Unit,
     onStopClick: () -> Unit,
@@ -49,40 +51,45 @@ internal fun ComposerSendButton(
 
     CompositionLocalProvider(LocalContentColor provides contentColor) {
         ZafiroActionButton(
-            onClick = if (isGenerating) onStopClick else onSendClick,
+            onClick = if (mode == ComposerSendButtonMode.Stop) onStopClick else onSendClick,
             modifier = modifier
                 .offset(x = 6.dp)
                 .then(ringModifier),
             enabled = true,
         ) {
             AnimatedContent(
-                targetState = isGenerating,
+                targetState = mode,
                 transitionSpec = {
-                    (fadeIn(animationSpec = tween(SEND_STOP_ENTER_MS)) +
-                        scaleIn(initialScale = SEND_STOP_SCALE, animationSpec = tween(SEND_STOP_ENTER_MS)))
-                        .togetherWith(
-                            fadeOut(animationSpec = tween(SEND_STOP_EXIT_MS)) +
-                                scaleOut(targetScale = SEND_STOP_SCALE, animationSpec = tween(SEND_STOP_EXIT_MS)),
-                        )
+                    fadeIn(animationSpec = tween(SEND_ICON_FADE_MS)) togetherWith
+                        fadeOut(animationSpec = tween(SEND_ICON_FADE_MS))
                 },
                 contentAlignment = Alignment.Center,
                 label = "composer_send_stop_icon",
-            ) { showingStop ->
-                if (showingStop) {
-                    ZafiroLoadingIndicator(
-                        modifier = Modifier.clearAndSetSemantics {
-                            contentDescription = "Stop Button"
-                        },
-                        color = contentColor,
-                        size = 22.dp,
-                        petalSize = 28.dp,
-                        strokeWidth = 2.dp,
-                    )
-                } else {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_arrow_up),
-                        contentDescription = "Send Button",
-                    )
+            ) { currentMode ->
+                when (currentMode) {
+                    ComposerSendButtonMode.Stop -> {
+                        ZafiroLoadingIndicator(
+                            modifier = Modifier.clearAndSetSemantics {
+                                contentDescription = "Stop Button"
+                            },
+                            color = contentColor,
+                            size = 22.dp,
+                            petalSize = 28.dp,
+                            strokeWidth = 2.dp,
+                        )
+                    }
+                    ComposerSendButtonMode.Steer -> {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_steer),
+                            contentDescription = "Steer Button",
+                        )
+                    }
+                    ComposerSendButtonMode.Send -> {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_arrow_up),
+                            contentDescription = "Send Button",
+                        )
+                    }
                 }
             }
         }

@@ -195,7 +195,6 @@ fun ThemeStylesSettingsContent(
                 onValueChange = { composerText = it },
                 onSendClick = {},
                 onStopClick = {},
-                isGenerating = false,
                 modifier = Modifier.fillMaxWidth(),
             )
 

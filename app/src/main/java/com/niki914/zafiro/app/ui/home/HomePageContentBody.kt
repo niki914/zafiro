@@ -67,6 +67,7 @@ import com.niki914.zafiro.app.ui.home.composer.attach.GrantingTakePicture
 import com.niki914.zafiro.app.ui.home.composer.attach.HomeAttachmentSheet
 import com.niki914.zafiro.app.ui.home.composer.attach.createCameraTarget
 import com.niki914.zafiro.app.ui.home.composer.attach.isImportableImage
+import com.niki914.zafiro.app.ui.home.composer.send.ComposerSendButtonMode
 import com.niki914.zafiro.app.ui.home.composer.suggestion.HomeComposerSuggestionOverlay
 import com.niki914.zafiro.app.ui.home.composer.suggestion.SlashFuzzyMatcher
 import com.niki914.zafiro.app.ui.home.composer.suggestion.SlashSuggestion
@@ -382,17 +383,18 @@ internal fun HomePageContentBody(
                 isComposerExpanded = isComposerTextExpanded,
             )
 
-            val showStopButton = uiState.isGenerating &&
-                uiState.input.isBlank() &&
-                pendingImages.isEmpty() &&
-                pendingFiles.isEmpty()
+            val sendButtonMode = when {
+                !uiState.isGenerating -> ComposerSendButtonMode.Send
+                uiState.input.isBlank() && pendingImages.isEmpty() && pendingFiles.isEmpty() ->
+                    ComposerSendButtonMode.Stop
+                else -> ComposerSendButtonMode.Steer
+            }
             ZafiroChatComposer(
                 value = uiState.input,
                 onValueChange = onInputChange,
                 onSendClick = onSendClick,
                 onStopClick = onStopClick,
-                isGenerating = uiState.isGenerating,
-                showStopButton = showStopButton,
+                sendButtonMode = sendButtonMode,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .onFocusChanged { focusState ->
