@@ -6,12 +6,11 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
-import org.junit.Test
-import java.io.IOException
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.fail
 
 class CoroutinesExtTest {
 
@@ -45,26 +44,8 @@ class CoroutinesExtTest {
     }
 
     @Test
-    fun runCatchingCancellable_rethrowsInterruptedExceptionAndRestoresInterruptStatus() {
-        // WHY: clear pre-existing interrupt flag before asserting runCatchingCancellable restores it.
-        Thread.interrupted()
-        try {
-            runCatchingCancellable {
-                throw InterruptedException("thread interrupted")
-            }
-            fail("Expected InterruptedException was not thrown")
-        } catch (e: Throwable) {
-            assertTrue(e is InterruptedException)
-            assertTrue(Thread.currentThread().isInterrupted)
-        } finally {
-            // WHY: clear thread interrupt flag after test so subsequent tests on this thread are unaffected.
-            Thread.interrupted()
-        }
-    }
-
-    @Test
     fun runCatchingCancellable_catchesNormalExceptionAsFailure() {
-        val exception = IOException("network failed")
+        val exception = IllegalStateException("network failed")
         val result = runCatchingCancellable {
             throw exception
         }

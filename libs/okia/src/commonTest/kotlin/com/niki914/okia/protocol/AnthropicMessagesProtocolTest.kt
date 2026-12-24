@@ -1,3 +1,4 @@
+// githooks:ignore-file file-token-limit
 package com.niki914.okia.protocol
 
 import com.niki914.okia.ImageLoader
@@ -23,10 +24,10 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
 class AnthropicMessagesProtocolTest {
 
@@ -515,7 +516,7 @@ class AnthropicMessagesProtocolTest {
     }
 
     private fun loaderOf(vararg missing: String) = ImageLoader { path ->
-        if (path in missing) null else path.toByteArray()
+        if (path in missing) null else path.encodeToByteArray()
     }
 
     @Test

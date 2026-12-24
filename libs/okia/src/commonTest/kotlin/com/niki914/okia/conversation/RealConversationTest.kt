@@ -9,11 +9,11 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.Test
 import kotlin.random.Random
 
 class RealConversationTest {
@@ -149,7 +149,7 @@ class RealConversationTest {
     }
 
     @Test
-    fun rewindMissingEntryThrows() = runBlocking {
+    fun rewindMissingEntryThrows(): Unit = runBlocking {
         val tree = newTree()
         tree.append(user("q1"))
 
@@ -246,7 +246,7 @@ class RealConversationTest {
             listOf<Message>(user("q1"), user("q2"), user("q3")),
             listOf<Message>(user("q1"), user("q3"))
         )
-        assertTrue("unexpected history: ${tree.history}", possible.contains(tree.history))
+        assertTrue(possible.contains(tree.history), "unexpected history: ${tree.history}")
         val leaf = tree.leafId
         assertNotNull(leaf)
         assertTrue(tree.entries.any { it.id == leaf })

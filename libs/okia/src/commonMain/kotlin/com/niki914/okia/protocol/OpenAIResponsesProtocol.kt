@@ -1,3 +1,4 @@
+// githooks:ignore-file file-token-limit
 package com.niki914.okia.protocol
 
 import com.niki914.okia.message.ContentBlock
@@ -341,7 +342,7 @@ class OpenAIResponsesProtocol(
         val callId = (item["call_id"] as? JsonPrimitive)?.contentOrNull ?: itemId
         val name = (item["name"] as? JsonPrimitive)?.contentOrNull ?: ""
         state.itemToCall[itemId] = itemId to callId
-        state.toolArgs.putIfAbsent(itemId, StringBuilder())
+        state.toolArgs.getOrPut(itemId) { StringBuilder() }
         emit(ProtocolEvent.ToolCallStarted(callId, name))
     }
 

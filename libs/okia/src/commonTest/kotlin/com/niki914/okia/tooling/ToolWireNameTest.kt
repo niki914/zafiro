@@ -1,8 +1,8 @@
 package com.niki914.okia.tooling
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
 class ToolWireNameTest {
 
@@ -34,9 +34,9 @@ class ToolWireNameTest {
     @Test
     fun forMcpUsesHashForPureNonAsciiServerNamesAndAvoidsUnderscoreExplosion() {
         val name = ToolWireName.forMcp("高德地图", "maps_weather")
-        assertTrue("应以 mcp__s_ 开头：$name", name.startsWith("mcp__s_"))
-        assertTrue("应以 __maps_weather 结尾：$name", name.endsWith("__maps_weather"))
-        assertTrue("不应包含多余连续下划线：$name", !name.contains("____"))
+        assertTrue(name.startsWith("mcp__s_"), "应以 mcp__s_ 开头：$name")
+        assertTrue(name.endsWith("__maps_weather"), "应以 __maps_weather 结尾：$name")
+        assertTrue(!name.contains("____"), "不应包含多余连续下划线：$name")
         assertEquals(name, ToolWireName.forMcp("高德地图", "maps_weather"))
     }
 
@@ -53,7 +53,7 @@ class ToolWireNameTest {
         val server = "s".repeat(80)
         val tool = "t".repeat(80)
         val name = ToolWireName.forMcp(server, tool)
-        assertTrue("应 ≤ 64：$name", name.length <= 64)
+        assertTrue(name.length <= 64, "应 ≤ 64：$name")
         assertTrue(name.startsWith("mcp__"))
         assertTrue(name.contains("__"))
     }
@@ -65,8 +65,8 @@ class ToolWireNameTest {
         used += first
         val second = ToolWireName.disambiguate("mcp__docs__a_b", "docs\u0000a_b", used)
         assertTrue(second != first)
-        assertTrue("应带哈希后缀：$second", second.startsWith("mcp__docs__a_b_"))
-        assertTrue("线缆名 ≤ 64：$second", second.length <= 64)
+        assertTrue(second.startsWith("mcp__docs__a_b_"), "应带哈希后缀：$second")
+        assertTrue(second.length <= 64, "线缆名 ≤ 64：$second")
         val again = ToolWireName.disambiguate("mcp__docs__a_b", "docs\u0000a_b", used)
         assertEquals(second, again)
     }
@@ -77,7 +77,7 @@ class ToolWireNameTest {
         val names = mutableListOf<String>()
         repeat(5) { i ->
             val n = ToolWireName.disambiguate("mcp__s__x", "s\u0000tool$i", used)
-            assertTrue("应唯一：$n 未重复", names.none { it == n })
+            assertTrue(names.none { it == n }, "应唯一：$n 未重复")
             names += n
             used += n
             assertTrue(n.length <= 64)
@@ -91,7 +91,7 @@ class ToolWireNameTest {
         assertTrue(base.length <= 64)
         val used = mutableSetOf(base)
         val collided = ToolWireName.disambiguate(base, "s\u0000different", used)
-        assertTrue("碰撞后仍 ≤ 64：$collided", collided.length <= 64)
+        assertTrue(collided.length <= 64, "碰撞后仍 ≤ 64：$collided")
         assertTrue(collided != base)
     }
 }

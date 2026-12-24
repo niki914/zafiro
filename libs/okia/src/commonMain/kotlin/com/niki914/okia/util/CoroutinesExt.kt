@@ -3,15 +3,16 @@ package com.niki914.okia.util
 
 import kotlinx.coroutines.CancellationException
 
+@PublishedApi
+internal expect fun rethrowIfInterrupted(e: Throwable)
+
 public inline fun <R> runCatchingCancellable(block: () -> R): Result<R> {
     return try {
         Result.success(block())
     } catch (e: CancellationException) {
         throw e
-    } catch (e: InterruptedException) {
-        Thread.currentThread().interrupt()
-        throw e
     } catch (e: Throwable) {
+        rethrowIfInterrupted(e)
         Result.failure(e)
     }
 }
@@ -21,10 +22,8 @@ public inline fun <T, R> T.runCatchingCancellable(block: T.() -> R): Result<R> {
         Result.success(block())
     } catch (e: CancellationException) {
         throw e
-    } catch (e: InterruptedException) {
-        Thread.currentThread().interrupt()
-        throw e
     } catch (e: Throwable) {
+        rethrowIfInterrupted(e)
         Result.failure(e)
     }
 }
@@ -41,10 +40,8 @@ public inline fun <R> tryOrNull(block: () -> R): R? {
         block()
     } catch (e: CancellationException) {
         throw e
-    } catch (e: InterruptedException) {
-        Thread.currentThread().interrupt()
-        throw e
-    } catch (_: Throwable) {
+    } catch (e: Throwable) {
+        rethrowIfInterrupted(e)
         null
     }
 }
@@ -54,10 +51,8 @@ public inline fun <R> tryOrDefault(default: R, block: () -> R): R {
         block()
     } catch (e: CancellationException) {
         throw e
-    } catch (e: InterruptedException) {
-        Thread.currentThread().interrupt()
-        throw e
-    } catch (_: Throwable) {
+    } catch (e: Throwable) {
+        rethrowIfInterrupted(e)
         default
     }
 }
@@ -67,9 +62,7 @@ public inline fun tryIgnore(block: () -> Unit) {
         block()
     } catch (e: CancellationException) {
         throw e
-    } catch (e: InterruptedException) {
-        Thread.currentThread().interrupt()
-        throw e
-    } catch (_: Throwable) {
+    } catch (e: Throwable) {
+        rethrowIfInterrupted(e)
     }
 }

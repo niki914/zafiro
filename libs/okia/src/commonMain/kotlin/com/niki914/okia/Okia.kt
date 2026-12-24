@@ -19,7 +19,7 @@ import com.niki914.okia.protocol.ChatProtocol
 import com.niki914.okia.protocol.OpenAIChatCompletionProtocol
 import com.niki914.okia.protocol.ProtocolCompatMapper
 import com.niki914.okia.transport.HttpEngine
-import com.niki914.okia.transport.OkHttpEngine
+import com.niki914.okia.transport.createDefaultHttpEngine
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -95,7 +95,7 @@ interface Okia {
             val dependencies = DefaultDependencies(
                 agentLoop = RealAgentLoop(),
                 protocolMapper = ProtocolCompatMapper.from(protocol),
-                mcpClient = buildDefaultMcpClient(config.httpEngine ?: OkHttpEngine())
+                mcpClient = buildDefaultMcpClient(config.httpEngine ?: createDefaultHttpEngine())
             )
             return RealOkia(dependencies, restore, config)
         }

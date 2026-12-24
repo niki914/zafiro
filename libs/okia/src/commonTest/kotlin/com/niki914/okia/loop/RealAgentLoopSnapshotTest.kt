@@ -16,8 +16,9 @@ import com.niki914.okia.protocol.RequestSnapshot
 import com.niki914.okia.tooling.DefaultToolRegistry
 import com.niki914.okia.transport.HttpTimeouts
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class RealAgentLoopSnapshotTest {
 
@@ -74,7 +75,7 @@ class RealAgentLoopSnapshotTest {
         assertTrue(result is TurnResult.Completed)
         assertTrue(toolB == listOf("tool-a"))
 
-        org.junit.Assert.assertEquals(2, mapper.builtSnapshots.size)
+        assertEquals(2, mapper.builtSnapshots.size)
         val firstTools = mapper.builtSnapshots[0].tools.map { it.name }
         assertTrue("tool-a" in firstTools)
         assertTrue("tool-b" !in firstTools)
