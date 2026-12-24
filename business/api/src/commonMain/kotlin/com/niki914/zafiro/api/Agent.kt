@@ -4,6 +4,7 @@ import com.niki914.zafiro.api.model.ContextUsage
 import com.niki914.zafiro.api.model.Conversation
 import com.niki914.zafiro.api.model.ConversationId
 import com.niki914.zafiro.api.model.Draft
+import com.niki914.zafiro.api.model.SteeringMessage
 import kotlinx.coroutines.flow.StateFlow
 
 interface Agent : AgentControl {
@@ -24,6 +25,14 @@ interface Agent : AgentControl {
     fun stream(): TurnStart
 
     fun stream(source: String): TurnStart = stream()
+
+    val steering: StateFlow<SteeringMessage?>
+
+    // WHY: appends current draft into the single pending steering slot when a round is active; returns false if draft is empty or no round is active.
+    fun enqueueSteering(): Boolean
+
+    // WHY: atomically removes and returns the pending steering message so Undo cannot duplicate a message already drained by the loop.
+    fun clearSteering(): SteeringMessage?
 
     // WHY: stops and closes the active engine before restoring the snapshot; callers do not pre-stop.
     suspend fun load(id: ConversationId)

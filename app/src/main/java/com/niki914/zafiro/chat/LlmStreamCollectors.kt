@@ -158,6 +158,8 @@ private class FullTextProjector(
                 listOf(LlmTextFrame(renderSegments(), isFirst = false, isFinal = false))
             }
 
+            is LlmStreamEvent.SteeringCommitted -> emptyList()
+
             is LlmStreamEvent.Completed ->
                 listOf(LlmTextFrame(renderSegments(), isFirst = false, isFinal = true))
         }
@@ -270,6 +272,8 @@ private class ChunkTextProjector(
                 appendRetryLine(event)
                 listOf(LlmTextFrame(fullText.toString(), isFirst = false, isFinal = false))
             }
+
+            is LlmStreamEvent.SteeringCommitted -> emptyList()
 
             is LlmStreamEvent.Completed ->
                 listOf(LlmTextFrame(fullText.toString(), isFirst = false, isFinal = true))

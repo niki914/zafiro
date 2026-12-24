@@ -19,8 +19,10 @@ import com.niki914.zafiro.api.model.ConversationId
 import com.niki914.zafiro.api.model.ConversationTurn
 import com.niki914.zafiro.api.model.Draft
 import com.niki914.zafiro.api.model.DraftImage
+import com.niki914.zafiro.api.model.SteeringMessage
 import com.niki914.zafiro.api.model.TurnBlock
 import com.niki914.zafiro.api.model.TurnOutcome
+import com.niki914.zafiro.api.model.isRunning
 import com.niki914.zafiro.app.conversation.ConversationFormatter
 import com.niki914.zafiro.app.conversation.ConversationRecord
 import com.niki914.zafiro.app.conversation.ConversationSummary
@@ -53,6 +55,7 @@ internal fun fixture(
 
         override fun startNewConversation(): Agent {
             agent.mutableDraft.value = Draft()
+            agent.mutableSteering.value = null
             agent.mutableConversation.value = Conversation()
             agent.mutableStatus.value = AgentState.Idle()
             agentFlow.value = agent
@@ -84,13 +87,32 @@ internal data class Fixture(
 
 internal class FakeHomeAgent(private val store: FakeHomeConversationStore) : Agent {
     val mutableDraft = MutableStateFlow(Draft())
+    val mutableSteering = MutableStateFlow<SteeringMessage?>(null)
     val mutableConversation = MutableStateFlow(Conversation())
     val mutableStatus = MutableStateFlow<AgentState>(AgentState.Idle())
     val mutableContextUsage = MutableStateFlow<ContextUsage?>(null)
     override val draft: StateFlow<Draft> = mutableDraft.asStateFlow()
+    override val steering: StateFlow<SteeringMessage?> = mutableSteering.asStateFlow()
     override val conversation: StateFlow<Conversation> = mutableConversation.asStateFlow()
     override val contextUsage: StateFlow<ContextUsage?> = mutableContextUsage.asStateFlow()
     override val status: StateFlow<AgentState> = mutableStatus.asStateFlow()
+
+    override fun enqueueSteering(): Boolean {
+        if (!mutableStatus.value.isRunning) return false
+        val draft = mutableDraft.value
+        val images = draft.images.mapNotNull { (it as? DraftImage.Ready)?.attachment }
+        val incoming = SteeringMessage(draft.text, images, draft.files)
+        if (incoming.isEmpty) return false
+        mutableSteering.value = mutableSteering.value?.append(incoming) ?: incoming
+        mutableDraft.value = Draft()
+        return true
+    }
+
+    override fun clearSteering(): SteeringMessage? {
+        val prev = mutableSteering.value
+        mutableSteering.value = null
+        return prev?.takeIf { it.isNotEmpty }
+    }
 
     var streamResult = TurnStart.Started
 
@@ -168,13 +190,17 @@ internal class FakeHomeAgent(private val store: FakeHomeConversationStore) : Age
         boundConfigId = configId
     }
 
+    var preserveLiveStateOnLoad: Boolean = false
+
     override suspend fun load(id: ConversationId) {
         lastLoadedId = id
         val record = store.getConversation(id.value)
         mutableConversation.value =
             record?.let { ConversationFormatter.toConversation(it.snapshot) }
                 ?: Conversation(id = id)
-        mutableStatus.value = AgentState.Idle()
+        if (!preserveLiveStateOnLoad) {
+            mutableStatus.value = AgentState.Idle()
+        }
         store.setLastOpenedConversationId(id.value)
     }
 

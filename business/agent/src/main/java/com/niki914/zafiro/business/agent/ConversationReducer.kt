@@ -141,6 +141,14 @@ internal object ConversationReducer {
             is LlmStreamEvent.Retrying ->
                 state.withTurn(turnIndex, turn.replaceRetrying(turnIndex, event))
 
+            is LlmStreamEvent.SteeringCommitted ->
+                startTurn(
+                    conversation = state.conversation,
+                    userText = event.message.text,
+                    images = event.message.images,
+                    files = event.message.files,
+                )
+
             LlmStreamEvent.Completed -> state
         }
     }

@@ -9,6 +9,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.niki914.zafiro.app.R
+import com.niki914.zafiro.app.ui.chat.composable.PendingSteeringBubble
 import com.niki914.zafiro.app.ui.chat.composable.TurnItem
 import com.niki914.zafiro.app.ui.chat.composable.bubble.UserBubblePosition
 import com.niki914.zafiro.app.ui.chat.composable.section.CompactedDividerItem
@@ -17,6 +18,7 @@ import com.niki914.zafiro.app.ui.chat.helper.honestCopyToClipboard
 import com.niki914.zafiro.app.ui.chat.mapper.toTurnUiModel
 import com.niki914.zafiro.app.ui.model.home.ActionSource
 import com.niki914.zafiro.app.ui.model.home.HomeChatTurn
+import com.niki914.zafiro.app.ui.model.home.HomePendingSteering
 import com.niki914.zafiro.app.ui.model.home.MessageActionsDisplay
 import kotlinx.coroutines.launch
 
@@ -46,6 +48,11 @@ internal fun HomeChatTurnItem(
     onToggleAction: (key: String, nextExpanded: Boolean) -> Unit = { _, _ -> },
     safeZoneMinHeight: Dp = 0.dp,
     userMessageMaxHeight: Dp = Dp.Unspecified,
+    promotedFromSteering: Boolean = false,
+    onContentHeightChanged: ((Int) -> Unit)? = null,
+    pendingSteering: HomePendingSteering? = null,
+    onUndoSteering: () -> Unit = {},
+    onDismissSteering: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (turn.isCompactedDivider) {
@@ -120,6 +127,21 @@ internal fun HomeChatTurnItem(
         onSwitchBranch = onSwitchBranch,
         safeZoneMinHeight = safeZoneMinHeight,
         userMessageMaxHeight = userMessageMaxHeight,
+        promotedFromSteering = promotedFromSteering,
+        onContentHeightChanged = onContentHeightChanged,
+        pendingSteeringContent = if (isLastTurn && pendingSteering != null) {
+            {
+                PendingSteeringBubble(
+                    steering = pendingSteering,
+                    userMessageMaxHeight = userMessageMaxHeight,
+                    onCopy = { copyText(pendingSteering.text) },
+                    onUndo = onUndoSteering,
+                    onDismiss = onDismissSteering,
+                )
+            }
+        } else {
+            null
+        },
         modifier = modifier,
     )
 }
