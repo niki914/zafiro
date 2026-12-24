@@ -3,6 +3,7 @@ package com.niki914.zafiro.repo
 
 import android.content.Context
 import com.niki914.logging.Logger
+import com.niki914.store.SeedTexts
 import com.niki914.store.StoreDescriptorRegistry
 import com.niki914.xposed.api.util.ContextProvider
 import com.niki914.zafiro.app.R
@@ -211,7 +212,7 @@ object XRepo {
                 context,
                 StoreDescriptorRegistry.AGENT_MAIN_MEMORY_ID,
                 MemorySettingsCodec.encodeMemories(
-                    LocalSettingsDefaults.defaultMemories(context),
+                    SeedTexts.defaultMemories,
                     System.currentTimeMillis()
                 ),
             )
@@ -1566,20 +1567,6 @@ class QuickPromptApi internal constructor(
         _revision.value += 1L
     }
 }
-
-data class RuntimeQuickPrompt(
-    val name: String,
-    val prompt: String,
-    val enabled: Boolean = true,
-)
-
-data class RuntimeTextAction(
-    val name: String,
-    val prompt: String,
-    val enabled: Boolean = true,
-    val requiresScreenshot: Boolean = false,
-    val runInBackground: Boolean = false,
-)
 
 class McpServiceApi internal constructor(
     private val repo: XRepo,

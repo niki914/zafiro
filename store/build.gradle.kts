@@ -1,36 +1,41 @@
 plugins {
-    id("com.android.library") version "9.1.1"
+    id("org.jetbrains.kotlin.multiplatform")
+    id("com.android.kotlin.multiplatform.library")
+    id("org.jetbrains.kotlin.plugin.serialization") version "2.2.0"
 }
 
-android {
-    namespace = "com.niki914.store"
-    compileSdk = 37
-
-    defaultConfig {
+kotlin {
+    android {
+        namespace = "com.niki914.store"
+        compileSdk = 37
         minSdk = 26
+        compilerOptions {
+            jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+        }
     }
-
-    buildFeatures {
-        buildConfig = true
+    jvm {
+        compilerOptions {
+            jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+        }
     }
+    iosArm64()
+    iosSimulatorArm64()
+    macosArm64()
 
-    defaultConfig {
-        buildConfigField("String", "APPLICATION_ID", "\"com.niki914.zafiro\"")
+    sourceSets {
+        commonMain.dependencies {
+            implementation(project(":business:api"))
+            implementation(project(":libs:logging"))
+            implementation(project(":libs:okia"))
+            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+            implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
+        }
+        androidMain.dependencies {
+            implementation("com.google.android.material:material:1.12.0")
+        }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
+        }
     }
-
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
-}
-
-dependencies {
-    implementation(project(":business:api"))
-    implementation(project(":libs:logging"))
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
-    implementation("com.google.android.material:material:1.12.0")
-
-    testImplementation("junit:junit:4.13.2")
-    testImplementation("org.json:json:20240303")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
 }

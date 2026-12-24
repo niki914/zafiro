@@ -4,6 +4,7 @@ package com.niki914.zafiro.repo
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.niki914.store.SeedTexts
 import com.niki914.store.StoreDescriptorRegistry
 import com.niki914.zafiro.app.util.SilentLoggerRule
 import com.niki914.zafiro.settings.MemoryMutationResult
@@ -60,7 +61,7 @@ class XRepoTest {
             LlmConfigsSettingsCodec.parse(store.jsonFor(StoreDescriptorRegistry.LLM_CONFIGS_ID)),
         )
         assertEquals(
-            LocalSettingsDefaults.defaultMemories(context),
+            SeedTexts.defaultMemories,
             MemorySettingsCodec.parseMemories(store.jsonFor(StoreDescriptorRegistry.AGENT_MAIN_MEMORY_ID)),
         )
         assertEquals(
