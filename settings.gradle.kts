@@ -32,6 +32,7 @@ dependencyResolutionManagement {
 }
 rootProject.name = "Zafiro"
 include(":app")
+include(":shared-apple")
 include(":xposed-api")
 include(":xposed-runtime")
 include(":ui-kit")

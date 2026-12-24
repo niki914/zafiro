@@ -1,0 +1,131 @@
+import Foundation
+import Testing
+import ZafiroCore
+
+@Suite(.serialized)
+struct ZafiroCoreSwiftTests {
+
+    private func makeTempRoot() throws -> URL {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("zafiro-swift-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        return root
+    }
+
+    private func makeRuntime(root: URL) -> ZafiroAppleRuntime {
+        let paths = ZafiroApplePaths.companion.under(rootDir: root.path)
+        return ZafiroAppleRuntime.companion.start(
+            paths: paths,
+            subsystem: "com.niki914.zafiro.swifttest",
+            isDebug: true,
+            maxLogBytesPerFile: 1024 * 1024,
+            maxRetainedLogFiles: 4
+        )
+    }
+
+    private func makeLlmConfig(
+        id: String,
+        provider: String,
+        model: String,
+        apiKey: String
+    ) -> SavedLlmConfig {
+        SavedLlmConfig(
+            id: id,
+            name: id,
+            provider: provider,
+            endpoint: "https://api.example.com/v1",
+            apiKey: apiKey,
+            model: model,
+            availableModels: [],
+            protocol: provider,
+            supportsImages: false,
+            prompt: "",
+            proxy: "",
+            thinkingLevel: "",
+            maxTokensText: "",
+            contextWindowText: "",
+            headers: [:],
+            createdAt: 0,
+            updatedAt: 0
+        )
+    }
+
+    @Test
+    func swiftAsyncPersistsMultiProviderConfigAcrossColdRestart() async throws {
+        let root = try makeTempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let first = makeRuntime(root: root)
+        _ = try await first.settings.upsertLlmConfig(
+            config: makeLlmConfig(id: "openai", provider: "openai", model: "gpt-5", apiKey: "sk-openai"),
+            activate: true
+        )
+        _ = try await first.settings.upsertLlmConfig(
+            config: makeLlmConfig(id: "claude", provider: "anthropic", model: "claude-sonnet-4", apiKey: "sk-ant"),
+            activate: false
+        )
+        first.close()
+
+        let restarted = makeRuntime(root: root)
+        defer { restarted.close() }
+        let doc = try await restarted.settings.loadLlmConfigs()
+
+        #expect(doc.activeId == "openai")
+        #expect(doc.configs.map(\.id) == ["openai", "claude"])
+        #expect(doc.configs.last?.apiKey == "sk-ant")
+    }
+
+    @Test
+    func swiftConsumesConversationFlowAndExhaustiveAgentStateEnum() async throws {
+        let root = try makeTempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let runtime = makeRuntime(root: root)
+        defer { runtime.close() }
+
+        let convId = try await runtime.conversations.createConversation(
+            id: "swift-conv-1",
+            firstUserInput: "Hello from Swift 6",
+            title: nil,
+            configId: "",
+            now: 1_700_000_000_000
+        )
+
+        var observedIds: [String] = []
+        for await summaries in runtime.conversations.observeConversations() {
+            observedIds = summaries.map(\.id)
+            if observedIds.contains(convId) {
+                break
+            }
+        }
+        #expect(observedIds.contains(convId))
+
+        var isIdle = false
+        for await state in runtime.mainAgent.status {
+            switch onEnum(of: state) {
+            case .idle:
+                isIdle = true
+            case .generating, .thinking, .toolRunning, .waitingApproval, .stopping:
+                isIdle = false
+            }
+            break
+        }
+        #expect(isIdle)
+
+        let startResult = runtime.mainAgent.stream()
+        #expect(startResult == .draftEmpty)
+    }
+
+    @Test
+    func swiftWritesAndExportsLogsViaTeeBackend() throws {
+        let root = try makeTempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let runtime = makeRuntime(root: root)
+        defer { runtime.close() }
+
+        runtime.logs.log(level: .info, tag: "niki914_zafiro_SwiftTest", message: "swift-log-smoke-marker")
+        let exported = runtime.logs.exportAllLogsText()
+        #expect(exported.contains("swift-log-smoke-marker"))
+    }
+}
