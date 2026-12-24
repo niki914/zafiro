@@ -155,23 +155,23 @@ flowchart TD
     - [x] Android 端既有 `SettingsDomainCodecsTest` 与宿主配置读写无回归（相关单测全绿；覆盖安装存量读取已验证）
     - [ ] Apple target 可读写并持久化多 Provider 配置（Apple 仅编译验证，实读写待 PR-08 facade 提供 Apple 入口）
 
-- [ ] **PR-06** `feat/kmp-conversation-db` — **对话持久化 Room KMP 化**
+- [x] **PR-06** `feat/kmp-conversation-db`（PR #497） — **对话持久化 Room KMP 化**
   - **内容**：基于项目现有 `Room 2.7.2` KMP 能力 + `androidx.sqlite:sqlite-bundled`，抽离 `ConversationEntities`、`ConversationDao`、`ConversationDatabase`、`ConversationMigrations`、`ConversationBranchTree`、`ConversationPersister` 到独立 KMP 模块。
   - **大致工作量**：2.5～4 天
   - **验收标准**：
-    - [ ] Android `app` 切换至共享模块后，`ConversationMigrationTest` 全量通过、老库数据无损兼容
-    - [ ] Apple target 下 SQLite 建库、CRUD、多分支树与 Fork/Regenerate/Rewind 单测通过
+    - [x] Android `app` 切换至共享模块后，`ConversationMigrationTest` 全量通过、老库数据无损兼容
+    - [x] Apple target 下 SQLite 建库、CRUD、多分支树与 Fork/Regenerate/Rewind 单测通过
 
 ---
 
 ### Phase 3：Agent 内核同构与 Swift 导出层
 
-- [ ] **PR-07** `feat/kmp-agent-core` — **`business:agent` 进 KMP 与 `agent-runtime` 核心剥离**
+- [x] **PR-07** `feat/kmp-agent-core` — **`business:agent` 进 KMP 与 `agent-runtime` 核心剥离**
   - **内容**：`business:agent`（6 个文件）清理 4 处并发容器迁入 KMP；`agent-runtime` 拆分为 `agent-runtime-core`（KMP：会话组装、`masking`、`compaction`、`stream`、`envcontext`、工具调度框架、配置模型，替换 `java.io.File` / `java.time` / `UUID` / `Base64`）与 `agent-runtime-android`（保留 Chaquopy、AppLauncher、ImageCodec、NotifyBuiltin、Xposed/Permission）。
   - **大致工作量**：4～6 天
   - **验收标准**：
-    - [ ] `business:agent` 与 `agent-runtime-core` 全量通过 Apple target 编译与 `commonTest`
-    - [ ] Android 端构建与 `agent-runtime` 既有单测（含 Python runtime 测试）全绿
+    - [x] `business:agent` 与 `agent-runtime-core` 全量通过 Apple target 编译与 `commonTest`
+    - [x] Android 端构建与 `agent-runtime` 既有单测（含 Python runtime 测试）全绿
 
 - [ ] **PR-08** `feat/kmp-shared-apple` — **`:shared-apple` 聚合模块与 SKIE XCFramework 导出**
   - **内容**：新建 `:shared-apple` 聚合模块并集成 **SKIE**，导出包含 `iosArm64` / `iosSimulatorArm64` / `macosArm64` 的 `ZafiroCore.xcframework`，提供统一的 Apple 启动初始化 Facade。
