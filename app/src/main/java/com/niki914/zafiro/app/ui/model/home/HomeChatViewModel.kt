@@ -8,11 +8,15 @@ import com.niki914.zafiro.api.Agent
 import com.niki914.zafiro.api.AgentManager
 import com.niki914.zafiro.api.Approver
 import com.niki914.zafiro.api.TurnStart
+import com.niki914.zafiro.api.model.AgentState
 import com.niki914.zafiro.api.model.ApprovalDecision
 import com.niki914.zafiro.api.model.ApprovalRequest
+import com.niki914.zafiro.api.model.Attachment
 import com.niki914.zafiro.api.model.Conversation
 import com.niki914.zafiro.api.model.DraftImage
 import com.niki914.zafiro.api.model.FileRef
+import com.niki914.zafiro.api.model.SteeringMessage
+import com.niki914.zafiro.api.model.TurnOutcome
 import com.niki914.zafiro.api.model.isRunning
 import com.niki914.zafiro.api.screen.Screens
 import com.niki914.zafiro.api.telemetry.Metrics
@@ -108,6 +112,7 @@ class HomeChatViewModel internal constructor(
     private var pacedTextBlockId: String? = null
     private var pacedThinkingBlockId: String? = null
     private var conversationBeingLoaded: String? = null
+    private var hadLiveSteering: Boolean = false
 
     init {
         observeAgent()
@@ -146,6 +151,8 @@ class HomeChatViewModel internal constructor(
             is HomeChatIntent.FileRemoved -> removeFile(intent.id)
             is HomeChatIntent.CameraCaptured -> attachCameraImage(intent.uri, intent.path)
             HomeChatIntent.StopGenerating -> stopGenerating()
+            HomeChatIntent.UndoSteering -> undoSteering()
+            HomeChatIntent.DismissSteering -> dismissSteering()
             HomeChatIntent.NewConversation -> startNewConversation()
             is HomeChatIntent.LoadConversation ->
                 loadConversation(intent.id, preferLatestBranch = true)
@@ -402,10 +409,37 @@ class HomeChatViewModel internal constructor(
 
     private fun bindAgent(targetAgent: Agent) {
         agentObserveJob?.cancel()
+        hadLiveSteering = targetAgent.steering.value?.isNotEmpty == true
         agentObserveJob = viewModelScope.launch {
             launch {
+                var wasRunning = targetAgent.status.value.isRunning
                 targetAgent.status.collect { status ->
-                    updateState { copy(isGenerating = status.isRunning) }
+                    val nowRunning = status.isRunning
+                    updateState { copy(isGenerating = nowRunning) }
+                    if (wasRunning && !nowRunning) {
+                        val outcome = (status as? AgentState.Idle)?.lastOutcome
+                        if (outcome == TurnOutcome.Failed || outcome == TurnOutcome.Interrupted) {
+                            hadLiveSteering = false
+                            val stranded = targetAgent.clearSteering()
+                            if (stranded != null) {
+                                restoreSteeringToDraft(stranded)
+                            }
+                        }
+                    }
+                    wasRunning = nowRunning
+                }
+            }
+            launch {
+                targetAgent.steering.collect { steeringMsg ->
+                    if (!currentState.isLoadingConversation) {
+                        val active = steeringMsg?.takeIf { it.isNotEmpty }
+                        if (active != null) {
+                            hadLiveSteering = true
+                        }
+                        updateState {
+                            copy(pendingSteering = active?.toHomePendingSteering())
+                        }
+                    }
                 }
             }
             launch {
@@ -518,6 +552,18 @@ class HomeChatViewModel internal constructor(
         } else {
             emptyMap()
         }
+        val isSteeringPromotion = hadLiveSteering &&
+            !loaded &&
+            target.size > currentState.turns.size &&
+            agent.steering.value == null
+        if (isSteeringPromotion) {
+            hadLiveSteering = false
+        }
+        val nextPromotedTurnId = when {
+            id != currentState.currentConversationId -> null
+            isSteeringPromotion -> target.lastOrNull()?.id
+            else -> currentState.lastPromotedSteeringTurnId
+        }
         updateState {
             copy(
                 turns = target,
@@ -526,6 +572,7 @@ class HomeChatViewModel internal constructor(
                 turnBranches = turnBranches,
                 conversationVersion = conversationVersion + 1,
                 userToggledKeys = if (id != currentConversationId) emptyMap() else userToggledKeys,
+                lastPromotedSteeringTurnId = nextPromotedTurnId,
             )
         }
         notifyForegroundConversation(id)
@@ -714,6 +761,10 @@ class HomeChatViewModel internal constructor(
                     return
                 }
                 BuiltinSlashCommand.Compact -> {
+                    if (agent.status.value.isRunning) {
+                        sendEffect(HomeChatEffect.AgentBusy)
+                        return
+                    }
                     val hasCompactableHistory = currentState.turns.any {
                         !it.isCompactedDivider && it.userText.isNotBlank()
                     }
@@ -736,12 +787,35 @@ class HomeChatViewModel internal constructor(
             Metrics.featureUse("quick_prompt")
         }
         agent.updateDraft { it.copy(text = expandedInput) }
-        // WHY: wait for all Pending images to finish ingest before synchronous agent.stream() consumes the draft.
+        // WHY: wait for all Pending images to finish ingest before synchronous agent.stream()/enqueueSteering() consumes the draft.
         agent.draft.first { draft -> draft.images.none { it is DraftImage.Pending } }
-        updateState { copy(isGenerating = true, unreadTurnId = null) }
+        if (agent.status.value.isRunning) {
+            if (agent.enqueueSteering()) {
+                hadLiveSteering = true
+                clearInputDraft()
+                updateState {
+                    copy(
+                        pendingImages = emptyList(),
+                        pendingFiles = emptyList(),
+                    )
+                }
+                return
+            }
+        }
+        hadLiveSteering = false
+        updateState {
+            copy(
+                isGenerating = true,
+                unreadTurnId = null,
+                lastPromotedSteeringTurnId = null,
+            )
+        }
         val result = agent.stream()
         Logger.i(LOG_TAG, "send result=$result")
         if (result != TurnStart.Started) {
+            if (result == TurnStart.Busy) {
+                sendEffect(HomeChatEffect.AgentBusy)
+            }
             updateState {
                 copy(isGenerating = agent.status.value.isRunning)
             }
@@ -757,6 +831,64 @@ class HomeChatViewModel internal constructor(
                 expandedActionTurnId = null,
                 expandedActionSource = null,
             )
+        }
+    }
+
+    private fun undoSteering() {
+        hadLiveSteering = false
+        val removed = agent.clearSteering() ?: return
+        restoreSteeringToDraft(removed)
+    }
+
+    private fun dismissSteering() {
+        hadLiveSteering = false
+        agent.clearSteering()
+        updateState { copy(pendingSteering = null) }
+    }
+
+    private fun SteeringMessage.toHomePendingSteering(): HomePendingSteering =
+        HomePendingSteering(
+            text = text,
+            images = images.map { it.toHomeImage() },
+            files = files.map { it.toHomeFile() },
+        )
+
+    private fun restoreSteeringToDraft(steering: SteeringMessage) {
+        val currentText = currentState.input
+        val mergedText = when {
+            steering.text.isBlank() -> currentText
+            currentText.isBlank() -> steering.text
+            else -> "${steering.text}\n\n$currentText"
+        }
+        val currentDraft = agent.draft.value
+        val currentReadyImages = currentDraft.images
+            .filterIsInstance<DraftImage.Ready>()
+            .map { it.attachment }
+        val mergedImages = (steering.images + currentReadyImages).distinctBy { it.path }
+        val mergedFiles = (steering.files + currentDraft.files).distinctBy { it.path }
+        agent.updateDraft { current ->
+            val pending = current.images.filterIsInstance<DraftImage.Pending>()
+            current.copy(
+                text = mergedText,
+                images = mergedImages.map { DraftImage.Ready(it) } + pending,
+                files = mergedFiles,
+            )
+        }
+        updateState {
+            copy(
+                input = mergedText,
+                pendingImages = mergedImages.map { it.toHomeImage() },
+                pendingFiles = mergedFiles.map { it.toHomeFile() },
+                pendingSteering = null,
+            )
+        }
+        draftDebouncer.cancel()
+        viewModelScope.launch {
+            runCatchingCancellable {
+                conversations.setDraftText(mergedText)
+            }.onFailure { t ->
+                Logger.w(LOG_TAG, "save restored steering draft failed: ${t.message}")
+            }
         }
     }
 
@@ -777,6 +909,7 @@ class HomeChatViewModel internal constructor(
         notifyForegroundConversation(null)
         val leavingId = agent.conversation.value.id?.value
         detachBoundAgent()
+        hadLiveSteering = false
         draftDebouncer.cancel()
         resetPacers()
         conversationBeingLoaded = null
@@ -910,13 +1043,25 @@ class HomeChatViewModel internal constructor(
             } else {
                 null
             }
+            val liveSteering = if (targetAgent.status.value.isRunning) {
+                targetAgent.steering.value?.takeIf { it.isNotEmpty }
+            } else {
+                null
+            }
+            hadLiveSteering = liveSteering != null
             updateState {
                 copy(
                     currentConversationId = target,
                     currentConversationTitle = title,
                     boundConfigId = record.configId,
                     unreadTurnId = unreadTurnId,
-                ).withClearedTransient()
+                ).withClearedTransient(liveSteering?.toHomePendingSteering())
+            }
+            if (!targetAgent.status.value.isRunning) {
+                val stranded = targetAgent.clearSteering()
+                if (stranded != null) {
+                    restoreSteeringToDraft(stranded)
+                }
             }
             applyConversation(targetAgent.conversation.value, animateTail = false)
             conversations.setLastOpenedConversationId(target)

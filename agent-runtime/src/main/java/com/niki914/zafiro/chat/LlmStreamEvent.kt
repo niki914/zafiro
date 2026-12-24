@@ -1,6 +1,7 @@
 package com.niki914.zafiro.chat
 
 import com.niki914.okia.message.ContentBlock
+import com.niki914.zafiro.api.model.SteeringMessage
 
 
 sealed interface LlmStreamEvent {
@@ -62,6 +63,11 @@ sealed interface LlmStreamEvent {
         val maxAttempts: Int,
         val delayMs: Long,
         val reason: String,
+    ) : LlmStreamEvent
+
+    // WHY: emitted at a segment boundary after tool results commit so UI promotes the pending steering bubble into a real turn before the next segment streams.
+    data class SteeringCommitted(
+        val message: SteeringMessage,
     ) : LlmStreamEvent
 
     // WHY: terminal marker only; rendered text always comes from accumulated TextDelta events.

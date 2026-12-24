@@ -84,6 +84,7 @@ fun ZafiroChatComposer(
     onStopClick: () -> Unit,
     isGenerating: Boolean,
     modifier: Modifier = Modifier,
+    showStopButton: Boolean = isGenerating,
     contextProgress: Float? = null,
     onAttachImageClick: () -> Unit = {},
     onSlashTriggerChange: (SlashTrigger?) -> Unit = {},
@@ -222,7 +223,7 @@ fun ZafiroChatComposer(
                         ) {
                             ComposerAttachButton(onClick = onAttachImageClick)
                             ComposerSendButton(
-                                isGenerating = isGenerating,
+                                isGenerating = showStopButton,
                                 contextProgress = contextProgress,
                                 onSendClick = onSendClick,
                                 onStopClick = onStopClick,
@@ -266,7 +267,7 @@ fun ZafiroChatComposer(
                             innerTextField()
                         }
                         ComposerSendButton(
-                            isGenerating = isGenerating,
+                            isGenerating = showStopButton,
                             contextProgress = contextProgress,
                             onSendClick = onSendClick,
                             onStopClick = onStopClick,

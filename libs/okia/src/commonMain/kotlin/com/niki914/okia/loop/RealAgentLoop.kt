@@ -7,6 +7,7 @@ import com.niki914.okia.event.TurnEvent
 import com.niki914.okia.hooks.Hooks
 import com.niki914.okia.hooks.HttpRequestHolder
 import com.niki914.okia.hooks.InputHolder
+import com.niki914.okia.hooks.SegmentBoundaryHolder
 import com.niki914.okia.hooks.SerializationHolder
 import com.niki914.okia.hooks.ToolCallHolder
 import com.niki914.okia.hooks.ToolResultHolder
@@ -77,6 +78,14 @@ internal class RealAgentLoop : AgentLoop {
                     is ToolExecutionOutcome.Success -> {
                         history += toolOutcome.messages
                     }
+                }
+                val boundary = SegmentBoundaryHolder(history.toList(), assistant)
+                hookStep(request, onEvent, "beforeNextSegment") {
+                    it.beforeNextSegment(boundary)
+                }?.let { return it }
+                if (boundary.appendedMessages.isNotEmpty()) {
+                    request.onCommit(boundary.appendedMessages)
+                    history += boundary.appendedMessages
                 }
                 continue
             }
