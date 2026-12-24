@@ -7,7 +7,6 @@ import com.niki914.xposed.api.util.ContextProvider
 import com.niki914.zafiro.api.screen.AppHit
 import com.niki914.zafiro.api.screen.ShowResult
 import com.niki914.zafiro.api.util.runCatchingCancellable
-import com.niki914.zafiro.api.util.tryIgnore
 import com.niki914.zafiro.chat.agentic.shell.TerminalCommandOutcome
 import com.niki914.zafiro.chat.agentic.shell.TerminalSessionPool
 import kotlin.time.Duration.Companion.seconds
@@ -62,20 +61,14 @@ object AppLauncher {
 
         for (identity in listOf("root", "shizuku")) {
             val outcome = runCatchingCancellable {
-                TerminalSessionPool.openAndExecute(
+                TerminalSessionPool.executeOnce(
                     identity = identity,
-                    cwd = null,
                     command = command,
                     timeoutMs = LAUNCH_TIMEOUT_MS,
                 )
             }.getOrElse { e ->
                 Logger.w(LOG_TAG, "am start exception identity=$identity: ${e.message}")
                 null
-            }
-            val session = (outcome as? TerminalCommandOutcome.Success)?.session
-                ?: (outcome as? TerminalCommandOutcome.Timeout)?.session
-            if (session != null) {
-                tryIgnore { TerminalSessionPool.close(session) }
             }
             if (outcome is TerminalCommandOutcome.Success && outcome.result.exitCode == 0) {
                 val stdout = outcome.result.stdout.toByteArray().decodeToString()

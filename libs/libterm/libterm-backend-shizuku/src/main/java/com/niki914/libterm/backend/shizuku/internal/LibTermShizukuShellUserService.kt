@@ -8,6 +8,7 @@ import java.io.OutputStream
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.system.exitProcess
 
 internal class LibTermShizukuShellUserService : ILibTermShizukuShellService.Stub() {
     private val nextSessionId = AtomicLong(0L)
@@ -63,6 +64,15 @@ internal class LibTermShizukuShellUserService : ILibTermShizukuShellService.Stub
     override fun close(sessionId: Long) {
         val session = sessions[sessionId] ?: return
         closeSession(session)
+    }
+
+    // WHY: Shizuku never kills a user service process on unbind; without exiting here every session leaks one process.
+    override fun destroy() {
+        try {
+            sessions.values.toList().forEach(::closeSession)
+        } finally {
+            exitProcess(0)
+        }
     }
 
     private fun ShellSession.start() {

@@ -23,6 +23,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import rikka.shizuku.Shizuku
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -45,6 +46,8 @@ internal class ShizukuUserServiceClient(
             LibTermShizukuShellUserService::class.java.name,
         ),
     ).apply {
+        // WHY: sessions sharing a tag share one process, so closing one session would destroy the others.
+        tag("libterm-${UUID.randomUUID()}")
         daemon(false)
         debuggable(false)
         processNameSuffix(ShizukuShellConstants.USER_SERVICE_PROCESS_SUFFIX)
@@ -234,10 +237,11 @@ internal class ShizukuUserServiceClient(
                 target?.first?.close(target.second)
             }
         }
+        // WHY: complete before unbinding, otherwise the service exit is reported as an unexpected disconnect.
+        exitSignal.complete(null)
         withContext(Dispatchers.Main.immediate) {
             unbindIfBound()
         }
-        exitSignal.complete(null)
     }
 
     override suspend fun awaitExit(): TerminalFailure? {

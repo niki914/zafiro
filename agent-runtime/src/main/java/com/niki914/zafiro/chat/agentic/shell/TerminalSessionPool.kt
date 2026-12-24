@@ -27,10 +27,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 import kotlin.random.Random
@@ -86,18 +88,22 @@ object TerminalSessionPool {
         )
     }
 
-    suspend fun openAndExecute(
+    // WHY: closes the session on every exit path, including command failure and caller cancellation.
+    suspend fun executeOnce(
         identity: String,
-        cwd: String?,
         command: String,
         timeoutMs: Long,
     ): TerminalCommandOutcome {
-        return when (val openOutcome = open(identity = identity, cwd = cwd)) {
-            is TerminalOpenOutcome.Success -> executeBlocking(
-                session = openOutcome.session,
-                command = command,
-                timeoutMs = timeoutMs,
-            )
+        return when (val openOutcome = open(identity = identity)) {
+            is TerminalOpenOutcome.Success -> try {
+                executeBlocking(
+                    session = openOutcome.session,
+                    command = command,
+                    timeoutMs = timeoutMs,
+                )
+            } finally {
+                withContext(NonCancellable) { close(openOutcome.session) }
+            }
 
             is TerminalOpenOutcome.Failure -> TerminalCommandOutcome.Failure(
                 session = null,
