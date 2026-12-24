@@ -1,4 +1,4 @@
-package com.niki914.zafiro.app.conversation
+package com.niki914.zafiro.conversation
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
@@ -100,4 +100,9 @@ data class ConversationSearchResult(
     val matchedSnippet: String? = null,
     val matchedInTitle: Boolean = false,
     val matchedInBody: Boolean = false,
+)
+
+data class ConversationTableSnapshot(
+    val conversations: List<ConversationEntity>,
+    val entries: List<ConversationEntryEntity>,
 )

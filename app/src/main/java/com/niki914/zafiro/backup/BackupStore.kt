@@ -3,9 +3,9 @@ package com.niki914.zafiro.backup
 import android.content.Context
 import com.niki914.store.StoreDescriptorRegistry
 import com.niki914.zafiro.api.util.tryOrNull
-import com.niki914.zafiro.app.conversation.ConversationEntity
-import com.niki914.zafiro.app.conversation.ConversationEntryEntity
 import com.niki914.zafiro.app.conversation.ConversationRepo
+import com.niki914.zafiro.conversation.ConversationEntity
+import com.niki914.zafiro.conversation.ConversationEntryEntity
 import com.niki914.zafiro.app.ui.model.ThemeController
 import com.niki914.zafiro.repo.SkillApi
 import com.niki914.zafiro.mod.dynamic.HookStore

@@ -80,8 +80,8 @@ import com.niki914.zafiro.api.text.PreviewMarkers
 import com.niki914.zafiro.app.R
 import com.niki914.zafiro.app.conversation.ConversationFormatter
 import com.niki914.zafiro.app.conversation.ConversationOriginKind
-import com.niki914.zafiro.app.conversation.ConversationSearchResult
-import com.niki914.zafiro.app.conversation.ConversationSummary
+import com.niki914.zafiro.conversation.ConversationSearchResult
+import com.niki914.zafiro.conversation.ConversationSummary
 import com.niki914.zafiro.app.ui.model.conversation.ConversationHistoryUiState
 import com.niki914.zafiro.app.ui.model.conversation.ConversationRunState
 import com.niki914.zafiro.app.ui.util.SearchHighlightHelper

@@ -13,8 +13,8 @@ import com.niki914.zafiro.api.util.tryIgnore
 import com.niki914.zafiro.api.util.tryOrDefault
 import com.niki914.zafiro.app.conversation.ConversationRepo
 import com.niki914.zafiro.app.conversation.ConversationSearchRepo
-import com.niki914.zafiro.app.conversation.ConversationSearchResult
-import com.niki914.zafiro.app.conversation.ConversationSummary
+import com.niki914.zafiro.conversation.ConversationSearchResult
+import com.niki914.zafiro.conversation.ConversationSummary
 import com.niki914.zafiro.repo.PinnedConversation
 import com.niki914.zafiro.repo.XRepo
 import com.niki914.zafiro.service.findService

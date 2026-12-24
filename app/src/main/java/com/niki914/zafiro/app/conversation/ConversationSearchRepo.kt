@@ -1,6 +1,7 @@
 package com.niki914.zafiro.app.conversation
 
 import com.niki914.logging.Logger
+import com.niki914.zafiro.conversation.ConversationSearchResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 

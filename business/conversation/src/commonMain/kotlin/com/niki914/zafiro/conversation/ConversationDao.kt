@@ -1,4 +1,4 @@
-package com.niki914.zafiro.app.conversation
+package com.niki914.zafiro.conversation
 
 import androidx.room.Dao
 import androidx.room.Insert
@@ -7,11 +7,16 @@ import androidx.room.Query
 import androidx.room.Transaction
 import com.niki914.logging.Logger
 import kotlinx.coroutines.flow.Flow
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
 
+@OptIn(ExperimentalTime::class)
 @Dao
 interface ConversationDao {
     companion object {
         private const val LOG_TAG = "niki914_zafiro_ConversationDao"
+
+        private fun nowMs(): Long = Clock.System.now().toEpochMilliseconds()
     }
 
     @Query("SELECT * FROM conversation ORDER BY updated_at DESC")
@@ -52,12 +57,12 @@ interface ConversationDao {
     suspend fun latestBranch(rootId: String): ConversationEntity?
 
     suspend fun getConversation(id: String): ConversationEntity? {
-        val startedAtMs = System.currentTimeMillis()
+        val startedAtMs = nowMs()
         return getConversationQuery(id).also { row ->
             Logger.d(
                 LOG_TAG,
                 "query getConversation id=$id found=${row != null} " +
-                        "elapsedMs=${System.currentTimeMillis() - startedAtMs}"
+                    "elapsedMs=${nowMs() - startedAtMs}",
             )
         }
     }
@@ -74,12 +79,12 @@ interface ConversationDao {
     suspend fun listEntriesQuery(conversationId: String): List<ConversationEntryEntity>
 
     suspend fun listEntries(conversationId: String): List<ConversationEntryEntity> {
-        val startedAtMs = System.currentTimeMillis()
+        val startedAtMs = nowMs()
         return listEntriesQuery(conversationId).also { rows ->
             Logger.d(
                 LOG_TAG,
                 "query listEntries conversationId=$conversationId rows=${rows.size} " +
-                        "elapsedMs=${System.currentTimeMillis() - startedAtMs}"
+                    "elapsedMs=${nowMs() - startedAtMs}",
             )
         }
     }
@@ -94,12 +99,12 @@ interface ConversationDao {
     suspend fun searchEntriesQuery(query: String): List<ConversationEntryEntity>
 
     suspend fun searchEntries(query: String): List<ConversationEntryEntity> {
-        val startedAtMs = System.currentTimeMillis()
+        val startedAtMs = nowMs()
         return searchEntriesQuery(query).also { rows ->
             Logger.d(
                 LOG_TAG,
                 "query searchEntries query=$query rows=${rows.size} " +
-                        "elapsedMs=${System.currentTimeMillis() - startedAtMs}"
+                    "elapsedMs=${nowMs() - startedAtMs}",
             )
         }
     }
@@ -229,8 +234,3 @@ interface ConversationDao {
         if (entries.isNotEmpty()) insertEntries(entries)
     }
 }
-
-data class ConversationTableSnapshot(
-    val conversations: List<ConversationEntity>,
-    val entries: List<ConversationEntryEntity>,
-)

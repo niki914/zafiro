@@ -2,6 +2,7 @@ package com.niki914.zafiro.app.conversation
 
 import com.niki914.zafiro.api.model.ConversationTurn
 import com.niki914.zafiro.api.model.TurnId
+import com.niki914.zafiro.conversation.ConversationSummary
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue

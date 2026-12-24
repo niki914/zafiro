@@ -3,8 +3,8 @@ package com.niki914.zafiro.app.ui.model.conversation
 
 import com.niki914.zafiro.api.model.AgentState
 import com.niki914.zafiro.api.model.ApprovalRequest
-import com.niki914.zafiro.app.conversation.ConversationSearchResult
-import com.niki914.zafiro.app.conversation.ConversationSummary
+import com.niki914.zafiro.conversation.ConversationSearchResult
+import com.niki914.zafiro.conversation.ConversationSummary
 import com.niki914.zafiro.app.ui.model.MainDispatcherRule
 import com.niki914.zafiro.app.util.SilentLoggerRule
 import com.niki914.zafiro.repo.PinnedConversation

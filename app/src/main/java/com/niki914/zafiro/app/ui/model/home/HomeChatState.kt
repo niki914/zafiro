@@ -2,11 +2,11 @@ package com.niki914.zafiro.app.ui.model.home
 
 import com.niki914.zafiro.api.model.ApprovalDecision
 import com.niki914.zafiro.api.model.ApprovalRequest
-import com.niki914.zafiro.app.conversation.ConversationRecord
-import com.niki914.zafiro.app.conversation.ConversationSummary
 import com.niki914.zafiro.app.conversation.ForkKind
 import com.niki914.zafiro.app.conversation.ForkResult
 import com.niki914.zafiro.app.conversation.TurnBranchState
+import com.niki914.zafiro.conversation.ConversationRecord
+import com.niki914.zafiro.conversation.ConversationSummary
 import com.niki914.zafiro.app.ui.home.composer.suggestion.SlashSuggestion
 import com.niki914.zafiro.app.ui.model.SavedConfigSummary
 import com.niki914.zafiro.chat.LlmErrorCode

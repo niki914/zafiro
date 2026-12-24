@@ -13,7 +13,7 @@ import com.niki914.zafiro.api.model.FileRef
 import com.niki914.zafiro.api.text.FilesBlock
 import com.niki914.zafiro.api.util.runCatchingCancellable
 import com.niki914.zafiro.app.R
-import com.niki914.zafiro.app.conversation.ConversationRepo.getConversation
+import com.niki914.zafiro.conversation.*
 import com.niki914.zafiro.service.findService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -73,7 +73,7 @@ object ConversationRepo {
         if (database != null) return
         synchronized(this) {
             if (database == null) {
-                database = buildConversationDatabase(context.applicationContext)
+                database = createConversationDatabase(context.applicationContext)
                 // WHY: Robolectric 4.13 + AGP 9 throws Bad identifier on getString; fall back to defaults in tests.
                 forkTitleFormat = runCatching {
                     context.getString(R.string.conversation_fork_title)
