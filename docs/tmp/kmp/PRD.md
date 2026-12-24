@@ -36,7 +36,8 @@
 
 | 维度 | 确定方案 | 说明 |
 | :--- | :--- | :--- |
-| **KMP Targets** | `android`、`jvm`、`iosArm64`、`iosSimulatorArm64`、`macosArm64` | 保留 `jvm` 用于 Linux/CI 极速跑 `commonTest`；iOS 与 macOS 共用 `appleMain` |
+| **开发环境** | **本机 macOS + Xcode** | 直接在本地完成 Android / JVM / iOS / macOS 全平台编译、单测、SwiftUI 联调与打包上传 |
+| **KMP Targets** | `android`、`jvm`、`iosArm64`、`iosSimulatorArm64`、`macosArm64` | 保留 `jvm` 用于本地极速跑 `commonTest`；iOS 与 macOS 共用 `appleMain` |
 | **UI 架构** | Android 保持 **Compose + `ui-kit`**；Apple 端新建 **SwiftUI Multiplatform** 工程同时覆盖 iOS + macOS | 双端原生顶级质感（iOS 26 / macOS 26 原生 Liquid Glass），不动现有 Android `ui-kit` |
 | **Kotlin ↔ Swift 桥接** | **SKIE** + `XCFramework`（聚合模块 `:shared-apple`） | 将 `Flow` / `suspend` / `sealed interface` 转为地道 Swift API |
 | **网络层（`libs:okia`）** | 保留 `HttpEngine` 抽象：JVM/Android 留 `OkHttpEngine`，Apple 补 `Ktor Darwin` 或 `NSURLSession` 实现 | Android 侧零回归风险 |
@@ -52,7 +53,7 @@
 
 ```mermaid
 flowchart TD
-    P0["Phase 0: 分支同步与 Apple CI 守门<br/>PR-01"]
+    P0["Phase 0: 分支同步与 Gradle 基线统一<br/>PR-01"]
     P1_2["PR-02: libs:logging Apple"]
     P1_3["PR-03: contracts & libterm-core Apple"]
     P1_4["PR-04: libs:okia Apple"]
@@ -101,15 +102,15 @@ flowchart TD
 
 ## 三、完整任务大纲（均合入 `feat/kmp`）
 
-### Phase 0：大分支对齐与守门基础设施
+### Phase 0：大分支对齐与 Gradle 基线统一
 
-- [ ] **PR-01** `chore/kmp-sync-and-apple-ci` — **同步 `main` 与建立跨端 CI 守门**
-  - **内容**：将 `main` 的最新提交同步至 `feat/kmp`；统一 KMP 模块的 Gradle target 约定；新增 `.github/workflows/kmp-check.yml`（Linux 跑 JVM/Android 单测 + macOS runner 跑 Apple target 编译守门）。
-  - **大致工作量**：0.5～1 天
+- [ ] **PR-01** `chore/kmp-sync-and-gradle-baseline` — **同步 `main` 与统一 KMP Gradle 约定**
+  - **内容**：将 `main` 的最新提交同步至 `feat/kmp`；修齐现有 KMP 模块的配置差异（统一 `compileSdk`、`minSdk` 与 Android/JVM 的 `jvmTarget = JVM_17`）；建立 KMP 模块统一的 Gradle target 与 Apple targets 接入约定。
+  - **大致工作量**：0.2～0.5 天
   - **验收标准**：
     - [ ] `feat/kmp` 包含 `main` 最新提交且无冲突
-    - [ ] Android/JVM 现有单测全绿
-    - [ ] GitHub Actions `kmp-check.yml` 在 PR 上可触发并执行 Linux + macOS 检查
+    - [ ] 现有 KMP 模块的 `compileSdk`、`minSdk`、`jvmTarget = JVM_17` 保持一致
+    - [ ] 本地运行 Android/JVM 现有单测与 `:app:assembleDebug` 全绿
 
 ---
 
@@ -274,6 +275,6 @@ flowchart TD
 ## 四、起点建议
 
 从 **`PR-01` → `PR-02`** 起步：
-1. 先同步 `feat/kmp` 并搭起 macOS CI 编译守门（确保后续每条 PR 都有自动防护网）；
+1. 先同步 `feat/kmp` 并统一现有 KMP 模块的 Gradle 配置基线；
 2. 紧接着拿最轻、最干净的 `libs:logging`（`PR-02`）跑通第一个真正支持 Apple targets 的 PR；
-3. `PR-01`～`PR-07` 的绝大多数 Kotlin 改造与 Android/JVM 回归测试在当前 Linux 环境即可直接推进，配合 macOS CI 验证 Apple target 编译；进入 `PR-08`/`PR-09` 后切回 macOS + Xcode 联调 SwiftUI 与真机。
+3. 全程在本机 macOS + Xcode 环境下开发与验证，每条 PR 完成后直接本地执行 Android/JVM 与 Apple targets 的编译及单测。
