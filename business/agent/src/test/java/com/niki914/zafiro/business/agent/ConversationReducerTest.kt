@@ -5,6 +5,8 @@ import com.niki914.zafiro.api.model.Conversation
 import com.niki914.zafiro.api.model.ToolOutcome
 import com.niki914.zafiro.api.model.TurnBlock
 import com.niki914.zafiro.api.model.TurnFailureCode
+import com.niki914.zafiro.api.model.blockIdAt
+import com.niki914.zafiro.api.model.turnIdAt
 import com.niki914.zafiro.chat.LlmErrorCode
 import com.niki914.zafiro.chat.LlmStreamEvent
 import com.niki914.zafiro.chat.ToolCallStatus

@@ -50,7 +50,7 @@ import com.niki914.uikit.scroll.ZafiroOverscrollContainer
 import com.niki914.uikit.scroll.ZafiroOverscrollController
 import com.niki914.uikit.scroll.rememberZafiroOverscrollController
 import com.niki914.zafiro.api.util.tryIgnore
-import com.niki914.zafiro.app.conversation.TurnBranchState
+import com.niki914.zafiro.conversation.TurnBranchState
 import com.niki914.zafiro.app.ui.chat.composable.attachment.HomeChatAttachmentRow
 import com.niki914.zafiro.app.ui.chat.composable.bubble.UserBubblePosition
 import com.niki914.zafiro.app.ui.chat.composable.spacing.ContinuousUserBubbleSpacing

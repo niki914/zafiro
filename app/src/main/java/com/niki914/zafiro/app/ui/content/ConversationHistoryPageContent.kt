@@ -78,10 +78,10 @@ import com.niki914.uikit.scroll.rememberZafiroOverscrollController
 import com.niki914.uikit.textfield.ZafiroTextField
 import com.niki914.zafiro.api.text.PreviewMarkers
 import com.niki914.zafiro.app.R
-import com.niki914.zafiro.app.conversation.ConversationFormatter
-import com.niki914.zafiro.app.conversation.ConversationOriginKind
-import com.niki914.zafiro.app.conversation.ConversationSearchResult
-import com.niki914.zafiro.app.conversation.ConversationSummary
+import com.niki914.zafiro.conversation.ConversationOriginKind
+import com.niki914.zafiro.conversation.ConversationSearchResult
+import com.niki914.zafiro.conversation.ConversationSummary
+import com.niki914.zafiro.conversation.LegacyTitlePrefix
 import com.niki914.zafiro.app.ui.model.conversation.ConversationHistoryUiState
 import com.niki914.zafiro.app.ui.model.conversation.ConversationRunState
 import com.niki914.zafiro.app.ui.util.SearchHighlightHelper
@@ -151,7 +151,7 @@ internal fun ConversationHistoryPageContent(
         visible = sheetConversation != null && renamingConversation == null && deleteConfirmation == null,
         onDismissRequest = { sheetConversation = null },
         title = sheetConversation?.let {
-            ConversationFormatter.sanitizeDisplayTitle(it.title).ifBlank {
+            LegacyTitlePrefix.sanitize(it.title).ifBlank {
                 stringResource(R.string.ui_conversation_history_untitled)
             }
         },
@@ -454,7 +454,7 @@ private fun ConversationHistoryItem(
 ) {
     val untitledConversation = stringResource(R.string.ui_conversation_history_untitled)
     val parsedTitle = remember(conversation.title) {
-        ConversationFormatter.parseDisplayTitle(conversation.title)
+        LegacyTitlePrefix.parse(conversation.title)
     }
     val displayTitle = parsedTitle.cleanTitle.ifBlank { untitledConversation }
     val primaryColor = MaterialTheme.colorScheme.primary
@@ -896,7 +896,7 @@ private fun ConversationRenameDialog(
     LaunchedEffect(conversation) {
         if (conversation != null) {
             retainedConversation = conversation
-            titleInput = ConversationFormatter.sanitizeDisplayTitle(conversation.title)
+            titleInput = LegacyTitlePrefix.sanitize(conversation.title)
             delay(100)
             focusRequester.requestFocus()
         }
@@ -971,7 +971,7 @@ private fun ConversationDeleteConfirmationDialog(
     }
     val activeConversation = conversation ?: retainedConversation
     val untitledConversation = stringResource(R.string.ui_conversation_history_untitled)
-    val title = activeConversation?.title?.let { ConversationFormatter.sanitizeDisplayTitle(it) }
+    val title = activeConversation?.title?.let { LegacyTitlePrefix.sanitize(it) }
         ?.ifBlank { untitledConversation }
         .orEmpty()
     ZafiroConfirmationDialog(

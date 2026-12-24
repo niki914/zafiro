@@ -3,13 +3,14 @@ package com.niki914.zafiro.backup
 import android.content.Context
 import com.niki914.store.StoreDescriptorRegistry
 import com.niki914.zafiro.api.util.tryOrNull
-import com.niki914.zafiro.app.conversation.ConversationEntity
-import com.niki914.zafiro.app.conversation.ConversationEntryEntity
-import com.niki914.zafiro.app.conversation.ConversationRepo
+import com.niki914.zafiro.conversation.ConversationEntity
+import com.niki914.zafiro.conversation.ConversationEntryEntity
+import com.niki914.zafiro.conversation.ConversationRepository
 import com.niki914.zafiro.repo.SkillApi
 import com.niki914.zafiro.repo.SkillPathResolver
 import com.niki914.zafiro.mod.dynamic.HookStore
 import com.niki914.zafiro.repo.XRepo
+import com.niki914.zafiro.service.requireService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -28,7 +29,7 @@ internal object BackupLiveSource {
         val includeHooks = BackupGroup.Hooks in groups
 
         val (conversations, entries) = if (includeConversations) {
-            val table = ConversationRepo.readConsistentForBackup()
+            val table = requireService<ConversationRepository>().readConsistentForBackup()
             table.conversations.map { it.toBackup() } to table.entries.map { it.toBackup() }
         } else {
             emptyList<ConversationBackup>() to emptyList<EntryBackup>()

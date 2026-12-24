@@ -11,13 +11,13 @@ import com.niki914.zafiro.api.util.debouncer
 import com.niki914.zafiro.api.util.runCatchingCancellable
 import com.niki914.zafiro.api.util.tryIgnore
 import com.niki914.zafiro.api.util.tryOrDefault
-import com.niki914.zafiro.app.conversation.ConversationRepo
-import com.niki914.zafiro.app.conversation.ConversationSearchRepo
-import com.niki914.zafiro.app.conversation.ConversationSearchResult
-import com.niki914.zafiro.app.conversation.ConversationSummary
+import com.niki914.zafiro.conversation.ConversationRepository
+import com.niki914.zafiro.conversation.ConversationSearchResult
+import com.niki914.zafiro.conversation.ConversationSummary
 import com.niki914.zafiro.repo.PinnedConversation
 import com.niki914.zafiro.repo.XRepo
 import com.niki914.zafiro.service.findService
+import com.niki914.zafiro.service.requireService
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -85,18 +85,18 @@ internal data class ConversationHistoryViewModelDependencies(
 ) {
     companion object {
         val Default = ConversationHistoryViewModelDependencies(
-            observeConversations = { ConversationRepo.observeConversations() },
+            observeConversations = { requireService<ConversationRepository>().observeConversations() },
             loadPinnedConversations = { XRepo.pinnedConversations() },
-            deleteConversation = { id -> ConversationRepo.deleteConversation(id) },
-            renameConversation = { id, title -> ConversationRepo.renameConversation(id, title) },
-            forkConversation = { id -> ConversationRepo.forkConversation(id) },
+            deleteConversation = { id -> requireService<ConversationRepository>().deleteConversation(id) },
+            renameConversation = { id, title -> requireService<ConversationRepository>().renameConversation(id, title) },
+            forkConversation = { id -> requireService<ConversationRepository>().forkConversation(id) },
             setConversationPinned = { id, pinned -> XRepo.setConversationPinned(id, pinned) },
-            searchConversations = { query -> ConversationSearchRepo.searchConversations(query) },
+            searchConversations = { query -> requireService<ConversationRepository>().searchConversations(query) },
             destroyAgent = { id ->
                 findService<AgentManager>()?.let { tryIgnore { it.destroy(id) } }
                 findService<Screens>()?.onConversationDestroyed(id)
             },
-            setHasUnread = { id, unread -> ConversationRepo.setHasUnread(id, unread) },
+            setHasUnread = { id, unread -> requireService<ConversationRepository>().setHasUnread(id, unread) },
             observeActiveStates = {
                 findService<AgentManager>()?.activeStates ?: MutableStateFlow(emptyMap())
             },

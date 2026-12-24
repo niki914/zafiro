@@ -6,7 +6,6 @@ import androidx.appcompat.app.AppCompatDelegate
 import com.google.android.material.color.DynamicColors
 import com.niki914.logging.Logger
 import com.niki914.xposed.api.util.ContextProvider
-import com.niki914.zafiro.app.conversation.ConversationRepo
 import com.niki914.zafiro.app.crash.CrashRecorder
 import com.niki914.zafiro.app.debug.DebugLogFile
 import com.niki914.zafiro.repo.XRepo
@@ -26,7 +25,6 @@ class App : Application() {
         if (!isMainProcess()) return
         ContextProvider.provide(applicationContext)
         XRepo.init(this.applicationContext)
-        ConversationRepo.init(this.applicationContext)
         RuntimeEnvironment.install(createAppRuntimeBridge())
 
         AppServices.install(this)

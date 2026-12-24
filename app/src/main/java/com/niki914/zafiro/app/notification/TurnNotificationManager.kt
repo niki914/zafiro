@@ -6,11 +6,12 @@ import android.content.Intent
 import androidx.core.app.NotificationCompat
 import com.niki914.logging.Logger
 import com.niki914.zafiro.api.model.AgentState
+import com.niki914.zafiro.api.util.tryOrNull
 import com.niki914.zafiro.app.MainActivity
-import com.niki914.zafiro.app.conversation.ConversationRepo
 import com.niki914.zafiro.business.application.ApplicationService
 import com.niki914.zafiro.business.notification.AppNotificationChannel
 import com.niki914.zafiro.business.notification.NotificationChannelManager
+import com.niki914.zafiro.conversation.ConversationRepository
 import com.niki914.zafiro.repo.XRepo
 import com.niki914.zafiro.service.findService
 
@@ -76,7 +77,7 @@ object TurnNotificationManager {
         val body = ResidentNotificationBuilder.resolveBody(state, context) ?: title
 
         val conversationRecord =
-            runCatching { ConversationRepo.getConversation(conversationId) }.getOrNull()
+            tryOrNull { findService<ConversationRepository>()?.getConversation(conversationId) }
         val subText = conversationRecord?.summary?.title?.takeIf { it.isNotBlank() }
 
         val intent = Intent(context, MainActivity::class.java).apply {

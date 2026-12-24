@@ -19,9 +19,9 @@ import com.niki914.zafiro.api.telemetry.Metrics
 import com.niki914.zafiro.app.screen.AppScreens
 import com.niki914.zafiro.app.screen.VirtualDisplayCard
 import com.niki914.zafiro.app.screen.VirtualDisplayStage
-import com.niki914.zafiro.app.conversation.ConversationBranchTree
-import com.niki914.zafiro.app.conversation.ConversationFormatter
-import com.niki914.zafiro.app.conversation.ForkKind
+import com.niki914.zafiro.conversation.ConversationBranchTree
+import com.niki914.zafiro.conversation.ConversationFormatter
+import com.niki914.zafiro.conversation.ForkKind
 import com.niki914.zafiro.app.ui.home.composer.suggestion.BuiltinSlashCommand
 import com.niki914.zafiro.app.ui.home.composer.suggestion.SlashCategory
 import com.niki914.zafiro.app.ui.home.composer.suggestion.SlashSuggestion

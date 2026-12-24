@@ -489,8 +489,6 @@
     <!-- XService notifications -->
 
     <string name="feedback_bug_template">## وصف المشكلة\n\n## خطوات إعادة الإنتاج\n\n## السلوك المتوقع\n\n## السلوك الفعلي\n\n## معلومات الجهاز\n- إصدار Android:\n- المساعد المضيف:\n- إصدار الوحدة:\n\n## المزيد\nيمكن إرفاق سجل أو لقطات أو تسجيل شاشة ليَسهل فهم المشكلة</string>
-    <string name="conversation_fork_title">Fork · %1$s</string>
-    <string name="conversation_rewind_title">Rewind · %1$s</string>
     <!-- Tool display names -->
     <string name="ui_tool_display_shell">Shell</string>
     <string name="ui_tool_display_ssh">SSH</string>

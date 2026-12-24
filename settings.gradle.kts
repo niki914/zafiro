@@ -43,6 +43,7 @@ include(":accessibility")
 include(":xsettings")
 
 include(":business:api")
+include(":business:conversation")
 include(":business:screen")
 include(":business:agent")
 include(":business:files")

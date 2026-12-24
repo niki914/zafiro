@@ -13,13 +13,13 @@ import com.niki914.zafiro.api.model.Conversation
 import com.niki914.zafiro.api.model.ConversationId
 import com.niki914.zafiro.api.model.ConversationTurn
 import com.niki914.zafiro.api.model.TurnBlock
+import com.niki914.zafiro.api.model.turnIdAt
 import com.niki914.zafiro.api.Agent
 import com.niki914.zafiro.api.AgentControl
 import com.niki914.zafiro.api.AgentManager
-import com.niki914.zafiro.app.conversation.ForkKind
+import com.niki914.zafiro.conversation.ForkKind
 import com.niki914.zafiro.app.ui.model.MainDispatcherRule
 import com.niki914.zafiro.app.ui.model.TextPacer
-import com.niki914.zafiro.business.agent.turnIdAt
 import com.niki914.zafiro.repo.LlmConfigsDocument
 import com.niki914.zafiro.repo.RuntimeQuickPrompt
 import com.niki914.zafiro.repo.SavedLlmConfig
