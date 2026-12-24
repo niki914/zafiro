@@ -7,7 +7,7 @@ import com.niki914.zafiro.app.R
 import com.niki914.uikit.base.ComposeMVIViewModel
 import com.niki914.zafiro.api.McpService
 import com.niki914.zafiro.api.McpServiceStatus
-import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolRegistry
+import com.niki914.zafiro.chat.AndroidBuiltinTools
 import com.niki914.zafiro.repo.XRepo
 import com.niki914.zafiro.service.requireService
 import com.niki914.zafiro.settings.model.RuntimeMcpServiceConfig
@@ -211,7 +211,7 @@ class McpServiceSettingsViewModel :
     }
 
     private suspend fun buildSortedToolList(): List<McpServiceToolItemUi> {
-        val builtinRegistry = BuiltinToolRegistry.default()
+        val builtinRegistry = AndroidBuiltinTools.registry()
         val registeredBuiltins = builtinRegistry.all()
             .filter { !it.name.startsWith("mcp__") }
             .associateBy { it.name }

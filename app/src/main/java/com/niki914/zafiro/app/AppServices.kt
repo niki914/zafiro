@@ -30,6 +30,10 @@ import com.niki914.zafiro.app.screen.AppScreens
 import com.niki914.zafiro.app.telemetry.TelemetryEnvSnapshot
 import com.niki914.zafiro.business.remote.TelemetryImpl
 import com.niki914.zafiro.app.env.AndroidDeviceStateProvider
+import com.niki914.zafiro.chat.AndroidBuiltinTools
+import com.niki914.zafiro.chat.AndroidRuntimePlatformHooks
+import com.niki914.zafiro.chat.RuntimePlatformHooks
+import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolsProvider
 import com.niki914.zafiro.envcontext.DeviceStateProvider
 import com.niki914.zafiro.mcp.service.McpServiceImpl
 import com.niki914.zafiro.mod.dynamic.AppPatchServiceImpl
@@ -43,6 +47,10 @@ import com.niki914.zafiro.service.installService
 object AppServices {
 
     fun install(application: Application) {
+        val androidBuiltinTools = AndroidBuiltinTools.all()
+        installService<BuiltinToolsProvider>(BuiltinToolsProvider { androidBuiltinTools })
+        installService<RuntimePlatformHooks>(AndroidRuntimePlatformHooks())
+
         val conversationRepository = ConversationRepository(
             database = createConversationDatabase(application),
             imageCacheDir = platformImageCacheDir(File(application.filesDir, IMAGE_CACHE_DIR_NAME).absolutePath),

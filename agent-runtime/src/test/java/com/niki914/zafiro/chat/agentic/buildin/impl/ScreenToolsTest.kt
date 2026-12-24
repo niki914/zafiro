@@ -21,7 +21,7 @@ import com.niki914.zafiro.api.screen.ShowTarget
 import com.niki914.zafiro.api.screen.Target
 import com.niki914.zafiro.api.screen.VirtualDisplayOrientation
 import com.niki914.zafiro.chat.agentic.AgentTenantContext
-import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolRegistry
+import com.niki914.zafiro.chat.AndroidBuiltinTools
 import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolRequest
 import com.niki914.zafiro.chat.agentic.buildin.RawJsonBuiltinTool
 import com.niki914.zafiro.chat.agentic.buildin.TextToolResult
@@ -214,7 +214,7 @@ class ScreenToolsTest {
 
     @Test
     fun screenshotAsksThatScreenForItsFrame() = runTest {
-        val tool = BuiltinToolRegistry.default().find("screenshot")
+        val tool = AndroidBuiltinTools.registry().find("screenshot")
             ?: error("screenshot is not registered")
         val result = tool.invoke(
             BuiltinToolRequest("screenshot", """{"screen":"phone"}"""),
@@ -229,7 +229,7 @@ class ScreenToolsTest {
     }
 
     private suspend fun invokeText(name: String, json: String): TextToolResult {
-        val tool = BuiltinToolRegistry.default().find(name) as RawJsonBuiltinTool
+        val tool = AndroidBuiltinTools.registry().find(name) as RawJsonBuiltinTool
         return tool.invokeRawJson(BuiltinToolRequest(name, json)).decoded()
     }
 
