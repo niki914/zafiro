@@ -104,13 +104,13 @@ flowchart TD
 
 ### Phase 0：大分支对齐与 Gradle 基线统一
 
-- [ ] **PR-01** `chore/kmp-sync-and-gradle-baseline` — **同步 `main` 与统一 KMP Gradle 约定**
+- [x] **PR-01** `chore/kmp-sync-and-gradle-baseline` — **同步 `main` 与统一 KMP Gradle 约定**
   - **内容**：将 `main` 的最新提交同步至 `feat/kmp`；修齐现有 KMP 模块的配置差异（统一 `compileSdk`、`minSdk` 与 Android/JVM 的 `jvmTarget = JVM_17`）；建立 KMP 模块统一的 Gradle target 与 Apple targets 接入约定。
   - **大致工作量**：0.2～0.5 天
   - **验收标准**：
-    - [ ] `feat/kmp` 包含 `main` 最新提交且无冲突
-    - [ ] 现有 KMP 模块的 `compileSdk`、`minSdk`、`jvmTarget = JVM_17` 保持一致
-    - [ ] 本地运行 Android/JVM 现有单测与 `:app:assembleDebug` 全绿
+    - [x] `feat/kmp` 包含 `main` 最新提交且无冲突
+    - [x] 现有 KMP 模块的 `compileSdk`、`minSdk`、`jvmTarget = JVM_17` 保持一致
+    - [x] 本地运行 Android/JVM 现有单测与 `:app:assembleDebug` 全绿
 
 ---
 
@@ -118,28 +118,28 @@ flowchart TD
 
 > 此阶段不改变任何业务逻辑，只把 `feat/kmp` 已有的底层模块中剩余 JVM 依赖清理干净，并在 Apple target 上编译通过、单测全绿。
 
-- [ ] **PR-02** `feat/kmp-logging-apple` — **`libs:logging` 支持 iOS / macOS**
+- [x] **PR-02** `feat/kmp-logging-apple` — **`libs:logging` 支持 iOS / macOS**
   - **内容**：移除 `Logger.kt` 中 `CopyOnWriteArraySet`；在 `appleMain` 实现 `OSLogBackend` 与沙箱 `FileBackend`，保持三端 `TeeBackend` 行为一致。
   - **大致工作量**：0.5～1 天
   - **验收标准**：
-    - [ ] `libs:logging` 编译通过 `android` / `jvm` / `iosArm64` / `iosSimulatorArm64` / `macosArm64`
-    - [ ] `commonTest` 与 Apple 侧 `FileBackend` 落盘单测通过
-    - [ ] Android 端日志输出与落盘行为无回退
+    - [x] `libs:logging` 编译通过 `android` / `jvm` / `iosArm64` / `iosSimulatorArm64` / `macosArm64`
+    - [x] `commonTest` 与 Apple 侧 `FileBackend` 落盘单测通过
+    - [x] Android 端日志输出与落盘行为无回退
 
-- [ ] **PR-03** `feat/kmp-contracts-apple` — **`xsettings`、`business:screen`、`business:api`、`libs:libterm-core` 支持 Apple**
+- [x] **PR-03** `feat/kmp-contracts-apple` — **`xsettings`、`business:screen`、`business:api`、`libs:libterm-core` 支持 Apple**
   - **内容**：清理 `business:api` 中 `CoroutinesExt.kt` 的 `Thread.currentThread().interrupt()`；补齐 `ServiceStore.apple.kt`；4 个模块全部开启 Apple targets。
   - **大致工作量**：0.5～1 天
   - **验收标准**：
-    - [ ] 4 个模块全量通过 `android` / `jvm` / Apple target 编译与 `commonTest`
-    - [ ] `ServiceRegistry` 在 Apple target 下注册、查找、清理并发安全测试通过
+    - [x] 4 个模块全量通过 `android` / `jvm` / Apple target 编译与 `commonTest`
+    - [x] `ServiceRegistry` 在 Apple target 下注册、查找、清理并发安全测试通过
 
-- [ ] **PR-04** `feat/kmp-okia-apple` — **`libs:okia` 支持 Apple**
+- [x] **PR-04** `feat/kmp-okia-apple` — **`libs:okia` 支持 Apple**
   - **内容**：将 `OkHttpEngine` 及 `okhttp3` / `java.net.*` 依赖下沉至 `jvmAndAndroidMain`；将 `RealAgentLoop.kt` 的 `System.currentTimeMillis()` 替换为 `kotlin.time`；清理 `CoroutinesExt.kt` 的 `Thread.interrupt()`；在 `appleMain` 实现 `HttpEngine`（`Ktor Darwin` 或 `NSURLSession` 流式 SSE）。
   - **大致工作量**：1.5～2.5 天
   - **验收标准**：
-    - [ ] `libs:okia` 编译通过所有 5 个 targets
-    - [ ] OpenAI Chat / Responses / Anthropic Messages / SSE 解析单测在 JVM 与 Apple target 均通过
-    - [ ] Android 端 `OkHttpEngine` 公共签名与既有单测零破坏
+    - [x] `libs:okia` 编译通过所有 5 个 targets
+    - [x] OpenAI Chat / Responses / Anthropic Messages / SSE 解析单测在 JVM 与 Apple target 均通过
+    - [x] Android 端 `OkHttpEngine` 公共签名与既有单测零破坏
 
 ---
 

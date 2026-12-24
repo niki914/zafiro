@@ -2,8 +2,8 @@ package com.niki914.okia.tooling
 
 import com.niki914.okia.fake.RecordingToolExecutor
 import com.niki914.okia.fake.localTool
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.Test
 
 // WHY: snapshot order determines the prompt prefix tools array; unstable order silently breaks prompt prefix caching on re-registration.
 class DefaultToolRegistryTest {

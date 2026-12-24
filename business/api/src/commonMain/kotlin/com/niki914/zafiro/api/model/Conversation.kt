@@ -1,5 +1,7 @@
 package com.niki914.zafiro.api.model
 
+import kotlin.jvm.JvmInline
+
 // WHY: aligned 1:1 with the okia session tree ID and Room conversation ID.
 @JvmInline
 value class ConversationId(val value: String)

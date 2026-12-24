@@ -1,3 +1,4 @@
+// githooks:ignore-file file-token-limit
 package com.niki914.okia.loop
 
 import com.niki914.okia.error.CallbackException
@@ -37,6 +38,7 @@ import kotlinx.coroutines.selects.onTimeout
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
+import kotlin.time.TimeSource
 
 internal class RealAgentLoop : AgentLoop {
 
@@ -122,7 +124,7 @@ internal class RealAgentLoop : AgentLoop {
         while (true) {
             val state = StreamState(request.repetitionConfig)
             val segment = turnAttempt + 1
-            val segmentStartedAtMs = System.currentTimeMillis()
+            val segmentStart = TimeSource.Monotonic.markNow()
 
             val httpRequest = runCatchingCancellable {
                 // WHY: snapshot tools from toolRegistry on every segment attempt so external MCP/config updates take effect between segments.
@@ -188,7 +190,7 @@ internal class RealAgentLoop : AgentLoop {
                         request.requestLogger?.completed(
                             segment,
                             send.attempt,
-                            System.currentTimeMillis() - segmentStartedAtMs,
+                            segmentStart.elapsedNow().inWholeMilliseconds,
                             assistant.stopReason?.name,
                             false
                         )
@@ -197,7 +199,7 @@ internal class RealAgentLoop : AgentLoop {
                         request.requestLogger?.completed(
                             segment,
                             send.attempt,
-                            System.currentTimeMillis() - segmentStartedAtMs,
+                            segmentStart.elapsedNow().inWholeMilliseconds,
                             null,
                             true
                         )
@@ -225,7 +227,7 @@ internal class RealAgentLoop : AgentLoop {
                         request.requestLogger?.completed(
                             segment,
                             send.attempt,
-                            System.currentTimeMillis() - segmentStartedAtMs,
+                            segmentStart.elapsedNow().inWholeMilliseconds,
                             null,
                             true
                         )
@@ -249,13 +251,13 @@ internal class RealAgentLoop : AgentLoop {
         val max = policy.maxAttempts
         var attempt = 0
         while (true) {
-            val sendStartedAtMs = System.currentTimeMillis()
+            val sendStart = TimeSource.Monotonic.markNow()
             val sendAttempt = attempt + 1
             request.requestLogger?.started(segment, sendAttempt)
             // WHY: close out requestLogger on early exit so logs do not show a hanging started entry.
             fun logSendEnd(stopReason: String?, failed: Boolean) {
                 request.requestLogger?.completed(
-                    segment, sendAttempt, System.currentTimeMillis() - sendStartedAtMs,
+                    segment, sendAttempt, sendStart.elapsedNow().inWholeMilliseconds,
                     stopReason, failed
                 )
             }

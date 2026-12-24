@@ -7,12 +7,12 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
 class McpDiscoveryTest {
 
@@ -354,7 +354,7 @@ class McpDiscoveryTest {
         servers.removeAt(0)
         d.refresh()
 
-        assertNull("被删服务器的旧工具应从 registry 清理", registry.find("mcp__a__t"))
+        assertNull(registry.find("mcp__a__t"), "被删服务器的旧工具应从 registry 清理")
     }
 
     @Test

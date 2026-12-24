@@ -1,8 +1,8 @@
 package com.niki914.okia.loop
 
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
 class RepetitionDetectorTest {
 
@@ -74,7 +74,7 @@ class RepetitionDetectorTest {
             "...",
         )
         for (sample in samples) {
-            assertFalse("should not trigger: <$sample>", detector.feed(sample))
+            assertFalse(detector.feed(sample), "should not trigger: <$sample>")
             detector.reset()
         }
     }

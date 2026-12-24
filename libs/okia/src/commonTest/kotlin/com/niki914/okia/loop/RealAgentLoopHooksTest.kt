@@ -18,9 +18,9 @@ import com.niki914.okia.transport.HttpRequest
 import com.niki914.okia.transport.HttpTimeouts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
 class RealAgentLoopHooksTest {
 
@@ -166,7 +166,7 @@ class RealAgentLoopHooksTest {
             }
         })
         runLoop(loopRequest(listOf(completed()), hooks))
-        assertEquals(listOf("rewritten" to "h1"), seen)
+        assertEquals(listOf<Pair<String, String?>>("rewritten" to "h1"), seen)
     }
 
     @Test

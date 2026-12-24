@@ -38,7 +38,7 @@ class OkHttpEngine(
     // WHY: invalid proxy URIs fall back to direct connection silently because Okia has no logger.
     private val proxy = AtomicReference(parseProxy(proxyUrl))
 
-    fun updateProxy(proxyUrl: String) {
+    override fun updateProxy(proxyUrl: String) {
         proxy.set(parseProxy(proxyUrl))
     }
 

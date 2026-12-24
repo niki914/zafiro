@@ -37,12 +37,13 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
-import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
-@OptIn(ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, ExperimentalAtomicApi::class)
 class RealOkiaStopTest {
 
     private fun completed(stopReason: StopReason? = StopReason.Stop) =
@@ -415,7 +416,7 @@ class RealOkiaStopTest {
         // WHY: stopCause is scoped to the ActiveTurn handle so a completed turn cannot leak a stale stop cause to the next turn.
         val gate = AtomicReference(CompletableDeferred<Unit>().also { it.complete(Unit) })
         val loop = FakeAgentLoop { _, _ ->
-            gate.get().await()
+            gate.load().await()
             TurnResult.Completed(CompletionReason.Stop)
         }
         val okia = openOkia(
@@ -428,7 +429,7 @@ class RealOkiaStopTest {
         runCurrent()
         assertEquals(TurnResult.Completed(CompletionReason.Stop), a.await())
 
-        gate.set(CompletableDeferred())
+        gate.store(CompletableDeferred())
         val b = async { okia.send("second") {} }
         runCurrent()
 

@@ -52,7 +52,7 @@ class FakeProtocolMapper(
     // WHY: interruptRound simulates a mid-stream transport failure that never succeeds even if all events in that round are emitted.
     var interruptRound: Int? = null
     var interruptAfterEvents: Int = Int.MAX_VALUE
-    var interruptError: Throwable = java.io.IOException("stream interrupted")
+    var interruptError: Throwable = IllegalStateException("stream interrupted")
 
     var parseStreamCalls = 0
     private var roundIndex = 0
