@@ -33,3 +33,28 @@ actual suspend fun withMigratedV2TestDatabase(
         }
     }
 }
+
+internal actual fun withTempImageCacheDir(block: TempImageCacheFixture.() -> Unit) {
+    val root = Files.createTempDirectory("zafiro-img-cache-").toFile()
+    val cacheRoot = File(root, IMAGE_CACHE_DIR_NAME).apply { mkdirs() }
+    val fixture = object : TempImageCacheFixture {
+        override val cacheDir: ImageCacheDir = platformImageCacheDir(cacheRoot.absolutePath)
+
+        override fun createFile(relativePath: String) {
+            val file = File(cacheRoot, relativePath)
+            file.parentFile?.mkdirs()
+            file.writeText("x")
+        }
+
+        override fun createSubdir(name: String) {
+            File(cacheRoot, name).mkdirs()
+        }
+
+        override fun exists(relativePath: String): Boolean = File(cacheRoot, relativePath).exists()
+    }
+    try {
+        fixture.block()
+    } finally {
+        root.deleteRecursively()
+    }
+}

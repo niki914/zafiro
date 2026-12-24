@@ -21,13 +21,13 @@ import com.niki914.zafiro.api.model.Draft
 import com.niki914.zafiro.api.model.DraftImage
 import com.niki914.zafiro.api.model.TurnBlock
 import com.niki914.zafiro.api.model.TurnOutcome
-import com.niki914.zafiro.app.conversation.ConversationFormatter
-import com.niki914.zafiro.app.conversation.ForkKind
-import com.niki914.zafiro.app.conversation.ForkResult
+import com.niki914.zafiro.api.model.turnIdAt
+import com.niki914.zafiro.conversation.ConversationFormatter
 import com.niki914.zafiro.conversation.ConversationRecord
 import com.niki914.zafiro.conversation.ConversationSummary
+import com.niki914.zafiro.conversation.ForkKind
+import com.niki914.zafiro.conversation.ForkResult
 import com.niki914.zafiro.app.ui.model.TextPacer
-import com.niki914.zafiro.business.agent.turnIdAt
 import com.niki914.zafiro.repo.LlmConfigsDocument
 import com.niki914.zafiro.service.installService
 import kotlinx.coroutines.flow.MutableStateFlow

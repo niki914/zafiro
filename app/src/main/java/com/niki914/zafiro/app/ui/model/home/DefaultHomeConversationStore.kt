@@ -1,13 +1,15 @@
 package com.niki914.zafiro.app.ui.model.home
 
-import com.niki914.zafiro.app.conversation.ConversationRepo
-import com.niki914.zafiro.app.conversation.ForkKind
-import com.niki914.zafiro.app.conversation.ForkResult
 import com.niki914.zafiro.conversation.ConversationRecord
+import com.niki914.zafiro.conversation.ConversationRepository
 import com.niki914.zafiro.conversation.ConversationSummary
+import com.niki914.zafiro.conversation.ForkKind
+import com.niki914.zafiro.conversation.ForkResult
 import com.niki914.zafiro.repo.XRepo
+import com.niki914.zafiro.service.requireService
 
 object DefaultHomeConversationStore : HomeConversationStore {
+    private val repository: ConversationRepository get() = requireService()
     override suspend fun lastOpenedConversationId(): String = XRepo.lastOpenedConversationId()
     override suspend fun setLastOpenedConversationId(value: String) =
         XRepo.setLastOpenedConversationId(value)
@@ -18,7 +20,7 @@ object DefaultHomeConversationStore : HomeConversationStore {
     override suspend fun getConversation(
         id: String,
     ): ConversationRecord? {
-        return ConversationRepo.getConversation(id)
+        return repository.getConversation(id)
     }
 
     override suspend fun draftText(): String = XRepo.draftText()
@@ -26,24 +28,24 @@ object DefaultHomeConversationStore : HomeConversationStore {
     override suspend fun setDraftText(value: String) = XRepo.setDraftText(value)
 
     override suspend fun bindConfig(conversationId: String) {
-        val record = ConversationRepo.getConversation(conversationId) ?: return
+        val record = repository.getConversation(conversationId) ?: return
         if (record.configId.isNotBlank()) return
         val activeId = XRepo.llmConfigs.document().activeId.orEmpty()
         if (activeId.isNotBlank()) {
-            ConversationRepo.updateConfigId(conversationId, activeId)
+            repository.updateConfigId(conversationId, activeId)
         }
     }
 
     override suspend fun updateConfigId(conversationId: String, configId: String) {
-        ConversationRepo.updateConfigId(conversationId, configId)
+        repository.updateConfigId(conversationId, configId)
     }
 
     override suspend fun deleteConversation(id: String) {
-        ConversationRepo.deleteConversation(id)
+        repository.deleteConversation(id)
     }
 
     override suspend fun clearUnread(conversationId: String) {
-        ConversationRepo.setHasUnread(conversationId, false)
+        repository.setHasUnread(conversationId, false)
     }
 
     override suspend fun forkAtTurn(
@@ -51,7 +53,7 @@ object DefaultHomeConversationStore : HomeConversationStore {
         turnIndex: Int,
         kind: ForkKind,
     ): ForkResult? {
-        return ConversationRepo.forkAtTurn(
+        return repository.forkAtTurn(
             sourceId = sourceId,
             turnIndex = turnIndex,
             kind = kind,
@@ -59,14 +61,14 @@ object DefaultHomeConversationStore : HomeConversationStore {
     }
 
     override suspend fun branchGroup(conversationId: String): List<ConversationSummary> {
-        return ConversationRepo.branchGroup(conversationId)
+        return repository.branchGroup(conversationId)
     }
 
     override suspend fun latestBranchId(rootId: String): String? {
-        return ConversationRepo.latestBranchId(rootId)
+        return repository.latestBranchId(rootId)
     }
 
     override suspend fun branchGroupIds(conversationId: String): List<String> {
-        return ConversationRepo.branchGroupIds(conversationId)
+        return repository.branchGroupIds(conversationId)
     }
 }

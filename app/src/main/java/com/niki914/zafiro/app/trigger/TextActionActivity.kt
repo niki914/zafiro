@@ -21,8 +21,9 @@ import com.niki914.zafiro.api.model.Attachment
 import com.niki914.zafiro.api.model.ConversationId
 import com.niki914.zafiro.api.model.DraftImage
 import com.niki914.zafiro.api.telemetry.Metrics
+import com.niki914.zafiro.api.util.runCatchingCancellable
 import com.niki914.zafiro.app.R
-import com.niki914.zafiro.app.conversation.ConversationRepo
+import com.niki914.zafiro.conversation.ConversationRepository
 import com.niki914.zafiro.business.application.ApplicationService
 import com.niki914.zafiro.chat.agentic.ScreenCaptureIngestor
 import com.niki914.zafiro.repo.RuntimeTextAction
@@ -118,8 +119,9 @@ class TextActionActivity : ComponentActivity() {
                 captureFailure = captureErr?.message,
             )
             val conversationId = UUID.randomUUID().toString()
-            val prepared = runCatching {
-                ConversationRepo.createConversation(
+            val conversationRepository = requireService<ConversationRepository>()
+            val prepared = runCatchingCancellable {
+                conversationRepository.createConversation(
                     id = conversationId,
                     firstUserInput = prompt,
                     title = action.name,

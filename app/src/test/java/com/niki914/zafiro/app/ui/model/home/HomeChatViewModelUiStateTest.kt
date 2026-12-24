@@ -11,7 +11,7 @@ import com.niki914.zafiro.api.model.ToolInvocation
 import com.niki914.zafiro.api.model.TurnBlock
 import com.niki914.zafiro.app.ui.model.MainDispatcherRule
 import com.niki914.zafiro.app.util.SilentLoggerRule
-import com.niki914.zafiro.business.agent.turnIdAt
+import com.niki914.zafiro.api.model.turnIdAt
 import com.niki914.zafiro.service.ServiceRegistry
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope

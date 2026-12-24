@@ -1,7 +1,6 @@
-package com.niki914.zafiro.app.conversation
+package com.niki914.zafiro.conversation
 
 import com.niki914.zafiro.api.model.ConversationTurn
-import com.niki914.zafiro.conversation.ConversationSummary
 
 data class TurnBranchState(
     val current: Int,

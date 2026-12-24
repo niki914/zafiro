@@ -18,6 +18,11 @@ data class Conversation(
 @JvmInline
 value class TurnId(val value: String)
 
+// WHY: positional IDs are shared between stream reduction and history restore so streaming and restored histories match.
+fun turnIdAt(turnIndex: Int): TurnId = TurnId("t$turnIndex")
+
+fun blockIdAt(turnIndex: Int, blockIndex: Int): String = "t$turnIndex:$blockIndex"
+
 data class ConversationTurn(
     val id: TurnId,
     val userText: String,

@@ -9,16 +9,13 @@ import com.niki914.zafiro.api.model.ToolOutcome
 import com.niki914.zafiro.api.model.TurnBlock
 import com.niki914.zafiro.api.model.TurnFailureCode
 import com.niki914.zafiro.api.model.TurnId
+import com.niki914.zafiro.api.model.blockIdAt
+import com.niki914.zafiro.api.model.turnIdAt
 import com.niki914.zafiro.chat.LlmErrorCode
 import com.niki914.zafiro.chat.LlmStreamEvent
 import com.niki914.zafiro.chat.ToolCallStatus
 
 internal const val FAILED_REASON_INTERRUPTED = "Interrupted by user"
-
-// WHY: positional turn IDs are shared with ConversationFormatter.toConversation so streaming and restored histories match.
-fun turnIdAt(turnIndex: Int): TurnId = TurnId("t$turnIndex")
-
-fun blockIdAt(turnIndex: Int, blockIndex: Int): String = "t$turnIndex:$blockIndex"
 
 internal data class Reduced(
     val conversation: Conversation,

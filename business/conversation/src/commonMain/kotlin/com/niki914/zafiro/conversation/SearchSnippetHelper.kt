@@ -1,4 +1,4 @@
-package com.niki914.zafiro.app.conversation
+package com.niki914.zafiro.conversation
 
 object SearchSnippetHelper {
     private const val ELLIPSIS = "..."

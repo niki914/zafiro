@@ -26,7 +26,7 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
-            implementation(project(":business:api"))
+            api(project(":business:api"))
             api(project(":libs:okia"))
             implementation(project(":libs:logging"))
             api("androidx.room:room-runtime:2.7.2")

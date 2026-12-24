@@ -38,3 +38,48 @@ actual suspend fun withMigratedV2TestDatabase(
         }
     }
 }
+
+@OptIn(ExperimentalUuidApi::class, ExperimentalForeignApi::class)
+internal actual fun withTempImageCacheDir(block: TempImageCacheFixture.() -> Unit) {
+    val manager = NSFileManager.defaultManager
+    val root = "${NSTemporaryDirectory().trimEnd('/')}/zafiro-img-cache-${Uuid.random()}"
+    val cacheRoot = "$root/$IMAGE_CACHE_DIR_NAME"
+    manager.createDirectoryAtPath(
+        path = cacheRoot,
+        withIntermediateDirectories = true,
+        attributes = null,
+        error = null,
+    )
+    val fixture = object : TempImageCacheFixture {
+        override val cacheDir: ImageCacheDir = platformImageCacheDir(cacheRoot)
+
+        override fun createFile(relativePath: String) {
+            val target = "$cacheRoot/$relativePath"
+            val parent = target.substringBeforeLast('/')
+            manager.createDirectoryAtPath(
+                path = parent,
+                withIntermediateDirectories = true,
+                attributes = null,
+                error = null,
+            )
+            manager.createFileAtPath(target, contents = null, attributes = null)
+        }
+
+        override fun createSubdir(name: String) {
+            manager.createDirectoryAtPath(
+                path = "$cacheRoot/$name",
+                withIntermediateDirectories = true,
+                attributes = null,
+                error = null,
+            )
+        }
+
+        override fun exists(relativePath: String): Boolean =
+            manager.fileExistsAtPath("$cacheRoot/$relativePath")
+    }
+    try {
+        fixture.block()
+    } finally {
+        manager.removeItemAtPath(root, error = null)
+    }
+}

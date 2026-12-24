@@ -1,4 +1,4 @@
-package com.niki914.zafiro.app.conversation
+package com.niki914.zafiro.conversation
 
 import com.niki914.logging.Logger
 import com.niki914.okia.conversation.ConversationEntry
@@ -16,119 +16,30 @@ import com.niki914.zafiro.api.model.ConversationTurn
 import com.niki914.zafiro.api.model.ToolInvocation
 import com.niki914.zafiro.api.model.ToolOutcome
 import com.niki914.zafiro.api.model.TurnBlock
+import com.niki914.zafiro.api.model.blockIdAt
+import com.niki914.zafiro.api.model.turnIdAt
 import com.niki914.zafiro.api.text.FilesBlock
 import com.niki914.zafiro.api.text.PreviewMarkers
 import com.niki914.zafiro.api.text.SummaryBlock
-import com.niki914.zafiro.business.agent.blockIdAt
-import com.niki914.zafiro.business.agent.turnIdAt
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
 
-enum class ConversationOriginKind {
-    Regenerate,
-    Fork,
-    Rewind,
-}
-
-data class ParsedConversationTitle(
-    val cleanTitle: String,
-    val originKind: ConversationOriginKind?,
-)
-
+@OptIn(ExperimentalTime::class)
 object ConversationFormatter {
     private const val LOG_TAG = "niki914_zafiro_ConversationFormatter"
     private const val MAX_TITLE_LENGTH = 40
     private const val MAX_PREVIEW_LENGTH = 120
     private const val ELLIPSIS = "..."
     const val COMPACTED_PREVIEW_TEXT = "Conversation compacted"
-
-    private val REGENERATE_KEYWORDS = setOf(
-        "Regenerate",
-        "Regenerated",
-        "Regenerar",
-        "Regenerado",
-        "重新生成",
-        "重新產生",
-        "再生成",
-    )
-
-    private val FORK_KEYWORDS = setOf(
-        "Fork",
-        "Forked",
-        "派生",
-        "分支",
-    )
-
-    private val REWIND_KEYWORDS = setOf(
-        "Rewind",
-        "倒回",
-        "回退",
-    )
-
-    private val ALL_PREFIX_KEYWORDS = (REGENERATE_KEYWORDS + FORK_KEYWORDS + REWIND_KEYWORDS)
-        .sortedByDescending { it.length }
-        .joinToString("|") { Regex.escape(it) }
-
-    // WHY: match only middle-dot/colon delimiters so dots in filenames are not treated as prefixes.
-    private val PREFIX_REGEX = Regex(
-        """^\s*($ALL_PREFIX_KEYWORDS)\s*[·•:：]\s*""",
-        RegexOption.IGNORE_CASE,
-    )
-
     private const val UNPAIRED_TOOL_REASON = ""
+    private val WHITESPACE_REGEX = Regex("""\s+""")
 
     fun titleFromFirstInput(firstUserInput: String): String {
         return firstUserInput.trim().take(MAX_TITLE_LENGTH)
     }
 
-    fun parseDisplayTitle(rawTitle: String): ParsedConversationTitle {
-        var remainder = rawTitle.trim()
-        var firstKind: ConversationOriginKind? = null
-
-        while (true) {
-            val match = PREFIX_REGEX.find(remainder) ?: break
-            if (match.range.first != 0) break
-
-            val keyword = match.groupValues[1]
-            if (firstKind == null) {
-                firstKind = when {
-                    REGENERATE_KEYWORDS.any {
-                        keyword.equals(
-                            it,
-                            ignoreCase = true
-                        )
-                    } -> ConversationOriginKind.Regenerate
-
-                    FORK_KEYWORDS.any {
-                        keyword.equals(
-                            it,
-                            ignoreCase = true
-                        )
-                    } -> ConversationOriginKind.Fork
-
-                    REWIND_KEYWORDS.any {
-                        keyword.equals(
-                            it,
-                            ignoreCase = true
-                        )
-                    } -> ConversationOriginKind.Rewind
-
-                    else -> null
-                }
-            }
-            remainder = remainder.substring(match.range.last + 1).trimStart()
-        }
-
-        return ParsedConversationTitle(
-            cleanTitle = remainder.trim(),
-            originKind = firstKind,
-        )
-    }
-
-    fun sanitizeDisplayTitle(rawTitle: String): String {
-        return parseDisplayTitle(rawTitle).cleanTitle
-    }
-
     fun previewFromText(text: String): String {
-        val flattened = PreviewMarkers.strip(text).replace(Regex("""\s+"""), " ").trim()
+        val flattened = PreviewMarkers.strip(text).replace(WHITESPACE_REGEX, " ").trim()
         if (flattened.length <= MAX_PREVIEW_LENGTH) return flattened
         return flattened.take(MAX_PREVIEW_LENGTH) + ELLIPSIS
     }
@@ -187,7 +98,7 @@ object ConversationFormatter {
     }
 
     fun toConversation(snapshot: SessionSnapshot): Conversation {
-        val startedAtMs = System.currentTimeMillis()
+        val startedAtMs = Clock.System.now().toEpochMilliseconds()
         val history = projectLeaf(snapshot.entries, snapshot.leafId)
         val turns = mutableListOf<ConversationTurn>()
         var contextTokens: Long? = null
@@ -247,7 +158,7 @@ object ConversationFormatter {
             Logger.i(
                 LOG_TAG,
                 "assemble conversation entries=${history.size} turns=${assembled.turns.size} " +
-                        "elapsedMs=${System.currentTimeMillis() - startedAtMs}"
+                    "elapsedMs=${Clock.System.now().toEpochMilliseconds() - startedAtMs}",
             )
         }
     }
@@ -344,7 +255,7 @@ object ConversationFormatter {
 
         is ToolCallOutcome.Interrupted -> ToolOutcome.Failed(
             message = "Interrupted",
-            resultText = content
+            resultText = content,
         )
 
         is ToolCallOutcome.Unknown -> ToolOutcome.Failed(message = message, resultText = content)

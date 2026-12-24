@@ -1,21 +1,22 @@
-package com.niki914.zafiro.app.conversation
+package com.niki914.zafiro.conversation
 
 import com.niki914.logging.Logger
 import com.niki914.okia.conversation.Conversation
 import com.niki914.okia.conversation.ConversationEntry
 import com.niki914.zafiro.api.model.AgentState
-import com.niki914.zafiro.app.notification.TurnNotificationManager
-import kotlinx.coroutines.CancellationException
+import com.niki914.zafiro.api.util.runCatchingCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
-object ConversationPersister {
-    private const val LOG_TAG = "niki914_zafiro_ConversationPersister"
-
-    private val persistedCountBySession = ConcurrentHashMap<String, Int>()
+class ConversationPersister(
+    private val repository: ConversationRepository,
+) {
+    private val mutex = Mutex()
+    private val persistedCountBySession = mutableMapOf<String, Int>()
 
     fun start(
         scope: CoroutineScope,
@@ -23,19 +24,19 @@ object ConversationPersister {
     ) {
         scope.launch {
             source.collect { snapshot ->
-                snapshot?.let {
-                    try {
-                        persistNow(it)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
+                snapshot?.let { current ->
+                    runCatchingCancellable {
+                        persistNow(current)
+                    }.onFailure { error ->
                         // WHY: isolate per-session failures (e.g., FK violation on deleted conversation) so the collector stays alive.
                         Logger.e(
                             LOG_TAG,
-                            "persist failed sessionId=${it.id} " +
-                                    "errorType=${e::class.simpleName} message=${e.message}"
+                            "persist failed sessionId=${current.id} " +
+                                "errorType=${error::class.simpleName} message=${error.message}",
                         )
-                        persistedCountBySession.remove(it.id)
+                        mutex.withLock {
+                            persistedCountBySession.remove(current.id)
+                        }
                     }
                 }
             }
@@ -50,15 +51,12 @@ object ConversationPersister {
         start(scope, source)
     }
 
-    internal fun resetForTest() {
-        persistedCountBySession.clear()
-    }
-
     // WHY: only WaitingApproval or Idle with non-null lastOutcome updates updated_at so opening/renaming an idle session does not bump it to the top.
     fun trackActivity(
         scope: CoroutineScope,
         status: Flow<AgentState>,
         conversationId: () -> String?,
+        onTurnBoundary: suspend (String, AgentState) -> Unit = { _, _ -> },
     ) {
         scope.launch {
             status.distinctUntilChanged().collect { state ->
@@ -69,13 +67,12 @@ object ConversationPersister {
                 }
                 if (boundary) {
                     conversationId()?.let { id ->
-                        try {
-                            ConversationRepo.touchConversation(id)
-                            ConversationRepo.setHasUnread(id, true)
-                            TurnNotificationManager.onTurnEvent(id, state)
-                        } catch (t: Throwable) {
-                            if (t is CancellationException) throw t
-                            Logger.w(LOG_TAG, "trackActivity failed for id=$id: ${t.message}", t)
+                        runCatchingCancellable {
+                            repository.touchConversation(id)
+                            repository.setHasUnread(id, true)
+                            onTurnBoundary(id, state)
+                        }.onFailure { throwable ->
+                            Logger.w(LOG_TAG, "trackActivity failed for id=$id: ${throwable.message}", throwable)
                         }
                     }
                 }
@@ -85,9 +82,10 @@ object ConversationPersister {
 
     internal suspend fun persistNow(conversation: Conversation) {
         val sessionId = conversation.id
-        val persisted = persistedCountBySession.getOrPut(sessionId) {
-            ConversationRepo.countEntries(sessionId)
-        }
+        val persisted = mutex.withLock { persistedCountBySession[sessionId] }
+            ?: repository.countEntries(sessionId).also { count ->
+                mutex.withLock { persistedCountBySession.getOrPut(sessionId) { count } }
+            }
         val history = conversation.history
         if (history.size <= persisted) return
 
@@ -101,18 +99,24 @@ object ConversationPersister {
             )
         }
 
-        ConversationRepo.appendEntriesAtomically(
+        repository.appendEntriesAtomically(
             conversationId = sessionId,
             entries = newEntries,
             leafId = conversation.leafId ?: newEntries.last().id,
             lastMessagePreview = ConversationFormatter.previewFromMessages(history),
             turnCount = history.size,
         )
-        persistedCountBySession[sessionId] = history.size
+        mutex.withLock {
+            persistedCountBySession[sessionId] = history.size
+        }
         Logger.d(
             LOG_TAG,
             "persisted sessionId=$sessionId persisted=$persisted -> ${history.size} " +
-                    "new=${newEntries.size}"
+                "new=${newEntries.size}",
         )
+    }
+
+    private companion object {
+        const val LOG_TAG = "niki914_zafiro_ConversationPersister"
     }
 }

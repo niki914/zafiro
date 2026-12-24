@@ -47,3 +47,12 @@ expect suspend fun withMigratedV2TestDatabase(
     seedV2: (SQLiteConnection) -> Unit,
     block: suspend (ConversationDatabase) -> Unit,
 )
+
+internal interface TempImageCacheFixture {
+    val cacheDir: ImageCacheDir
+    fun createFile(relativePath: String)
+    fun createSubdir(name: String)
+    fun exists(relativePath: String): Boolean
+}
+
+internal expect fun withTempImageCacheDir(block: TempImageCacheFixture.() -> Unit)

@@ -10,6 +10,11 @@ import com.niki914.zafiro.api.McpService
 import com.niki914.zafiro.api.telemetry.Telemetry
 import com.niki914.zafiro.api.util.runCatchingCancellable
 import com.niki914.zafiro.app.conversation.RoomConversationStore_Tmp
+import com.niki914.zafiro.conversation.ConversationRepository
+import com.niki914.zafiro.conversation.IMAGE_CACHE_DIR_NAME
+import com.niki914.zafiro.conversation.createConversationDatabase
+import com.niki914.zafiro.conversation.platformImageCacheDir
+import java.io.File
 import com.niki914.zafiro.business.agent.AgentManagerImpl
 import com.niki914.zafiro.business.agent.ConversationStore_Tmp
 import com.niki914.zafiro.business.application.ApplicationService
@@ -38,7 +43,12 @@ import com.niki914.zafiro.service.installService
 object AppServices {
 
     fun install(application: Application) {
-        installService<ConversationStore_Tmp>(RoomConversationStore_Tmp())
+        val conversationRepository = ConversationRepository(
+            database = createConversationDatabase(application),
+            imageCacheDir = platformImageCacheDir(File(application.filesDir, IMAGE_CACHE_DIR_NAME).absolutePath),
+        )
+        installService<ConversationRepository>(conversationRepository)
+        installService<ConversationStore_Tmp>(RoomConversationStore_Tmp(conversationRepository))
         val agentManager = AgentManagerImpl()
         installService<AgentManager>(agentManager)
         installService<AgentControl>(agentManager.control)
