@@ -365,6 +365,29 @@ class LlmStreamEventMapperTest {
     }
 
     @Test
+    fun `Second thinking block in same partial emits only its own segment text`() {
+        LlmStreamEventMapper.map(TurnEvent.TurnStarted("q"), 0L)
+        val firstPartial = AssistantMessage(content = listOf(ContentBlock.Thinking("first")))
+        LlmStreamEventMapper.map(TurnEvent.ThinkingStarted(0, firstPartial), 0L)
+        LlmStreamEventMapper.map(TurnEvent.ThinkingEnded(0, "first", firstPartial), 0L)
+
+        val secondPartial = AssistantMessage(
+            content = listOf(
+                ContentBlock.Thinking("first"),
+                ContentBlock.Text("mid"),
+                ContentBlock.Thinking("second"),
+            )
+        )
+        val started = LlmStreamEventMapper.map(TurnEvent.ThinkingStarted(2, secondPartial), 0L)
+        val delta = LlmStreamEventMapper.map(
+            TurnEvent.ThinkingDelta(2, "!", secondPartial.copy(content = secondPartial.content.dropLast(1) + ContentBlock.Thinking("second!"))),
+            0L,
+        )
+        assertEquals(LlmStreamEvent.ThinkingStarted(1, "second"), started)
+        assertEquals(LlmStreamEvent.ThinkingStarted(1, "second!"), delta)
+    }
+
+    @Test
     fun `Thinking with blank text produces no event`() {
         LlmStreamEventMapper.map(TurnEvent.TurnStarted("q"), 0L)
         assertNull(

@@ -861,4 +861,75 @@ class OpenAIChatCompletionProtocolTest {
             request.headers
         )
     }
+
+    @Test
+    fun reasoningDeltaEmitsOnlyFirstFieldWhenDuplicated() = runTest {
+        val events = openai.parseStream(
+            sse(
+                """{"choices":[{"index":0,"delta":{"reasoning_content":"想","reasoning":"想"},"finish_reason":null}]}""",
+                """{"choices":[{"index":0,"delta":{"content":"答"},"finish_reason":"stop"}]}"""
+            )
+        ).toList()
+        assertEquals(
+            listOf(
+                ProtocolEvent.ThinkingDelta("想"),
+                ProtocolEvent.TextDelta("答"),
+                ProtocolEvent.Completed(null, null, StopReason.Stop)
+            ),
+            events
+        )
+    }
+
+    @Test
+    fun reasoningDetailsMergeSummaryAndKeepEncryptedDiscrete() = runTest {
+        val events = openai.parseStream(
+            sse(
+                """{"choices":[{"index":0,"delta":{"reasoning":"A","reasoning_details":[{"type":"reasoning.summary","index":0,"summary":"A"}]},"finish_reason":null}]}""",
+                """{"choices":[{"index":0,"delta":{"reasoning":"B","reasoning_details":[{"type":"reasoning.summary","index":0,"summary":"B"}]},"finish_reason":null}]}""",
+                """{"choices":[{"index":0,"delta":{"reasoning_details":[{"type":"reasoning.encrypted","data":"enc_1"}]},"finish_reason":null}]}""",
+                """{"choices":[{"index":0,"delta":{"content":"答"},"finish_reason":"stop"}]}"""
+            )
+        ).toList()
+        val payload = events.filterIsInstance<ProtocolEvent.ThinkingOpaquePayload>().single().payload
+        val items = Json.parseToJsonElement(payload.removePrefix("openai-chat:reasoning_details:v1:")).jsonArray
+        assertEquals(2, items.size)
+        assertEquals("AB", items[0].jsonObject["summary"]!!.jsonPrimitive.content)
+        assertEquals("enc_1", items[1].jsonObject["data"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun reasoningDetailsMergeOverwritesJsonNullFieldsWhenLaterChunkPopulatesThem() = runTest {
+        val events = openai.parseStream(
+            sse(
+                """{"choices":[{"index":0,"delta":{"reasoning":"A","reasoning_details":[{"type":"reasoning.text","index":null,"text":"A","signature":null}]},"finish_reason":null}]}""",
+                """{"choices":[{"index":0,"delta":{"reasoning":"B","reasoning_details":[{"type":"reasoning.text","index":0,"text":"B","signature":"sig_1"}]},"finish_reason":null}]}""",
+                """{"choices":[{"index":0,"delta":{"content":"答"},"finish_reason":"stop"}]}"""
+            )
+        ).toList()
+        val payload = events.filterIsInstance<ProtocolEvent.ThinkingOpaquePayload>().single().payload
+        val item = Json.parseToJsonElement(payload.removePrefix("openai-chat:reasoning_details:v1:")).jsonArray.single().jsonObject
+        assertEquals("AB", item["text"]!!.jsonPrimitive.content)
+        assertEquals("sig_1", item["signature"]!!.jsonPrimitive.content)
+        assertEquals(0, item["index"]!!.jsonPrimitive.content.toInt())
+    }
+
+    @Test
+    fun reasoningDetailsReplayOmitsThinkingFromAssistantContent() = runBlocking {
+        val payload =
+            """openai-chat:reasoning_details:v1:[{"type":"reasoning.summary","summary":"摘要"},{"type":"reasoning.encrypted","data":"enc_1"}]"""
+        val request = openai.buildRequest(
+            snapshot(),
+            listOf(
+                assistant(
+                    listOf(
+                        ContentBlock.Thinking("摘要", opaquePayload = payload),
+                        ContentBlock.Text("答案")
+                    )
+                )
+            )
+        )
+        val msg = messagesOf(request).single()
+        assertEquals("答案", msg["content"]!!.jsonPrimitive.content)
+        assertEquals(2, msg["reasoning_details"]!!.jsonArray.size)
+    }
 }
