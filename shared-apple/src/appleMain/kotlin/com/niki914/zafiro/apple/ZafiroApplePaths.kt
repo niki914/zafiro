@@ -1,0 +1,56 @@
+package com.niki914.zafiro.apple
+
+import kotlinx.cinterop.ExperimentalForeignApi
+import platform.Foundation.NSApplicationSupportDirectory
+import platform.Foundation.NSCachesDirectory
+import platform.Foundation.NSFileManager
+import platform.Foundation.NSUserDomainMask
+
+@OptIn(ExperimentalForeignApi::class)
+data class ZafiroApplePaths(
+    val dataDir: String,
+    val logsDir: String,
+    val imageCacheDir: String,
+    val databasePath: String,
+) {
+    companion object {
+        private const val APP_FOLDER = "Zafiro"
+
+        fun under(rootDir: String): ZafiroApplePaths {
+            val normalized = rootDir.trimEnd('/')
+            return ZafiroApplePaths(
+                dataDir = "$normalized/data",
+                logsDir = "$normalized/logs",
+                imageCacheDir = "$normalized/image-cache",
+                databasePath = "$normalized/conversations.db",
+            )
+        }
+
+        fun defaultSandbox(): ZafiroApplePaths {
+            val manager = NSFileManager.defaultManager
+            val appSupport = manager.URLForDirectory(
+                directory = NSApplicationSupportDirectory,
+                inDomain = NSUserDomainMask,
+                appropriateForURL = null,
+                create = true,
+                error = null,
+            )?.path?.trimEnd('/') ?: error("Unable to resolve Application Support directory")
+
+            val caches = manager.URLForDirectory(
+                directory = NSCachesDirectory,
+                inDomain = NSUserDomainMask,
+                appropriateForURL = null,
+                create = true,
+                error = null,
+            )?.path?.trimEnd('/') ?: "$appSupport/$APP_FOLDER/caches"
+
+            val baseDir = "$appSupport/$APP_FOLDER"
+            return ZafiroApplePaths(
+                dataDir = "$baseDir/data",
+                logsDir = "$baseDir/logs",
+                imageCacheDir = "$caches/$APP_FOLDER/image-cache",
+                databasePath = "$baseDir/conversations.db",
+            )
+        }
+    }
+}

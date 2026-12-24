@@ -60,6 +60,17 @@ class FileBackend(
         }
     }
 
+    fun close() {
+        lock.lock()
+        try {
+            stream?.let { fclose(it) }
+            stream = null
+            written = 0L
+        } finally {
+            lock.unlock()
+        }
+    }
+
     private fun openNext(): CPointer<FILE> {
         stream?.let { fclose(it) }
         stream = null
