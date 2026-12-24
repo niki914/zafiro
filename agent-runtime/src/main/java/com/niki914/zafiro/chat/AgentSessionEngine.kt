@@ -13,6 +13,7 @@ import com.niki914.okia.tooling.ToolExposure
 import com.niki914.okia.tooling.ToolRegistry
 import com.niki914.zafiro.api.AgentControl
 import com.niki914.zafiro.api.model.FileRef
+import com.niki914.zafiro.api.model.SteeringMessage
 import com.niki914.zafiro.api.telemetry.Metrics
 import com.niki914.zafiro.chat.compaction.Compactor
 import com.niki914.zafiro.chat.agentic.IngestedImage
@@ -40,7 +41,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 
-class AgentSessionEngine {
+open class AgentSessionEngine {
     companion object {
         const val LOG_TAG = "niki914_zafiro_AgentSessionEngine"
         const val NO_IDLE_TIMEOUT_SECONDS = Long.MAX_VALUE / 1000
@@ -58,6 +59,7 @@ class AgentSessionEngine {
 
     var conversationIdProvider: (() -> String?)? = null
     var agentControlProvider: (() -> AgentControl?)? = null
+    var steeringDrainProvider: (() -> SteeringMessage?)? = null
 
     private var runtimeState: RuntimeState? = null
 
@@ -68,14 +70,19 @@ class AgentSessionEngine {
         agentControlProvider = { agentControlProvider?.invoke() },
     ) { runtimeState?.snapshot?.tools }
     private val prefixComposer = TurnPrefixComposer()
+    internal val streamPipeline = LlmStreamPipeline()
+    internal val steeringInjectionHook = SteeringInjectionHook(
+        drainSteering = { steeringDrainProvider?.invoke() },
+        currentChannel = { streamPipeline.currentChannel },
+    )
     internal val sessionAssembler = OkiaSessionAssembler(
         toolRegistry = toolSynchronizer.toolRegistry,
         imageLoader = imageManager.imageLoader,
         ensureImageSaver = imageManager::ensureImageSaver,
         conversationIdProvider = { conversationIdProvider?.invoke() },
         onBeforeStop = { toolSynchronizer.codeModeRuntime.abortActive() },
+        extraHooksProvider = { listOf(steeringInjectionHook) },
     )
-    internal val streamPipeline = LlmStreamPipeline()
 
     private val promptComposer = PromptComposer()
     private val toolManager = ToolManager()
@@ -273,7 +280,7 @@ class AgentSessionEngine {
 
     suspend fun snapshot(): LlmRuntimeSnapshot? = runtimeState?.snapshot
 
-    suspend fun ensureSession(): String {
+    open suspend fun ensureSession(): String {
         if (okia == null) {
             refresh()
         }
@@ -296,7 +303,7 @@ class AgentSessionEngine {
         )
     }
 
-    fun stream(
+    open fun stream(
         query: String,
         images: List<ContentBlock.Image> = emptyList(),
         files: List<FileRef> = emptyList(),

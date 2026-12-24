@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -253,32 +254,50 @@ class AnthropicMessagesProtocol(
     }
 
     private fun assistantBlocks(message: AssistantMessage): List<JsonObject> =
-        message.content.mapNotNull { block ->
+        message.content.flatMap { block ->
             when (block) {
-                is ContentBlock.Text -> buildJsonObject {
+                is ContentBlock.Text -> listOf(buildJsonObject {
                     put("type", "text")
                     put("text", block.text)
+                })
+
+                is ContentBlock.Thinking -> buildList {
+                    val redacted = extractRedactedThinking(block.opaquePayload)
+                    redacted?.before?.forEach { data ->
+                        add(buildJsonObject {
+                            put("type", "redacted_thinking")
+                            put("data", data)
+                        })
+                    }
+                    // WHY: Anthropic requires a signature to replay thinking blocks; unsigned non-empty thinking falls back to text, while pure redacted blocks emit no empty text fallback.
+                    if (block.signature != null) {
+                        add(buildJsonObject {
+                            put("type", "thinking")
+                            put("thinking", block.text)
+                            put("signature", block.signature)
+                        })
+                    } else if (block.text.isNotEmpty()) {
+                        add(buildJsonObject {
+                            put("type", "text")
+                            put("text", block.text)
+                        })
+                    }
+                    redacted?.after?.forEach { data ->
+                        add(buildJsonObject {
+                            put("type", "redacted_thinking")
+                            put("data", data)
+                        })
+                    }
                 }
 
-                is ContentBlock.Thinking ->
-                    // WHY: Anthropic requires a signature to replay thinking blocks; unsigned thinking falls back to text.
-                    if (block.signature != null) buildJsonObject {
-                        put("type", "thinking")
-                        put("thinking", block.text)
-                        put("signature", block.signature)
-                    } else buildJsonObject {
-                        put("type", "text")
-                        put("text", block.text)
-                    }
-
-                is ContentBlock.ToolCall -> buildJsonObject {
+                is ContentBlock.ToolCall -> listOf(buildJsonObject {
                     put("type", "tool_use")
                     put("id", block.id)
                     put("name", block.name)
                     put("input", parseArguments(block.argumentsJson))
-                }
+                })
 
-                is ContentBlock.Image -> null
+                is ContentBlock.Image -> emptyList()
             }
         }
 
@@ -376,16 +395,38 @@ class AnthropicMessagesProtocol(
         val block = obj?.get("content_block") as? JsonObject
             ?: throw SerializationException("content_block_start without content_block")
         when ((block["type"] as? JsonPrimitive)?.contentOrNull) {
-            "text" -> state.blocks[index] = TextBlock()
-            "thinking" -> state.blocks[index] = ThinkingBlock()
+            "text" -> {
+                emitRedactedThinking(state, emit)
+                state.blocks[index] = TextBlock()
+            }
+
+            "thinking" -> {
+                state.seenThinkingBlock = true
+                val thinkingBlock = ThinkingBlock()
+                val initialText = (block["thinking"] as? JsonPrimitive)?.contentOrNull
+                if (!initialText.isNullOrEmpty()) {
+                    thinkingBlock.text.append(initialText)
+                    emit(ProtocolEvent.ThinkingDelta(initialText))
+                }
+                val initialSignature = (block["signature"] as? JsonPrimitive)?.contentOrNull
+                if (!initialSignature.isNullOrEmpty()) {
+                    thinkingBlock.signature.append(initialSignature)
+                }
+                state.blocks[index] = thinkingBlock
+            }
+
             "redacted_thinking" -> {
-                // WHY: redacted_thinking carries only an encrypted signature in data without plaintext.
-                val signature = (block["data"] as? JsonPrimitive)?.contentOrNull
-                if (!signature.isNullOrEmpty()) emit(ProtocolEvent.ThinkingSignature(signature))
-                state.blocks[index] = ThinkingBlock(signature = signature)
+                // WHY: redacted_thinking carries opaque encrypted data that must persist and replay verbatim in its original position relative to thinking.
+                val data = (block["data"] as? JsonPrimitive)?.contentOrNull
+                if (!data.isNullOrEmpty()) {
+                    if (state.seenThinkingBlock) state.redactedAfterThinking += data
+                    else state.redactedBeforeThinking += data
+                }
+                state.blocks[index] = RedactedThinkingBlock
             }
 
             "tool_use" -> {
+                emitRedactedThinking(state, emit)
                 val id = (block["id"] as? JsonPrimitive)?.contentOrNull ?: ""
                 val name = (block["name"] as? JsonPrimitive)?.contentOrNull ?: ""
                 state.blocks[index] = ToolBlock(id, name)
@@ -427,8 +468,7 @@ class AnthropicMessagesProtocol(
             "signature_delta" -> {
                 val signature = (delta["signature"] as? JsonPrimitive)?.contentOrNull
                 if (!signature.isNullOrEmpty()) {
-                    (block as? ThinkingBlock)?.signature = signature
-                    emit(ProtocolEvent.ThinkingSignature(signature))
+                    (block as? ThinkingBlock)?.signature?.append(signature)
                 }
             }
 
@@ -454,9 +494,15 @@ class AnthropicMessagesProtocol(
     ) {
         val obj = codec.parseToJsonElement(data) as? JsonObject
         val index = (obj?.get("index") as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
-        val block = state.blocks.remove(index)
-        if (block is ToolBlock) {
-            emit(ProtocolEvent.ToolCallReady(block.id, block.name, block.arguments.toString()))
+        when (val block = state.blocks.remove(index)) {
+            is ThinkingBlock -> {
+                if (block.signature.isNotEmpty()) {
+                    emit(ProtocolEvent.ThinkingSignature(block.signature.toString()))
+                }
+            }
+
+            is ToolBlock -> emit(ProtocolEvent.ToolCallReady(block.id, block.name, block.arguments.toString()))
+            else -> Unit
         }
     }
 
@@ -503,7 +549,47 @@ class AnthropicMessagesProtocol(
             throw IllegalStateException("provider stop_reason: $stopReason")
         }
         state.finished = true
+        emitRedactedThinking(state, emit)
         emit(ProtocolEvent.Completed(state.usage, state.responseModel, stop))
+    }
+
+    private fun extractRedactedThinking(payload: String?): RedactedThinkingGroup? {
+        if (payload == null || !payload.startsWith(REDACTED_THINKING_PREFIX)) return null
+        return try {
+            val obj = codec.parseToJsonElement(payload.removePrefix(REDACTED_THINKING_PREFIX)) as? JsonObject
+                ?: return null
+            fun readList(key: String): List<String> =
+                (obj[key] as? JsonArray)
+                    ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf { data -> data.isNotEmpty() } }
+                    .orEmpty()
+            val before = readList("before")
+            val after = readList("after")
+            if (before.isEmpty() && after.isEmpty()) null else RedactedThinkingGroup(before, after)
+        } catch (_: SerializationException) {
+            null
+        }
+    }
+
+    private suspend fun emitRedactedThinking(
+        state: StreamState,
+        emit: suspend (ProtocolEvent) -> Unit
+    ) {
+        state.seenThinkingBlock = false
+        if (state.redactedBeforeThinking.isEmpty() && state.redactedAfterThinking.isEmpty()) return
+        val payload = REDACTED_THINKING_PREFIX + codec.encodeToString(
+            JsonObject.serializer(),
+            buildJsonObject {
+                if (state.redactedBeforeThinking.isNotEmpty()) {
+                    put("before", buildJsonArray { state.redactedBeforeThinking.forEach { add(JsonPrimitive(it)) } })
+                }
+                if (state.redactedAfterThinking.isNotEmpty()) {
+                    put("after", buildJsonArray { state.redactedAfterThinking.forEach { add(JsonPrimitive(it)) } })
+                }
+            }
+        )
+        state.redactedBeforeThinking.clear()
+        state.redactedAfterThinking.clear()
+        emit(ProtocolEvent.ThinkingOpaquePayload(payload))
     }
 
     private fun parseError(data: String): StreamError {
@@ -522,8 +608,16 @@ class AnthropicMessagesProtocol(
 
     private data class StreamError(val cause: Throwable, val retryable: Boolean)
 
+    private data class RedactedThinkingGroup(
+        val before: List<String>,
+        val after: List<String>
+    )
+
     private class StreamState {
         val blocks = mutableMapOf<Int, Block>()
+        val redactedBeforeThinking = mutableListOf<String>()
+        val redactedAfterThinking = mutableListOf<String>()
+        var seenThinkingBlock = false
         var stopReasonRaw: String? = null
         var usage: Usage? = null
         var responseModel: String? = null
@@ -534,8 +628,10 @@ class AnthropicMessagesProtocol(
     private class TextBlock(val text: StringBuilder = StringBuilder()) : Block
     private class ThinkingBlock(
         val text: StringBuilder = StringBuilder(),
-        var signature: String? = null
+        val signature: StringBuilder = StringBuilder()
     ) : Block
+
+    private data object RedactedThinkingBlock : Block
 
     private class ToolBlock(
         val id: String,
@@ -545,6 +641,7 @@ class AnthropicMessagesProtocol(
 
     private companion object {
         val ANTHROPIC_HEADERS = mapOf("anthropic-version" to "2023-06-01")
+        const val REDACTED_THINKING_PREFIX = "anthropic:redacted_thinking:v1:"
 
         // WHY: overloaded_error (529) and rate_limit_error (429) are transient; other Anthropic error types are non-retryable.
         val RETRYABLE_ERROR_TYPES = setOf("overloaded_error", "rate_limit_error")

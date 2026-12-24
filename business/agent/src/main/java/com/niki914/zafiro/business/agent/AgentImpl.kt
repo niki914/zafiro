@@ -17,7 +17,10 @@ import com.niki914.zafiro.api.model.Conversation
 import com.niki914.zafiro.api.model.ConversationId
 import com.niki914.zafiro.api.model.Draft
 import com.niki914.zafiro.api.model.DraftImage
+import com.niki914.zafiro.api.model.FileRef
+import com.niki914.zafiro.api.model.SteeringMessage
 import com.niki914.zafiro.api.model.TurnBlock
+import com.niki914.zafiro.api.model.TurnOutcome
 import com.niki914.zafiro.api.model.isRunning
 import com.niki914.zafiro.api.telemetry.Metrics
 import com.niki914.zafiro.business.agent.AgentImpl.Companion.STATUS_TEXT_THROTTLE_MS
@@ -43,7 +46,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -74,6 +79,7 @@ class AgentImpl(
     }
 
     private val draftFlow = MutableStateFlow(Draft())
+    private val steeringFlow = MutableStateFlow<SteeringMessage?>(null)
     private val conversationFlow = MutableStateFlow(Conversation())
     @Volatile private var engineState: AgentState = AgentState.Idle()
     @Volatile private var pendingApproval: ApprovalRequest? = null
@@ -98,6 +104,7 @@ class AgentImpl(
 
     override val conversation: StateFlow<Conversation> = conversationFlow.asStateFlow()
     override val draft: StateFlow<Draft> = draftFlow.asStateFlow()
+    override val steering: StateFlow<SteeringMessage?> = steeringFlow.asStateFlow()
 
     override val contextUsage: StateFlow<ContextUsage?> =
         combine(conversationFlow, engine.contextWindowTokens) { conversation, windowTokens ->
@@ -123,6 +130,7 @@ class AgentImpl(
 
     init {
         engine.agentControlProvider = { this }
+        engine.steeringDrainProvider = { drainSteeringForLoop() }
         scope.launch {
             draftFlow.collect { draft ->
                 for (pending in draft.images.filterIsInstance<DraftImage.Pending>()) ingest(pending)
@@ -144,6 +152,49 @@ class AgentImpl(
 
     override fun clearDraft() {
         draftFlow.value = Draft()
+    }
+
+    override fun enqueueSteering(): Boolean {
+        if (!roundActive.value || isCompactRound || engineState is AgentState.Stopping) return false
+        val draft = draftFlow.value
+        if (draft.text.isBlank() && draft.images.isEmpty() && draft.files.isEmpty()) {
+            return false
+        }
+        val images = draft.images.mapNotNull { image ->
+            when (image) {
+                is DraftImage.Pending -> null
+                is DraftImage.Ready -> image.attachment
+            }
+        }
+        val incoming = SteeringMessage(
+            text = draft.text,
+            images = images,
+            files = draft.files,
+        )
+        if (incoming.isEmpty) return false
+        steeringFlow.update { existing -> existing?.append(incoming) ?: incoming }
+        draftFlow.value = Draft()
+        // WHY: if the active round finished concurrently right before steeringFlow updated, drain and launch immediately so the message is not stranded.
+        if (!roundActive.value && engineState !is AgentState.Stopping) {
+            val stranded = steeringFlow.getAndUpdate { null }?.takeIf { it.isNotEmpty }
+            if (stranded != null && roundActive.compareAndSet(expect = false, update = true)) {
+                launchTurnInternal(
+                    query = stranded.text,
+                    images = stranded.images,
+                    files = stranded.files,
+                    source = turnSourceForTelemetry,
+                )
+            }
+        }
+        return true
+    }
+
+    override fun clearSteering(): SteeringMessage? =
+        steeringFlow.getAndUpdate { null }?.takeIf { it.isNotEmpty }
+
+    private fun drainSteeringForLoop(): SteeringMessage? {
+        if (!roundActive.value || engineState is AgentState.Stopping) return null
+        return steeringFlow.getAndUpdate { null }?.takeIf { it.isNotEmpty }
     }
 
     override fun warmup() {
@@ -211,6 +262,32 @@ class AgentImpl(
             return TurnStart.Started
         }
 
+        val images = draft.images.mapNotNull { image ->
+            when (image) {
+                is DraftImage.Pending -> null
+                is DraftImage.Ready -> image.attachment
+            }
+        }
+        val files = draft.files
+        val hadPendingImages = draft.images.isNotEmpty()
+        draftFlow.value = Draft()
+        launchTurnInternal(
+            query = query,
+            images = images,
+            files = files,
+            source = source,
+            hadDraftImages = hadPendingImages,
+        )
+        return TurnStart.Started
+    }
+
+    private fun launchTurnInternal(
+        query: String,
+        images: List<Attachment>,
+        files: List<FileRef>,
+        source: String,
+        hadDraftImages: Boolean = images.isNotEmpty(),
+    ) {
         isCompactRound = false
         turnToolCount = 0
         turnHasThinking = false
@@ -219,18 +296,11 @@ class AgentImpl(
         turnStartedAtNs = 0L
         turnSourceForTelemetry = source
 
-        val images = draft.images.mapNotNull { image ->
-            when (image) {
-                is DraftImage.Pending -> null
-                is DraftImage.Ready -> image.attachment
-            }
-        }
-        val files = draft.files
         val contentImages = images.map {
             ContentBlock.Image(it.path, it.mimeType ?: USER_IMAGE_MIME)
         }
         val hasText = query.isNotBlank()
-        val hasImages = images.isNotEmpty() || draft.images.isNotEmpty()
+        val hasImages = images.isNotEmpty() || hadDraftImages
         val hasFiles = files.isNotEmpty()
         val modality = when {
             listOf(hasText, hasImages, hasFiles).count { it } > 1 -> "mixed"
@@ -238,7 +308,6 @@ class AgentImpl(
             hasFiles -> "file"
             else -> "text"
         }
-        draftFlow.value = Draft()
         reducedStatus = AgentStateReducer.startRound()
         emitStatus(reducedStatus.status)
         foldWith(ConversationReducer.startTurn(conversationFlow.value, query, images, files))
@@ -271,17 +340,39 @@ class AgentImpl(
                     }
                 }
             } finally {
-                if (roundToken == token && engineState !is AgentState.Stopping) {
-                    if (engineState.isRunning) {
-                        reducedStatus = AgentStateReducer.interrupt(reducedStatus)
-                        emitStatus(reducedStatus.status)
-                    }
-                    streamJob = null
-                    roundActive.value = false
-                }
+                onRoundFinished(token)
             }
         }
-        return TurnStart.Started
+    }
+
+    private fun onRoundFinished(token: Int) {
+        if (roundToken != token || engineState is AgentState.Stopping) return
+        if (reducedStatus.status.isRunning) {
+            reducedStatus = AgentStateReducer.interrupt(reducedStatus)
+            emitStatus(reducedStatus.status)
+            streamJob = null
+            roundActive.value = false
+            return
+        }
+        val completedNormally =
+            (reducedStatus.status as? AgentState.Idle)?.lastOutcome == TurnOutcome.Completed
+        if (completedNormally) {
+            val pending = steeringFlow.getAndUpdate { null }?.takeIf { it.isNotEmpty }
+            if (pending != null) {
+                launchTurnInternal(
+                    query = pending.text,
+                    images = pending.images,
+                    files = pending.files,
+                    source = turnSourceForTelemetry,
+                )
+                return
+            }
+        }
+        if (engineState != reducedStatus.status) {
+            emitStatus(reducedStatus.status)
+        }
+        streamJob = null
+        roundActive.value = false
     }
 
     override fun stop() {
@@ -320,6 +411,7 @@ class AgentImpl(
         reduced = Reduced(Conversation())
         conversationFlow.value = Conversation()
         draftFlow.value = Draft()
+        steeringFlow.value = null
         reducedStatus = AgentStateReducer.reset()
         emitStatus(reducedStatus.status)
         scope.launch {
@@ -338,6 +430,7 @@ class AgentImpl(
         reduced = Reduced(Conversation())
         conversationFlow.value = Conversation()
         draftFlow.value = Draft()
+        steeringFlow.value = null
         reducedStatus = AgentStateReducer.reset()
         emitStatus(reducedStatus.status)
         val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -358,6 +451,7 @@ class AgentImpl(
 
     override suspend fun load(id: ConversationId) {
         releaseRound()
+        steeringFlow.value = null
         reducedStatus = AgentStateReducer.reset()
         emitStatus(reducedStatus.status)
         engine.stopCurrentRound()
@@ -482,6 +576,7 @@ class AgentImpl(
         reduced = Reduced(Conversation())
         conversationFlow.value = Conversation()
         draftFlow.value = Draft()
+        steeringFlow.value = null
         reducedStatus = AgentStateReducer.reset()
         setEngineState(reducedStatus.status)
         lastStatusEmitMs = 0L
@@ -655,6 +750,14 @@ class AgentImpl(
 
     // WHY: throttling only drops intermediate text updates; state transitions and terminal events emit immediately so StateFlow converges losslessly.
     private fun publishStatus(state: AgentState, event: LlmStreamEvent) {
+        // WHY: suppress transient Idle flash when Completed will immediately auto-drain pending steering in onRoundFinished.
+        if (
+            event is LlmStreamEvent.Completed &&
+            steeringFlow.value?.isNotEmpty == true &&
+            engineState !is AgentState.Stopping
+        ) {
+            return
+        }
         val direct = when {
             state::class != engineState::class -> true
             event is LlmStreamEvent.Completed || event is LlmStreamEvent.Error -> true

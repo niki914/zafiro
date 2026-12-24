@@ -117,20 +117,21 @@ object LlmStreamEventMapper {
 
             // WHY: suppresses blank ThinkingStarted blocks so empty thinking UI cards are not rendered.
             is TurnEvent.ThinkingStarted -> {
-                if (event.partial.thinkingContent().isBlank()) {
+                val startedText = event.partial.thinkingAt(event.index)
+                if (startedText.isBlank()) {
                     clearActiveThinking()
                     null
                 } else {
                     activeThinkingId = nextThinkingId++
                     activeThinkingIndex = event.index
-                    activeThinkingText = event.partial.thinkingContent()
+                    activeThinkingText = startedText
                     LlmStreamEvent.ThinkingStarted(activeThinkingId!!, activeThinkingText)
                 }
             }
 
             is TurnEvent.ThinkingDelta -> thinkingInProgress(
                 event.index,
-                event.partial.thinkingContent()
+                event.partial.thinkingAt(event.index)
             )
 
             is TurnEvent.ThinkingEnded -> {
@@ -272,6 +273,10 @@ object LlmStreamEventMapper {
 
     private fun AssistantMessage.thinkingContent(): String =
         content.filterIsInstance<ContentBlock.Thinking>().joinToString("") { it.text }
+
+    // WHY: partials carry every committed block plus the in-progress one at event.index; only that block's text belongs to this thinking segment.
+    private fun AssistantMessage.thinkingAt(index: Int): String =
+        (content.getOrNull(index) as? ContentBlock.Thinking)?.text ?: thinkingContent()
 
     private fun charsPerSecond(fullText: String, startedAtMs: Long): Float {
         val elapsedMs = (System.currentTimeMillis() - startedAtMs).coerceAtLeast(1)

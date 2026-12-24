@@ -4,6 +4,7 @@ package com.niki914.okia.protocol
 import com.niki914.okia.message.ContentBlock
 import com.niki914.okia.message.Message
 import com.niki914.okia.message.StopReason
+import com.niki914.okia.message.ThinkingLevel
 import com.niki914.okia.message.ToolCallOutcome
 import com.niki914.okia.message.Usage
 import com.niki914.okia.tooling.ToolDescriptor
@@ -65,11 +66,15 @@ class OpenAIResponsesProtocol(
                 when (event.event) {
                     "response.output_item.added" -> handleItemAdded(event.data, state, ::emit)
                     "response.output_text.delta" -> handleTextDelta(event.data, ::emit)
-                    "response.reasoning_text.delta" -> handleThinkingDelta(event.data, ::emit)
-                    "response.reasoning_summary_text.delta" -> handleThinkingDelta(
-                        event.data,
-                        ::emit
-                    )
+                    "response.reasoning_text.delta" -> handleThinkingDelta(event.data, state, ::emit)
+                    "response.reasoning_summary_text.delta" -> handleThinkingDelta(event.data, state, ::emit)
+                    // WHY: summary parts are separate paragraphs; separate them instead of concatenating bare.
+                    "response.reasoning_summary_part.done" -> {
+                        if (state.streamedThinkingChars > 0) {
+                            state.streamedThinkingChars += 2
+                            emit(ProtocolEvent.ThinkingDelta("\n\n"))
+                        }
+                    }
                     "response.function_call_arguments.delta" ->
                         handleArgsDelta(event.data, state, ::emit)
 
@@ -144,12 +149,21 @@ class OpenAIResponsesProtocol(
             put("stream", true)
             put("max_output_tokens", snapshot.maxTokens)
             put("temperature", snapshot.temperature)
-            // WHY: null omits reasoning to keep provider defaults; OFF sends effort="none".
-            snapshot.thinkingLevel?.let {
-                put("reasoning", buildJsonObject {
-                    put("effort", it.wireValue)
-                    put("summary", "auto")
-                })
+            // WHY: null omits reasoning to keep provider defaults; OFF sends effort="none" without summary/encrypted include; active levels request auto summary and encrypted replay content.
+            snapshot.thinkingLevel?.let { level ->
+                if (level == ThinkingLevel.OFF) {
+                    put("reasoning", buildJsonObject {
+                        put("effort", level.wireValue)
+                    })
+                } else {
+                    put("reasoning", buildJsonObject {
+                        put("effort", level.wireValue)
+                        put("summary", "auto")
+                    })
+                    put("include", buildJsonArray {
+                        add(JsonPrimitive("reasoning.encrypted_content"))
+                    })
+                }
             }
             if (snapshot.tools.isNotEmpty()) {
                 put("tools", buildJsonArray { snapshot.tools.forEach { add(convertTool(it)) } })
@@ -335,7 +349,7 @@ class OpenAIResponsesProtocol(
         val item = obj["item"] as? JsonObject ?: return
         val type = (item["type"] as? JsonPrimitive)?.contentOrNull ?: return
         // WHY: flush accumulated reasoning envelope before the next non-reasoning item so the loop attaches it to the current Thinking block.
-        if (type != "reasoning") emitReasoningEnvelope(state, emit)
+        if (type != "reasoning") emitReasoningEnvelope(state, emit) else state.streamedThinkingChars = 0
         if (type != "function_call") return
         // WHY: events key arguments deltas by item.id, whereas tool results reference call_id.
         val itemId = (item["id"] as? JsonPrimitive)?.contentOrNull ?: ""
@@ -352,10 +366,17 @@ class OpenAIResponsesProtocol(
         if (!delta.isNullOrEmpty()) emit(ProtocolEvent.TextDelta(delta))
     }
 
-    private suspend fun handleThinkingDelta(data: String, emit: suspend (ProtocolEvent) -> Unit) {
+    private suspend fun handleThinkingDelta(
+        data: String,
+        state: StreamState,
+        emit: suspend (ProtocolEvent) -> Unit
+    ) {
         val obj = codec.parseToJsonElement(data) as? JsonObject ?: return
         val delta = (obj["delta"] as? JsonPrimitive)?.contentOrNull
-        if (!delta.isNullOrEmpty()) emit(ProtocolEvent.ThinkingDelta(delta))
+        if (!delta.isNullOrEmpty()) {
+            state.streamedThinkingChars += delta.length
+            emit(ProtocolEvent.ThinkingDelta(delta))
+        }
     }
 
     private suspend fun handleArgsDelta(
@@ -412,6 +433,18 @@ class OpenAIResponsesProtocol(
         val type = (item["type"] as? JsonPrimitive)?.contentOrNull ?: return
         // WHY: buffer full reasoning items (including encrypted_content) for emission at phase boundary or stream end.
         if (type == "reasoning") {
+            // WHY: gateways that stream no reasoning deltas may still carry the summary on the done item itself.
+            if (state.streamedThinkingChars == 0) {
+                fun partText(key: String): String =
+                    ((item[key] as? JsonArray)?.filterIsInstance<JsonObject>()?.mapNotNull {
+                        (it["text"] as? JsonPrimitive)?.contentOrNull?.takeIf { text -> text.isNotEmpty() }
+                    }?.joinToString("\n\n") ?: "")
+                val fallback = partText("summary").ifEmpty { partText("content") }
+                if (fallback.isNotEmpty()) {
+                    state.streamedThinkingChars += fallback.length
+                    emit(ProtocolEvent.ThinkingDelta(fallback))
+                }
+            }
             state.reasoningItems += codec.encodeToString(JsonObject.serializer(), item)
             return
         }
@@ -530,6 +563,7 @@ class OpenAIResponsesProtocol(
         val toolArgs = mutableMapOf<String, StringBuilder>()
 
         val reasoningItems = mutableListOf<String>()
+        var streamedThinkingChars = 0
         var responseModel: String? = null
         var finished = false
     }

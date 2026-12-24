@@ -684,4 +684,126 @@ class AnthropicMessagesProtocolTest {
             request.headers
         )
     }
+
+    @Test
+    fun signatureDeltaChunksConcatenateBeforeEmitting() = runTest {
+        val events = parse(
+            ev("message_start", """{"type":"message_start","message":{"model":"m","usage":{"input_tokens":5}}}"""),
+            ev(
+                "content_block_start",
+                """{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}}"""
+            ),
+            ev(
+                "content_block_delta",
+                """{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"想"}}"""
+            ),
+            ev(
+                "content_block_delta",
+                """{"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"sig_a"}}"""
+            ),
+            ev(
+                "content_block_delta",
+                """{"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"sig_b"}}"""
+            ),
+            ev("content_block_stop", """{"type":"content_block_stop","index":0}"""),
+            ev("message_delta", """{"type":"message_delta","delta":{"stop_reason":"end_turn"}}"""),
+            ev("message_stop", """{"type":"message_stop"}""")
+        )
+        assertEquals(
+            listOf(ProtocolEvent.ThinkingSignature("sig_asig_b")),
+            events.filterIsInstance<ProtocolEvent.ThinkingSignature>()
+        )
+    }
+
+    @Test
+    fun redactedThinkingCapturedAndReplayedWithoutEmptyTextFallback() = runTest {
+        val events = parse(
+            ev("message_start", """{"type":"message_start","message":{"model":"m","usage":{"input_tokens":5}}}"""),
+            ev(
+                "content_block_start",
+                """{"type":"content_block_start","index":0,"content_block":{"type":"redacted_thinking","data":"enc_blob"}}"""
+            ),
+            ev("content_block_stop", """{"type":"content_block_stop","index":0}"""),
+            ev(
+                "content_block_start",
+                """{"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}"""
+            ),
+            ev(
+                "content_block_delta",
+                """{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"答"}}"""
+            ),
+            ev("content_block_stop", """{"type":"content_block_stop","index":1}"""),
+            ev("message_delta", """{"type":"message_delta","delta":{"stop_reason":"end_turn"}}"""),
+            ev("message_stop", """{"type":"message_stop"}""")
+        )
+        val payload = events.filterIsInstance<ProtocolEvent.ThinkingOpaquePayload>().single().payload
+        val request = protocol.buildRequest(
+            snapshot(),
+            listOf(
+                assistant(
+                    listOf(
+                        ContentBlock.Thinking("", opaquePayload = payload),
+                        ContentBlock.Text("答")
+                    )
+                )
+            )
+        )
+        val blocks = messagesOf(request).single()["content"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(2, blocks.size)
+        assertEquals("redacted_thinking", blocks[0]["type"]!!.jsonPrimitive.content)
+        assertEquals("enc_blob", blocks[0]["data"]!!.jsonPrimitive.content)
+        assertEquals("text", blocks[1]["type"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun thinkingFollowedByRedactedThinkingPreservesOrderOnReplay() = runTest {
+        val events = parse(
+            ev("message_start", """{"type":"message_start","message":{"model":"m","usage":{"input_tokens":5}}}"""),
+            ev(
+                "content_block_start",
+                """{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}}"""
+            ),
+            ev(
+                "content_block_delta",
+                """{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"想"}}"""
+            ),
+            ev(
+                "content_block_delta",
+                """{"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"sig_1"}}"""
+            ),
+            ev("content_block_stop", """{"type":"content_block_stop","index":0}"""),
+            ev(
+                "content_block_start",
+                """{"type":"content_block_start","index":1,"content_block":{"type":"redacted_thinking","data":"enc_after"}}"""
+            ),
+            ev("content_block_stop", """{"type":"content_block_stop","index":1}"""),
+            ev(
+                "content_block_start",
+                """{"type":"content_block_start","index":2,"content_block":{"type":"text","text":""}}"""
+            ),
+            ev(
+                "content_block_delta",
+                """{"type":"content_block_delta","index":2,"delta":{"type":"text_delta","text":"答"}}"""
+            ),
+            ev("content_block_stop", """{"type":"content_block_stop","index":2}"""),
+            ev("message_delta", """{"type":"message_delta","delta":{"stop_reason":"end_turn"}}"""),
+            ev("message_stop", """{"type":"message_stop"}""")
+        )
+        val payload = events.filterIsInstance<ProtocolEvent.ThinkingOpaquePayload>().single().payload
+        val request = protocol.buildRequest(
+            snapshot(),
+            listOf(
+                assistant(
+                    listOf(
+                        ContentBlock.Thinking("想", signature = "sig_1", opaquePayload = payload),
+                        ContentBlock.Text("答")
+                    )
+                )
+            )
+        )
+        val types = messagesOf(request).single()["content"]!!.jsonArray.map {
+            it.jsonObject["type"]!!.jsonPrimitive.content
+        }
+        assertEquals(listOf("thinking", "redacted_thinking", "text"), types)
+    }
 }

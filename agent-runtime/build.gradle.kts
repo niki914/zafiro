@@ -49,7 +49,7 @@ dependencies {
     implementation(project(":libs:codemode"))
     implementation(project(":libs:libterm-runtime"))
     implementation(project(":business:api"))
-    implementation(project(":store"))
+    api(project(":store"))
     implementation(project(":business:screen"))
     implementation(project(":business:permission"))
     implementation(project(":business:notification"))

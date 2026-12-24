@@ -102,6 +102,10 @@ internal object AgentStateReducer {
                 current
             }
 
+            is LlmStreamEvent.SteeringCommitted -> {
+                startRound()
+            }
+
             LlmStreamEvent.Completed -> {
                 current.copy(
                     status = AgentState.Idle(

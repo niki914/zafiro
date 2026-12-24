@@ -35,6 +35,11 @@ internal class LlmStreamPipeline {
     private val turnActiveFlow = MutableStateFlow(false)
     val turnActive: StateFlow<Boolean> get() = turnActiveFlow
 
+    // WHY: session-scoped segment hooks outlive a single turn, so they emit through the currently active turn channel.
+    @Volatile
+    var currentChannel: SendChannel<LlmStreamEvent>? = null
+        private set
+
     suspend fun execute(
         session: Okia,
         query: String,
@@ -42,6 +47,7 @@ internal class LlmStreamPipeline {
         systemPrompt: String,
         channel: SendChannel<LlmStreamEvent>,
     ) {
+        currentChannel = channel
         turnActiveFlow.value = true
         val startedAtMs = System.currentTimeMillis()
         var streamErrorReported = false
@@ -148,6 +154,7 @@ internal class LlmStreamPipeline {
                 )
             }
         } finally {
+            currentChannel = null
             turnActiveFlow.value = false
         }
     }

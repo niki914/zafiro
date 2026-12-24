@@ -6,6 +6,8 @@ import com.niki914.okia.fake.FakeHttpEngine
 import com.niki914.okia.fake.FakeProtocolMapper
 import com.niki914.okia.fake.RecordingToolExecutor
 import com.niki914.okia.fake.localTool
+import com.niki914.okia.hooks.Hooks
+import com.niki914.okia.hooks.SegmentBoundaryHolder
 import com.niki914.okia.message.AssistantMessage
 import com.niki914.okia.message.ContentBlock
 import com.niki914.okia.message.Message
@@ -470,5 +472,42 @@ class RealAgentLoopToolLoopTest {
         job.cancel()
         runCurrent()
         assertTrue(caught != null)
+    }
+
+    // WHY: 保护：beforeNextSegment 追加的插话必须先经 onCommit 落盘并进入下一段请求历史，否则搭便车消息会丢失或延迟一轮。
+    @Test
+    fun beforeNextSegmentAppendCommitsAndReachesNextSegment() = runTest {
+        val executor = RecordingToolExecutor()
+        val registry = DefaultToolRegistry().apply { register(localTool("tool"), executor) }
+        val commits = mutableListOf<List<Message>>()
+        var boundaryHistorySize = -1
+        val hooks = listOf(object : Hooks {
+            override suspend fun beforeNextSegment(boundary: SegmentBoundaryHolder) {
+                boundaryHistorySize = boundary.history.size
+                boundary.append(listOf(user("steer now")))
+            }
+        })
+        val mapper = FakeProtocolMapper(
+            listOf(
+                listOf(
+                    ProtocolEvent.ToolCallReady("call1", "tool", "{}"),
+                    ProtocolEvent.Completed(stopReason = StopReason.ToolUse)
+                ),
+                listOf(
+                    ProtocolEvent.TextDelta("adjusted"),
+                    ProtocolEvent.Completed(stopReason = StopReason.Stop)
+                )
+            )
+        )
+
+        val result = runLoop(
+            loopRequest(emptyList(), toolRegistry = registry) { commits += it }
+                .copy(protocolMapper = mapper, hooks = hooks)
+        )
+
+        assertEquals(TurnResult.Completed(CompletionReason.Stop), result)
+        assertEquals(3, boundaryHistorySize)
+        assertTrue(commits.any { it == listOf(user("steer now")) })
+        assertEquals(user("steer now"), mapper.builtHistories[1][3])
     }
 }

@@ -13,6 +13,7 @@ import com.niki914.zafiro.api.model.ContextUsage
 import com.niki914.zafiro.api.model.Conversation
 import com.niki914.zafiro.api.model.ConversationId
 import com.niki914.zafiro.api.model.Draft
+import com.niki914.zafiro.api.model.SteeringMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,9 +44,12 @@ class CoordinatedAgentControlTest {
         override val conversation: StateFlow<Conversation> = MutableStateFlow(Conversation())
         override val contextUsage: StateFlow<ContextUsage?> = MutableStateFlow(null)
         override val draft: StateFlow<Draft> = MutableStateFlow(Draft())
+        override val steering: StateFlow<SteeringMessage?> = MutableStateFlow(null)
         override fun updateDraft(transform: (Draft) -> Draft) {}
         override fun clearDraft() {}
         override fun stream(): TurnStart = TurnStart.Started
+        override fun enqueueSteering(): Boolean = false
+        override fun clearSteering(): SteeringMessage? = null
         override suspend fun load(id: ConversationId) {}
         override fun discard() {}
         override fun release() {}
