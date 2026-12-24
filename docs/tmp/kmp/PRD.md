@@ -1,0 +1,279 @@
+# Zafiro 跨端（Android / iOS / macOS）渐进式任务大纲
+
+> **分支协作约定**：所有子任务均从集成大分支 `feat/kmp`（对应现有 `PR #483`）切出独立小分支开发，验收通过后逐个提 PR **合入 `feat/kmp`**；待里程碑整体稳定后，再由 `feat/kmp` 统一合入 `main` 发版。
+>
+> **上下文防漂移说明**：参照 `fast-prompts/GET-READY.md`，本文件完整保留用户原话（非摘要）、需求拆分、每个需求的大致工作量与验收标准；如遇对话压缩，须先重读本文档对齐上下文。
+
+---
+
+## 零、用户原话记录（原文逐条保留）
+
+### 1
+> Talk to me in Chinese. I want to know what environment do you have, your machine and setups. And I want you to clone niki914/zafiro all the way lowercase, no space in between. It is 914, not 91. And as soon as you clone the repository, read the agents.md. And let's talk. There's a support class which is about KMP. I want to research into this one. I recently just know there's a trick that you could do automation on an iPhone with Loon VPN and to simulate a macOS to do automation tests. In this way, you could provide a feature that could control the phone. Let's talk in Chinese research only.
+
+### 2
+> 我知道我知道，我理解大部分的功能，像 OKIA 里面的一些小重构，这些都是可量化的，就是你知道大概的工作量是多少。我现在想知道的是，如果我想在 iOS 上面跑起来，安装到 iOS 上面，能正常聊天，需要多少工作量？然后额外再支持操控手机，又要多少的工作量？这个 UI 的话，我在想，要不要直接用 SwiftUI 来做，还是也用 Compose 呢？
+
+### 3
+> 我打想法 渐进式 先跑通 后面慢慢同构代码和补全功能 第一版上线必须是要支持持久化和日志这种 我们可以开一个大分支一个个pr搞 搞玩再和main 其实你拆得细也没啥难度的
+
+### 4
+> 技术选型怎么选？以后考虑安卓ios mac 但不是全部端都要搞得像安卓这么geek，难以支持的能力不做就是
+>
+> 现在pr里面不是有一个了嘛？那个直接复用可以吗？
+>
+> 我都说一点点做不用抢节奏的呀 其实我最后合了main才可能发版的
+
+### 5
+> 那计划是啥？我们从哪里开始？我要你写一个完整的人物大纲 不管后面任务实际有什么技术难点我理解大纲是确定的 pr的话都是合入kmp
+
+### 6
+> fastprompts里面有个getready你不用写一个plan但我要你把我的原话补进你刚刚这个roadmap
+
+---
+
+## 一、既定架构与技术选型基线
+
+| 维度 | 确定方案 | 说明 |
+| :--- | :--- | :--- |
+| **KMP Targets** | `android`、`jvm`、`iosArm64`、`iosSimulatorArm64`、`macosArm64` | 保留 `jvm` 用于 Linux/CI 极速跑 `commonTest`；iOS 与 macOS 共用 `appleMain` |
+| **UI 架构** | Android 保持 **Compose + `ui-kit`**；Apple 端新建 **SwiftUI Multiplatform** 工程同时覆盖 iOS + macOS | 双端原生顶级质感（iOS 26 / macOS 26 原生 Liquid Glass），不动现有 Android `ui-kit` |
+| **Kotlin ↔ Swift 桥接** | **SKIE** + `XCFramework`（聚合模块 `:shared-apple`） | 将 `Flow` / `suspend` / `sealed interface` 转为地道 Swift API |
+| **网络层（`libs:okia`）** | 保留 `HttpEngine` 抽象：JVM/Android 留 `OkHttpEngine`，Apple 补 `Ktor Darwin` 或 `NSURLSession` 实现 | Android 侧零回归风险 |
+| **日志（`libs:logging`）** | 保留 `Logger` + `Backend` + `TeeBackend`，Apple 补 `OSLogBackend` + 沙箱 `FileBackend` | 三端统一的“控制台 + 本地文件双写”与端内导出 |
+| **配置持久化** | 抽离 `ConfigPersistence` 的“多 JSON 单元 + 原子写 + `.good` 快照自愈”为 KMP 层；Apple 敏感密钥落 Keychain | Android 宿主进程保留现有 `XIpcBridge` 不变 |
+| **对话持久化** | **Room KMP（`2.7.2`+）** + `androidx.sqlite:sqlite-bundled` | 三端共用同一份 SQLite Schema、迁移脚本与对话分支树 |
+| **JS 沙箱（CodeMode）** | 抽象 `JsEngine`：Android 留 `quickjs-kt`，Apple 用系统内置 `JavaScriptCore` | Apple 端零额外包体积 |
+| **平台能力边界** | 通过 `ServiceRegistry` 按平台注册；难做或低 ROI 的能力直接不做 | Android 满血极客；macOS 发挥原生桌面/终端优势；iOS 主线轻量干净，回环操控独立插件化 |
+
+---
+
+## 二、阶段与 PR 依赖拓扑
+
+```mermaid
+flowchart TD
+    P0["Phase 0: 分支同步与 Apple CI 守门<br/>PR-01"]
+    P1_2["PR-02: libs:logging Apple"]
+    P1_3["PR-03: contracts & libterm-core Apple"]
+    P1_4["PR-04: libs:okia Apple"]
+    P2_5["PR-05: 配置持久化 KMP + 通用 Codec"]
+    P2_6["PR-06: 对话持久化 Room KMP"]
+    P3_7["PR-07: business:agent + agent-runtime-core KMP"]
+    P3_8["PR-08: shared-apple + SKIE XCFramework"]
+    P4_9["PR-09: appleApp 壳 + 日志导出 + 设置持久化"]
+    P4_10["PR-10: SwiftUI 聊天主界面 + 对话列表"]
+    M1(["🎯 里程碑 M1: Apple V1 上线闭环<br/>可聊 + 持久化 + 日志"])
+    P5_11["PR-11: 通用 Built-in Tools & Skills 同构"]
+    P5_12["PR-12: MCP Client 同构"]
+    P5_13["PR-13: CodeMode (JSC) 同构"]
+    P5_14["PR-14: SSH 终端 & macOS PTY"]
+    P5_15["PR-15: macOS 原生控制 & 菜单栏"]
+    P6_16["PR-16: iOS idevice FFI & DDI 诊断"]
+    P6_17["PR-17: iOS 可插拔回环 VPN 层"]
+    P6_18["PR-18: IosDisplayPort + 灵动岛急停"]
+
+    P0 --> P1_2
+    P0 --> P1_3
+    P0 --> P1_4
+    P1_2 --> P2_5
+    P1_3 --> P2_5
+    P1_2 --> P2_6
+    P1_3 --> P2_6
+    P1_4 --> P2_6
+    P2_5 --> P3_7
+    P2_6 --> P3_7
+    P1_4 --> P3_7
+    P3_7 --> P3_8
+    P3_8 --> P4_9
+    P4_9 --> P4_10
+    P4_10 --> M1
+    M1 --> P5_11
+    M1 --> P5_12
+    M1 --> P5_13
+    M1 --> P5_14
+    P5_11 --> P5_15
+    M1 --> P6_16
+    P6_16 --> P6_17
+    P6_17 --> P6_18
+```
+
+---
+
+## 三、完整任务大纲（均合入 `feat/kmp`）
+
+### Phase 0：大分支对齐与守门基础设施
+
+- [ ] **PR-01** `chore/kmp-sync-and-apple-ci` — **同步 `main` 与建立跨端 CI 守门**
+  - **内容**：将 `main` 的最新提交同步至 `feat/kmp`；统一 KMP 模块的 Gradle target 约定；新增 `.github/workflows/kmp-check.yml`（Linux 跑 JVM/Android 单测 + macOS runner 跑 Apple target 编译守门）。
+  - **大致工作量**：0.5～1 天
+  - **验收标准**：
+    - [ ] `feat/kmp` 包含 `main` 最新提交且无冲突
+    - [ ] Android/JVM 现有单测全绿
+    - [ ] GitHub Actions `kmp-check.yml` 在 PR 上可触发并执行 Linux + macOS 检查
+
+---
+
+### Phase 1：现有 KMP 底座跑通 Apple Targets
+
+> 此阶段不改变任何业务逻辑，只把 `feat/kmp` 已有的底层模块中剩余 JVM 依赖清理干净，并在 Apple target 上编译通过、单测全绿。
+
+- [ ] **PR-02** `feat/kmp-logging-apple` — **`libs:logging` 支持 iOS / macOS**
+  - **内容**：移除 `Logger.kt` 中 `CopyOnWriteArraySet`；在 `appleMain` 实现 `OSLogBackend` 与沙箱 `FileBackend`，保持三端 `TeeBackend` 行为一致。
+  - **大致工作量**：0.5～1 天
+  - **验收标准**：
+    - [ ] `libs:logging` 编译通过 `android` / `jvm` / `iosArm64` / `iosSimulatorArm64` / `macosArm64`
+    - [ ] `commonTest` 与 Apple 侧 `FileBackend` 落盘单测通过
+    - [ ] Android 端日志输出与落盘行为无回退
+
+- [ ] **PR-03** `feat/kmp-contracts-apple` — **`xsettings`、`business:screen`、`business:api`、`libs:libterm-core` 支持 Apple**
+  - **内容**：清理 `business:api` 中 `CoroutinesExt.kt` 的 `Thread.currentThread().interrupt()`；补齐 `ServiceStore.apple.kt`；4 个模块全部开启 Apple targets。
+  - **大致工作量**：0.5～1 天
+  - **验收标准**：
+    - [ ] 4 个模块全量通过 `android` / `jvm` / Apple target 编译与 `commonTest`
+    - [ ] `ServiceRegistry` 在 Apple target 下注册、查找、清理并发安全测试通过
+
+- [ ] **PR-04** `feat/kmp-okia-apple` — **`libs:okia` 支持 Apple**
+  - **内容**：将 `OkHttpEngine` 及 `okhttp3` / `java.net.*` 依赖下沉至 `jvmAndAndroidMain`；将 `RealAgentLoop.kt` 的 `System.currentTimeMillis()` 替换为 `kotlin.time`；清理 `CoroutinesExt.kt` 的 `Thread.interrupt()`；在 `appleMain` 实现 `HttpEngine`（`Ktor Darwin` 或 `NSURLSession` 流式 SSE）。
+  - **大致工作量**：1.5～2.5 天
+  - **验收标准**：
+    - [ ] `libs:okia` 编译通过所有 5 个 targets
+    - [ ] OpenAI Chat / Responses / Anthropic Messages / SSE 解析单测在 JVM 与 Apple target 均通过
+    - [ ] Android 端 `OkHttpEngine` 公共签名与既有单测零破坏
+
+---
+
+### Phase 2：持久化同构（V1 上线必选基石）
+
+> 严格落实第一版即具备完整配置持久化与对话持久化，不写一次性临时存储。
+
+- [ ] **PR-05** `feat/kmp-config-store` — **配置持久化 KMP 化与通用 Codec 抽离**
+  - **内容**：从 `store` 抽离“多 JSON 单元 + 原子写 + `.good` 快照自愈”能力到 KMP 模块（Android 保留 `XIpcBridge` 给宿主）；Apple 侧实现原子文件存储 + Keychain 敏感凭据适配；抽离 `SettingsJsonCodecUtils`、`LlmConfigsSettingsCodec`、`AgentSettingsCodec`、`McpSettingsCodec` 等跨端通用 Codec。
+  - **大致工作量**：2～3 天
+  - **验收标准**：
+    - [ ] 损坏 JSON 自动回退 `.good` 快照的单测在 JVM 与 Apple target 通过
+    - [ ] Android 端既有 `SettingsDomainCodecsTest` 与宿主配置读写无回归
+    - [ ] Apple target 可读写并持久化多 Provider 配置
+
+- [ ] **PR-06** `feat/kmp-conversation-db` — **对话持久化 Room KMP 化**
+  - **内容**：基于项目现有 `Room 2.7.2` KMP 能力 + `androidx.sqlite:sqlite-bundled`，抽离 `ConversationEntities`、`ConversationDao`、`ConversationDatabase`、`ConversationMigrations`、`ConversationBranchTree`、`ConversationPersister` 到独立 KMP 模块。
+  - **大致工作量**：2.5～4 天
+  - **验收标准**：
+    - [ ] Android `app` 切换至共享模块后，`ConversationMigrationTest` 全量通过、老库数据无损兼容
+    - [ ] Apple target 下 SQLite 建库、CRUD、多分支树与 Fork/Regenerate/Rewind 单测通过
+
+---
+
+### Phase 3：Agent 内核同构与 Swift 导出层
+
+- [ ] **PR-07** `feat/kmp-agent-core` — **`business:agent` 进 KMP 与 `agent-runtime` 核心剥离**
+  - **内容**：`business:agent`（6 个文件）清理 4 处并发容器迁入 KMP；`agent-runtime` 拆分为 `agent-runtime-core`（KMP：会话组装、`masking`、`compaction`、`stream`、`envcontext`、工具调度框架、配置模型，替换 `java.io.File` / `java.time` / `UUID` / `Base64`）与 `agent-runtime-android`（保留 Chaquopy、AppLauncher、ImageCodec、NotifyBuiltin、Xposed/Permission）。
+  - **大致工作量**：4～6 天
+  - **验收标准**：
+    - [ ] `business:agent` 与 `agent-runtime-core` 全量通过 Apple target 编译与 `commonTest`
+    - [ ] Android 端构建与 `agent-runtime` 既有单测（含 Python runtime 测试）全绿
+
+- [ ] **PR-08** `feat/kmp-shared-apple` — **`:shared-apple` 聚合模块与 SKIE XCFramework 导出**
+  - **内容**：新建 `:shared-apple` 聚合模块并集成 **SKIE**，导出包含 `iosArm64` / `iosSimulatorArm64` / `macosArm64` 的 `ZafiroCore.xcframework`，提供统一的 Apple 启动初始化 Facade。
+  - **大致工作量**：1.5～2 天
+  - **验收标准**：
+    - [ ] macOS 上可稳定产出 `ZafiroCore.xcframework`（含 iOS 真机、模拟器、macOS Arm64 slice）
+    - [ ] Swift 侧可直接以 `async/await`、`AsyncSequence` 和 Swift `enum` 消费 `Agent` / `ConversationRepo` / `Logger`
+
+---
+
+### Phase 4：Apple 端 V1 闭环（iOS + macOS 可装机、可聊天、可持久化、有日志）
+
+- [ ] **PR-09** `feat/apple-app-shell` — **SwiftUI Multiplatform 工程骨架 + 日志 & 模型配置**
+  - **内容**：新建 `appleApp/`（Xcode Multiplatform App 覆盖 iOS + macOS），接入 `ZafiroCore.xcframework`；初始化 `OSLog + File` 双写日志并提供设置页日志查看/导出；实现 Provider / API Key / 模型参数配置页并接通 `PR-05` 持久化。
+  - **大致工作量**：2～3 天
+  - **验收标准**：
+    - [ ] iOS 真机与 macOS 均可成功安装启动
+    - [ ] 配置 API Key 并冷重启 App 后配置完整保留
+    - [ ] 日志同时输出到 Xcode Console 且落盘至沙箱，可在 App 内查看并导出文件
+
+- [ ] **PR-10** `feat/apple-chat-ui` — **SwiftUI 聊天主界面与对话列表**
+  - **内容**：原生 SwiftUI 实现聊天页与对话列表（iOS 26 / macOS 26 原生 Liquid Glass；iOS 移动端布局 + macOS 侧边栏多窗口/快捷键），接入 `PR-06` Room KMP 持久化与 `PR-07` Agent 状态流。
+  - **大致工作量**：3～5 天
+  - **验收标准**：
+    - [ ] iOS 真机与 macOS 均可完成多轮流式聊天、Thinking 折叠与 Markdown 渲染
+    - [ ] 支持新建、切换、重命名、删除对话；冷重启后历史记录与消息完整恢复
+    - [ ] 中断生成、错误提示、网络重连等基础异常路径可用
+
+> [!IMPORTANT]
+> **🎯 里程碑 M1（Apple V1 完整闭环）**
+> 完成 `PR-01` ~ `PR-10` 后，iOS 与 macOS 均已具备“装机可用、流畅聊天、全量持久化、完整日志落盘导出”的核心体验，且 Android 主线零退化。此时可选择先验收合入 `main` 发版，或继续留在 `feat/kmp` 上按需推进 Phase 5 / Phase 6。
+
+---
+
+### Phase 5：跨端工具与 macOS 原生能力渐进补全
+
+> 本阶段各 PR 彼此松耦合，按兴趣与 ROI 逐个推进，难做或不适用的端直接不做。
+
+- [ ] **PR-11** `feat/kmp-builtin-tools` — **通用 Built-in Tools 与 Skill 体系同构**
+  - **内容**：同构沙箱文件读写、Web Search / Web Read、记忆、规则与快捷提示词，以及 `SkillFrontmatterParser` / `SkillFileRepository`；SwiftUI 补齐 Tool 卡片与审批弹窗。
+  - **大致工作量**：3～5 天
+  - **验收标准**：
+    - [ ] iOS 与 macOS 可正常调用通用 Built-in Tools 并展示执行状态与结果
+    - [ ] 本地导入 Skill 后可被正确解析并注入会话
+
+- [ ] **PR-12** `feat/kmp-mcp-client` — **MCP Client 同构与工具发现**
+  - **内容**：同构 Streamable HTTP / SSE MCP 客户端（macOS 可选追加本地 stdio MCP）。
+  - **大致工作量**：2～3 天
+  - **验收标准**：
+    - [ ] iOS 与 macOS 可添加远端 MCP 服务、拉取工具列表并在对话中成功调用
+
+- [ ] **PR-13** `feat/kmp-codemode-apple` — **`libs:codemode` 适配 Apple（`JavaScriptCore`）**
+  - **内容**：抽象 `libs:codemode` 的 JS 执行引擎：Android 维持 `quickjs-kt`，Apple 侧接入系统内置 `JavaScriptCore.framework`。
+  - **大致工作量**：2～3 天
+  - **验收标准**：
+    - [ ] `CodeModeSandboxTest` / `CodeModeSafetyTest` / `DiscoveryEngineTest` 在 Apple target 全部通过
+
+- [ ] **PR-14** `feat/kmp-ssh-terminal` — **远程 SSH 终端（iOS/macOS）与本地 PTY（macOS）**
+  - **内容**：基于 `libs:libterm-core`，为 Apple 补齐远程 SSH 后端；macOS 额外补齐原生本地 Shell/PTY 后端。
+  - **大致工作量**：2～4 天
+  - **验收标准**：
+    - [ ] iOS/macOS 可通过 Agent 正常连接远端 SSH 并执行命令拿回输出
+    - [ ] macOS 可直接执行本地 Shell 命令
+
+- [ ] **PR-15** `feat/macos-native-capabilities` — **macOS 高 ROI 原生能力**
+  - **内容**：macOS 菜单栏常驻、全局快捷键呼出；基于原生 `Accessibility API` + `ScreenCaptureKit` 实现 `MacDisplayPort : DisplayPort`。
+  - **大致工作量**：4～6 天
+  - **验收标准**：
+    - [ ] macOS 授权辅助功能与录屏权限后，Agent 可通过现有 `ScreensBuiltin` 读取窗口/截图并完成基础点击输入
+
+---
+
+### Phase 6：iOS 实验性能力 —— 免电脑操控 iPhone（独立插件化）
+
+> 作为独立可选模块挂在 `business:screen` 的 `DisplayPort` 契约下，不污染 Zafiro iOS 主线，且不锁死在单一 App Store 代理工具上。
+
+- [ ] **PR-16** `feat/ios-idevice-bridge` — **Rust `idevice` 静态库集成与设备连接诊断**
+  - **内容**：交叉编译 `jkcoxson/idevice` 为 `libidevice_ffi.a` 并封装 Swift FFI；实现 `pairingFile.plist` 导入校验（兼容 iOS 27+ 本机无线配对）、DDI 自动下载挂载、RSD 服务发现、退避式 Heartbeat 保活及连接诊断页。
+  - **大致工作量**：3～5 天
+  - **验收标准**：
+    - [ ] iPhone 真机可完成配对文件校验、自动挂载 DDI 并列出 RSD 服务
+    - [ ] 后台挂起 3 分钟以上不触发 `cpu_resource_fatal` 强杀
+
+- [ ] **PR-17** `feat/ios-loopback-tunnel` — **可插拔本机回环 VPN 通路**
+  - **内容**：同时支持外部 `10.7.0.1` 回环检测与引导（Loon / 自签 LocalDevVPN / StosVPN / 路由反射），以及付费开发者证书编译开关下的内置 `NEPacketTunnelProvider` 反射扩展。
+  - **大致工作量**：2～3 天
+  - **验收标准**：
+    - [ ] 免费 Apple ID 构建可配合外部回环通道连通 `10.7.0.1`
+    - [ ] 付费开发者账号构建可脱离外部 App 直接启用内置回环，且不劫持正常外网流量
+
+- [ ] **PR-18** `feat/ios-display-port` — **`IosDisplayPort` 实现与后台交互收尾**
+  - **内容**：实现 `IosDisplayPort : DisplayPort` 注册至 `ScreenDirectory.phone`（优先 CoreDevice `DisplayService` HEVC 解码截图 + 软件 `HID` 触控与剪贴板中文粘贴；后续按需扩展 XCTest 节点树）；补齐后台保活、**WidgetKit 灵动岛 Live Activity（实时步骤 + 一键急停）**与快捷指令/Siri 入口。
+  - **大致工作量**：1.5～2.5 周
+  - **验收标准**：
+    - [ ] 在无电脑连接下，通过 Zafiro 对话可完成至少 10 步跨 App 真机操作（如打开系统设置并切换选项）
+    - [ ] 灵动岛实时显示当前步骤，点击急停按钮可在 1 秒内终止操作并释放媒体/输入会话
+    - [ ] 关闭或移除该实验模块时，Zafiro iOS 主线聊天、持久化与日志零影响
+
+---
+
+## 四、起点建议
+
+从 **`PR-01` → `PR-02`** 起步：
+1. 先同步 `feat/kmp` 并搭起 macOS CI 编译守门（确保后续每条 PR 都有自动防护网）；
+2. 紧接着拿最轻、最干净的 `libs:logging`（`PR-02`）跑通第一个真正支持 Apple targets 的 PR；
+3. `PR-01`～`PR-07` 的绝大多数 Kotlin 改造与 Android/JVM 回归测试在当前 Linux 环境即可直接推进，配合 macOS CI 验证 Apple target 编译；进入 `PR-08`/`PR-09` 后切回 macOS + Xcode 联调 SwiftUI 与真机。
