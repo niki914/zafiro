@@ -9,14 +9,15 @@ import com.niki914.zafiro.api.AppPatchService
 import com.niki914.zafiro.api.McpService
 import com.niki914.zafiro.api.telemetry.Telemetry
 import com.niki914.zafiro.api.util.runCatchingCancellable
-import com.niki914.zafiro.app.conversation.RoomConversationStore_Tmp
+import com.niki914.zafiro.app.notification.TurnNotificationManager
 import com.niki914.zafiro.conversation.ConversationRepository
 import com.niki914.zafiro.conversation.IMAGE_CACHE_DIR_NAME
 import com.niki914.zafiro.conversation.createConversationDatabase
 import com.niki914.zafiro.conversation.platformImageCacheDir
 import java.io.File
 import com.niki914.zafiro.business.agent.AgentManagerImpl
-import com.niki914.zafiro.business.agent.ConversationStore_Tmp
+import com.niki914.zafiro.business.agent.ConversationStore
+import com.niki914.zafiro.business.agent.DefaultConversationStore
 import com.niki914.zafiro.business.application.ApplicationService
 import com.niki914.zafiro.business.application.ApplicationServiceImpl
 import com.niki914.zafiro.business.files.FilesService
@@ -30,6 +31,10 @@ import com.niki914.zafiro.app.screen.AppScreens
 import com.niki914.zafiro.app.telemetry.TelemetryEnvSnapshot
 import com.niki914.zafiro.business.remote.TelemetryImpl
 import com.niki914.zafiro.app.env.AndroidDeviceStateProvider
+import com.niki914.zafiro.chat.AndroidBuiltinTools
+import com.niki914.zafiro.chat.AndroidRuntimePlatformHooks
+import com.niki914.zafiro.chat.RuntimePlatformHooks
+import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolsProvider
 import com.niki914.zafiro.envcontext.DeviceStateProvider
 import com.niki914.zafiro.mcp.service.McpServiceImpl
 import com.niki914.zafiro.mod.dynamic.AppPatchServiceImpl
@@ -43,12 +48,22 @@ import com.niki914.zafiro.service.installService
 object AppServices {
 
     fun install(application: Application) {
+        val androidBuiltinTools = AndroidBuiltinTools.all()
+        installService<BuiltinToolsProvider>(BuiltinToolsProvider { androidBuiltinTools })
+        installService<RuntimePlatformHooks>(AndroidRuntimePlatformHooks())
+
         val conversationRepository = ConversationRepository(
             database = createConversationDatabase(application),
             imageCacheDir = platformImageCacheDir(File(application.filesDir, IMAGE_CACHE_DIR_NAME).absolutePath),
         )
         installService<ConversationRepository>(conversationRepository)
-        installService<ConversationStore_Tmp>(RoomConversationStore_Tmp(conversationRepository))
+        installService<ConversationStore>(
+            DefaultConversationStore(
+                repository = conversationRepository,
+                onLastOpenedChanged = { id -> XRepo.setLastOpenedConversationId(id?.value.orEmpty()) },
+                onTurnBoundary = TurnNotificationManager::onTurnEvent,
+            ),
+        )
         val agentManager = AgentManagerImpl()
         installService<AgentManager>(agentManager)
         installService<AgentControl>(agentManager.control)

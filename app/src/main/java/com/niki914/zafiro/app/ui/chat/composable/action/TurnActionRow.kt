@@ -13,6 +13,7 @@ import androidx.compose.material.icons.automirrored.filled.CallSplit
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
@@ -85,6 +86,40 @@ fun TurnActionRow(
                     onClick = onRewind,
                 )
             }
+        }
+    }
+}
+
+@Composable
+fun PendingSteeringActionRow(
+    onCopy: () -> Unit,
+    onUndo: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = Alignment.CenterEnd,
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ActionButton(
+                icon = Icons.Default.ContentCopy,
+                contentDescription = "Copy Icon",
+                onClick = onCopy,
+            )
+            ActionButton(
+                icon = Icons.AutoMirrored.Filled.Undo,
+                contentDescription = "Undo Steering Icon",
+                onClick = onUndo,
+            )
+            ActionButton(
+                icon = Icons.Default.Close,
+                contentDescription = "Cancel Steering Icon",
+                onClick = onDismiss,
+            )
         }
     }
 }

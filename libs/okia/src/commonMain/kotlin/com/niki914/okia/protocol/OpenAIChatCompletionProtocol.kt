@@ -119,25 +119,31 @@ class OpenAIChatCompletionProtocol(
                     state.finishReason = it
                 }
             val delta = choice["delta"] as? JsonObject ?: return@collect
+            // WHY: gateways may repeat the same reasoning in several fields at once; emit only the first non-empty string field to avoid duplicated thinking text.
+            val reasoningText = REASONING_TEXT_FIELDS
+                .firstNotNullOfOrNull { field ->
+                    (delta[field] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotEmpty() }
+                }
+            if (reasoningText != null) {
+                emit(ProtocolEvent.ThinkingDelta(reasoningText))
+            } else {
+                // WHY: OpenAI delta.reasoning.encrypted_content is opaque and ignored; only plaintext content is emitted.
+                (delta["reasoning"] as? JsonObject)?.let { reasoning ->
+                    (reasoning["content"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotEmpty() }
+                        ?.let {
+                            emit(ProtocolEvent.ThinkingDelta(it))
+                        }
+                }
+            }
+            (delta["reasoning_details"] as? JsonArray)?.forEach { element ->
+                (element as? JsonObject)?.let { appendReasoningDetail(state, it) }
+            }
             (delta["content"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotEmpty() }?.let {
+                emitReasoningDetails(state, ::emit)
                 emit(ProtocolEvent.TextDelta(it))
             }
-            (delta["reasoning_content"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotEmpty() }
-                ?.let {
-                    emit(ProtocolEvent.ThinkingDelta(it))
-                }
-            (delta["reasoning"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotEmpty() }
-                ?.let {
-                    emit(ProtocolEvent.ThinkingDelta(it))
-                }
-            // WHY: OpenAI delta.reasoning.encrypted_content is opaque and ignored; only plaintext content is emitted.
-            (delta["reasoning"] as? JsonObject)?.let { reasoning ->
-                (reasoning["content"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotEmpty() }
-                    ?.let {
-                        emit(ProtocolEvent.ThinkingDelta(it))
-                    }
-            }
             (delta["tool_calls"] as? JsonArray)?.forEach { tc ->
+                emitReasoningDetails(state, ::emit)
                 (tc as? JsonObject)?.let { handleToolCallDelta(it, state, ::emit) }
             }
         }
@@ -296,28 +302,40 @@ class OpenAIChatCompletionProtocol(
         val textBlocks = message.content.filterIsInstance<ContentBlock.Text>()
         val thinkingBlocks = message.content.filterIsInstance<ContentBlock.Thinking>()
         val toolCalls = message.content.filterIsInstance<ContentBlock.ToolCall>()
-        val thinkingText = thinkingBlocks.joinToString("\n") { it.text }
 
         // WHY: providers reject empty assistant messages with neither text nor tool calls.
         if (textBlocks.isEmpty() && toolCalls.isEmpty()) return null
 
+        // WHY: reasoning_details captured from the originating gateway replay verbatim; blocks without the payload never had details to send.
+        val reasoningDetails = thinkingBlocks.flatMap { block ->
+            extractReasoningDetails(block.opaquePayload) ?: emptyList()
+        }
+        // WHY: blocks already replayed via reasoning_details must not also be flattened into assistant content text.
+        val plainThinkingText = thinkingBlocks
+            .filter { extractReasoningDetails(it.opaquePayload) == null }
+            .joinToString("\n") { it.text }
+        val allThinkingText = thinkingBlocks.joinToString("\n") { it.text }
+
         return buildJsonObject {
             put("role", "assistant")
-            // WHY: DeepSeek replays reasoning_content (empty string if absent); OpenAI merges thinking into content when requiresThinkingAsText is set.
+            // WHY: DeepSeek replays reasoning_content (empty string if absent); OpenAI merges plain thinking into content when requiresThinkingAsText is set.
             val text = textBlocks.joinToString("") { it.text }
             val content = if (!compat.requiresReasoningContentOnAssistantMessages &&
-                thinkingText.isNotEmpty() && compat.requiresThinkingAsText
+                plainThinkingText.isNotEmpty() && compat.requiresThinkingAsText
             ) {
-                if (text.isEmpty()) thinkingText else "$thinkingText\n$text"
+                if (text.isEmpty()) plainThinkingText else "$plainThinkingText\n$text"
             } else {
                 text
             }
             if (content.isEmpty()) put("content", JsonNull) else put("content", content)
             if (compat.requiresReasoningContentOnAssistantMessages) {
-                if (thinkingText.isEmpty()) put(
+                if (allThinkingText.isEmpty()) put(
                     "reasoning_content",
                     ""
-                ) else put("reasoning_content", thinkingText)
+                ) else put("reasoning_content", allThinkingText)
+            }
+            if (reasoningDetails.isNotEmpty()) {
+                put("reasoning_details", JsonArray(reasoningDetails))
             }
             if (toolCalls.isNotEmpty()) {
                 put("tool_calls", buildJsonArray {
@@ -417,6 +435,7 @@ class OpenAIChatCompletionProtocol(
     }
 
     private suspend fun finishStream(state: StreamState, emit: suspend (ProtocolEvent) -> Unit) {
+        emitReasoningDetails(state, emit)
         when (state.finishReason) {
             null -> emit(ProtocolEvent.Error(IllegalStateException("stream ended without finish_reason (server disconnected prematurely)")))
             // WHY: Gemini ends tool-call turns with finish_reason="stop", so settle accumulated tool calls here too.
@@ -467,11 +486,69 @@ class OpenAIChatCompletionProtocol(
         }
     }
 
+    // WHY: consecutive reasoning_details deltas for the same entry merge into one logical entry (text/summary append, encrypted stays discrete); replay sends them verbatim.
+    private fun appendReasoningDetail(state: StreamState, detail: JsonObject) {
+        val type = (detail["type"] as? JsonPrimitive)?.contentOrNull
+        val textField = when (type) {
+            "reasoning.text" -> "text"
+            "reasoning.summary" -> "summary"
+            else -> null
+        }
+        val last = state.reasoningDetails.lastOrNull()
+        val lastType = last?.let { (it["type"] as? JsonPrimitive)?.contentOrNull }
+        val sameIndex = last != null &&
+            (detail["index"].isMissingOrNull() || last["index"].isMissingOrNull() || detail["index"] == last["index"])
+        if (textField != null && sameIndex && lastType == type) {
+            val mergedText = ((last[textField] as? JsonPrimitive)?.contentOrNull ?: "") +
+                ((detail[textField] as? JsonPrimitive)?.contentOrNull ?: "")
+            val merged = JsonObject(last.toMutableMap().apply {
+                put(textField, JsonPrimitive(mergedText))
+                for (key in MERGEABLE_DETAIL_KEYS) {
+                    val incoming = detail[key]
+                    if (last[key].isMissingOrNull() && !incoming.isMissingOrNull()) {
+                        put(key, incoming!!)
+                    }
+                }
+            })
+            state.reasoningDetails[state.reasoningDetails.lastIndex] = merged
+        } else {
+            state.reasoningDetails += detail
+        }
+    }
+
+    private fun JsonElement?.isMissingOrNull(): Boolean = this == null || this is JsonNull
+
+    private fun extractReasoningDetails(payload: String?): List<JsonObject>? {
+        if (payload == null || !payload.startsWith(REASONING_DETAILS_PREFIX)) return null
+        return try {
+            (codec.parseToJsonElement(payload.removePrefix(REASONING_DETAILS_PREFIX)) as? JsonArray)
+                ?.filterIsInstance<JsonObject>()
+                ?.takeIf { it.isNotEmpty() }
+        } catch (_: SerializationException) {
+            null
+        }
+    }
+
+    // WHY: buffered reasoning_details ride on the current Thinking block as an opaque payload for verbatim replay.
+    private suspend fun emitReasoningDetails(
+        state: StreamState,
+        emit: suspend (ProtocolEvent) -> Unit
+    ) {
+        if (state.reasoningDetails.isEmpty()) return
+        val payload = REASONING_DETAILS_PREFIX + codec.encodeToString(
+            JsonArray.serializer(),
+            JsonArray(state.reasoningDetails)
+        )
+        state.reasoningDetails.clear()
+        emit(ProtocolEvent.ThinkingOpaquePayload(payload))
+    }
+
     private class StreamState {
         var usage: Usage? = null
         var responseModel: String? = null
         var finishReason: String? = null
         val toolCalls = LinkedHashMap<Int, PartialToolCall>()
+        val reasoningDetails = mutableListOf<JsonObject>()
     }
 
     private class PartialToolCall(
@@ -484,6 +561,9 @@ class OpenAIChatCompletionProtocol(
 
     private companion object {
         const val DONE_MARKER = "[DONE]"
+        const val REASONING_DETAILS_PREFIX = "openai-chat:reasoning_details:v1:"
+        val REASONING_TEXT_FIELDS = listOf("reasoning_content", "reasoning", "reasoning_text")
+        val MERGEABLE_DETAIL_KEYS = listOf("id", "format", "index", "signature")
     }
 }
 

@@ -62,6 +62,7 @@ import com.niki914.uikit.motion.springSquish
 import com.niki914.zafiro.app.R
 import com.niki914.zafiro.app.ui.home.composer.attach.ComposerAttachButton
 import com.niki914.zafiro.app.ui.home.composer.send.ComposerSendButton
+import com.niki914.zafiro.app.ui.home.composer.send.ComposerSendButtonMode
 import com.niki914.zafiro.app.ui.home.composer.suggestion.SlashSuggestion
 import com.niki914.zafiro.app.ui.home.composer.suggestion.SlashTrigger
 import com.niki914.zafiro.app.ui.home.composer.suggestion.findSlashTrigger
@@ -82,7 +83,7 @@ fun ZafiroChatComposer(
     onValueChange: (String) -> Unit,
     onSendClick: () -> Unit,
     onStopClick: () -> Unit,
-    isGenerating: Boolean,
+    sendButtonMode: ComposerSendButtonMode = ComposerSendButtonMode.Send,
     modifier: Modifier = Modifier,
     contextProgress: Float? = null,
     onAttachImageClick: () -> Unit = {},
@@ -222,7 +223,7 @@ fun ZafiroChatComposer(
                         ) {
                             ComposerAttachButton(onClick = onAttachImageClick)
                             ComposerSendButton(
-                                isGenerating = isGenerating,
+                                mode = sendButtonMode,
                                 contextProgress = contextProgress,
                                 onSendClick = onSendClick,
                                 onStopClick = onStopClick,
@@ -266,7 +267,7 @@ fun ZafiroChatComposer(
                             innerTextField()
                         }
                         ComposerSendButton(
-                            isGenerating = isGenerating,
+                            mode = sendButtonMode,
                             contextProgress = contextProgress,
                             onSendClick = onSendClick,
                             onStopClick = onStopClick,

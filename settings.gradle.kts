@@ -37,6 +37,7 @@ include(":xposed-runtime")
 include(":ui-kit")
 include(":remote-view")
 include(":store")
+include(":agent-runtime-core")
 include(":agent-runtime")
 include(":accessibility")
 

@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import com.niki914.store.StoreDescriptorRegistry
 import com.niki914.zafiro.app.util.SilentLoggerRule
-import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolRegistry
+import com.niki914.zafiro.chat.AndroidBuiltinTools
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -293,7 +293,7 @@ class XRepoDomainSettingsTest {
 
     @Test
     fun builtinGroupsReferenceRegisteredToolsWithoutOverlap() {
-        val registryNames = BuiltinToolRegistry.default()
+        val registryNames = AndroidBuiltinTools.registry()
             .all().map { it.name }.toSet()
         val groupedNames = BuiltinToolGroups.all.flatMap { it.members }
 

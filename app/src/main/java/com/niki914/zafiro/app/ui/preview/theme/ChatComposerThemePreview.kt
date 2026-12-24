@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.niki914.uikit.base.BaseTheme
 import com.niki914.uikit.base.ThemeStyle
 import com.niki914.zafiro.app.ui.home.composer.ZafiroChatComposer
+import com.niki914.zafiro.app.ui.home.composer.send.ComposerSendButtonMode
 
 @Composable
 private fun ChatComposerSample(
@@ -49,7 +50,7 @@ private fun ChatComposerSample(
                 onValueChange = { text = it },
                 onSendClick = {},
                 onStopClick = {},
-                isGenerating = isGenerating,
+                sendButtonMode = if (isGenerating) ComposerSendButtonMode.Stop else ComposerSendButtonMode.Send,
                 contextProgress = contextProgress,
                 onAttachImageClick = {},
             )

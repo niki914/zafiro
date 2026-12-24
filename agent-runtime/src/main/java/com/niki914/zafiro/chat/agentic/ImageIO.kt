@@ -30,9 +30,6 @@ class AndroidImageLoader(
     }
 }
 
-// WHY: ImageCodec always outputs image/jpeg, so mimeType is omitted here.
-data class IngestedImage(val path: String)
-
 internal object SharedImageCodec {
     @Volatile
     private var codec: ImageCodec? = null

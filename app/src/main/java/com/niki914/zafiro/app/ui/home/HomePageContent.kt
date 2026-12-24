@@ -99,6 +99,7 @@ fun HomePageContent(
                 )
 
                 HomeChatEffect.EmptyInputAttempted -> ZafiroToast.show(R.string.ui_toast_empty_input)
+                HomeChatEffect.AgentBusy -> ZafiroToast.show(R.string.ui_toast_generating)
                 HomeChatEffect.NoCompactableHistory -> ZafiroToast.show(R.string.ui_toast_no_compactable_history)
                 HomeChatEffect.VirtualDisplayRequiresConversation ->
                     ZafiroToast.show(R.string.ui_virtual_display_requires_conversation)
@@ -413,12 +414,14 @@ fun HomePageContent(
                     uiState.pendingImages.isNotEmpty() || uiState.pendingFiles.isNotEmpty()
                 if (query.isNotEmpty() || hasAttachments) {
                     dismissInputFocus()
-                    pendingViewportAnchor = ViewportAnchor(
-                        index = uiState.turns.size,
-                        offset = 0,
-                        followOnGeneration = true,
-                    )
-                    shouldFollowBottom = true
+                    if (!uiState.isGenerating) {
+                        pendingViewportAnchor = ViewportAnchor(
+                            index = uiState.turns.size,
+                            offset = 0,
+                            followOnGeneration = true,
+                        )
+                        shouldFollowBottom = true
+                    }
                 }
                 viewModel.sendIntent(HomeChatIntent.Send)
             }
@@ -492,6 +495,12 @@ fun HomePageContent(
         },
         onTerminateVirtualDisplay = {
             viewModel.sendIntent(HomeChatIntent.RequestTerminateVirtualDisplay)
+        },
+        onUndoSteering = {
+            viewModel.sendIntent(HomeChatIntent.UndoSteering)
+        },
+        onDismissSteering = {
+            viewModel.sendIntent(HomeChatIntent.DismissSteering)
         },
     )
 

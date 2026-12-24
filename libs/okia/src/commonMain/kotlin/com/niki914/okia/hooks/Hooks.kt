@@ -11,6 +11,9 @@ interface Hooks {
 
     suspend fun beforeSerialization(request: SerializationHolder) {}
 
+    // WHY: runs after tool results commit and before the next segment serializes; appended messages are committed via onCommit.
+    suspend fun beforeNextSegment(boundary: SegmentBoundaryHolder) {}
+
     suspend fun afterSerialization(request: SerializationHolder, httpRequest: HttpRequest) {}
 
     // WHY: only fires for streaming LLM requests via HttpEngine.stream; unary requests (e.g., MCP) bypass this hook.

@@ -43,6 +43,7 @@ chaquopy {
 }
 
 dependencies {
+    api(project(":agent-runtime-core"))
     implementation(project(":xposed-api"))
     implementation(project(":libs:logging"))
     implementation(project(":libs:okia"))

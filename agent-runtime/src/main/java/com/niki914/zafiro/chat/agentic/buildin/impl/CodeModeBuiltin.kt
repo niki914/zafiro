@@ -4,10 +4,11 @@ import com.niki914.codemode.discovery.DiscoveryEngine
 import com.niki914.okia.tooling.DefaultToolRegistry
 import com.niki914.okia.tooling.ToolDescriptor
 import com.niki914.okia.tooling.ToolKind
+import com.niki914.zafiro.chat.AndroidBuiltinTools
+import com.niki914.zafiro.chat.CODEMODE_TOOL_NAME
 import com.niki914.zafiro.chat.LocalTool
 import com.niki914.zafiro.chat.ResolvedTools
 import com.niki914.zafiro.chat.agentic.LocalToolExecutor
-import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolRegistry
 import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolRequest
 import com.niki914.zafiro.chat.agentic.buildin.TextResultBuiltinTool
 import com.niki914.zafiro.chat.agentic.buildin.TextToolResult
@@ -70,7 +71,7 @@ class CodeModeBuiltin(
     }
 
     private fun buildStandaloneContext(): CodeModeSessionContext {
-        val builtins = BuiltinToolRegistry.default().all()
+        val builtins = AndroidBuiltinTools.all()
             .filter { it.name != NAME }
             .map { tool ->
                 LocalTool.Builtin(
@@ -124,7 +125,7 @@ class CodeModeBuiltin(
     }
 
     companion object {
-        const val NAME = "codemode"
+        const val NAME = CODEMODE_TOOL_NAME
 
         private const val SCHEMA = """
 {
