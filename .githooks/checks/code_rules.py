@@ -12,7 +12,6 @@ from core.models import Category, CheckResult, Finding, Rule, Severity
 
 EXCLUDE_PREFIXES = (
     "libs/libterm/",
-    "libs/logging/",
     "libs/shizuku/",
 )
 TARGET_SUFFIX = ".kt"

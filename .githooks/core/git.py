@@ -31,7 +31,6 @@ def get_repo_root(cwd: str | Path | None = None) -> str:
 
 DEFAULT_EXCLUDE_PREFIXES = (
     "libs/libterm/",
-    "libs/logging/",
     "libs/shizuku/",
 )
 

@@ -15,7 +15,8 @@ BYTE_LIMIT = TOKEN_LIMIT * BYTES_PER_TOKEN
 TARGET_SUFFIX = ".kt"
 
 EXCLUDE_PREFIXES = (
-    "libs/",
+    "libs/libterm/",
+    "libs/shizuku/",
     "build/",
     ".gradle/",
 )

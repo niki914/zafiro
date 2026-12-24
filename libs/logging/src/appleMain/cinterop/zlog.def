@@ -1,0 +1,3 @@
+language = C
+package = zafiro.oslog
+headers = zlog_shim.h

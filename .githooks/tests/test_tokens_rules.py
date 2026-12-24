@@ -32,8 +32,10 @@ class TokenCalculationBoundaryTest(unittest.TestCase):
 
 class CodegenFilteringTest(unittest.TestCase):
     def test_excluded_prefixes_recognized(self):
-        self.assertTrue(is_excluded_prefix("libs/okia/RealAgentLoop.kt"))
+        self.assertTrue(is_excluded_prefix("libs/libterm/Foo.kt"))
+        self.assertTrue(is_excluded_prefix("libs/shizuku/Foo.kt"))
         self.assertTrue(is_excluded_prefix("build/generated/source/Foo.kt"))
+        self.assertFalse(is_excluded_prefix("libs/logging/Logger.kt"))
         self.assertFalse(is_excluded_prefix("app/src/main/java/Foo.kt"))
 
     def test_codegen_filenames_recognized(self):
