@@ -67,7 +67,7 @@ struct SettingsSectionSpec: Identifiable, Hashable {
 }
 
 enum SettingsHomeSpec {
-    static func sections(activeModelName: String?) -> [SettingsSectionSpec] {
+    static func sections() -> [SettingsSectionSpec] {
         [
             SettingsSectionSpec(
                 id: "model",
@@ -77,7 +77,6 @@ enum SettingsHomeSpec {
                         id: .modelConfig,
                         titleKey: "settings.model.title",
                         summaryKey: "settings.model.summary",
-                        trailingText: activeModelName,
                         destination: .modelConfigs,
                         isEnabled: true
                     ),
@@ -233,8 +232,9 @@ struct SettingsRowLabel: View {
         } else {
             HStack(alignment: .center, spacing: 12) {
                 titleAndSummary
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(minWidth: 120, maxWidth: .infinity, alignment: .leading)
                 trailingLabel
+                    .layoutPriority(1)
             }
             .padding(.vertical, 2)
         }
@@ -244,11 +244,13 @@ struct SettingsRowLabel: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(LocalizedStringKey(titleKey))
                 .foregroundStyle(.primary)
+                .lineLimit(2)
 
             if let summaryKey {
                 Text(LocalizedStringKey(summaryKey))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                    .lineLimit(2)
             }
         }
     }

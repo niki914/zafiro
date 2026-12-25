@@ -131,9 +131,17 @@ final class AppContainer {
         mode: ModelConfigDetailMode,
         onComplete: @escaping (ModelConfigDetailStore.CompletionAction) -> Void
     ) -> ModelConfigDetailStore {
-        ModelConfigDetailStore(
+        let initialSummary: ModelConfigSummary?
+        switch mode {
+        case .edit(let configId):
+            initialSummary = modelSettingsStore.state.configs.first(where: { $0.id == configId })
+        case .create:
+            initialSummary = nil
+        }
+        return ModelConfigDetailStore(
             mode: mode,
             runtime: runtime,
+            initialSummary: initialSummary,
             onConfigsChanged: { [weak self] in
                 self?.notifyModelConfigsChanged()
             },

@@ -69,31 +69,35 @@ struct LogDetailView: View {
         #endif
         .sensoryFeedback(.impact(weight: .light), trigger: copyFeedbackCount)
         .toolbar {
-            ToolbarItemGroup(placement: trailingToolbarPlacement) {
-                Button {
-                    copyFeedbackCount += 1
-                    store.send(.copyDetailContent)
-                } label: {
-                    Label(
-                        store.state.isDetailCopied ? "common.copied" : "common.copy",
-                        systemImage: store.state.isDetailCopied ? "checkmark" : "doc.on.doc"
-                    )
-                    .contentTransition(.symbolEffect(.replace))
-                }
-                .disabled(!canCopyContent)
+            ToolbarItem(placement: trailingToolbarPlacement) {
+                Menu {
+                    Button {
+                        copyFeedbackCount += 1
+                        store.send(.copyDetailContent)
+                    } label: {
+                        Label(
+                            store.state.isDetailCopied ? "common.copied" : "common.copy",
+                            systemImage: store.state.isDetailCopied ? "checkmark" : "doc.on.doc"
+                        )
+                    }
+                    .disabled(!canCopyContent)
 
-                ShareLink(
-                    item: store.singleFileExportItem(fileName: fileName),
-                    preview: SharePreview(fileName, image: Image(systemName: "doc.text"))
-                ) {
-                    Label("common.export", systemImage: "square.and.arrow.up")
-                }
-                .disabled(!isCurrentFile || store.state.isLoadingDetail || currentContent == nil)
+                    ShareLink(
+                        item: store.singleFileExportItem(fileName: fileName),
+                        preview: SharePreview(fileName, image: Image(systemName: "doc.text"))
+                    ) {
+                        Label("common.export", systemImage: "square.and.arrow.up")
+                    }
+                    .disabled(!isCurrentFile || store.state.isLoadingDetail || currentContent == nil)
 
-                Button {
-                    store.send(.loadDetail(fileName: fileName))
+                    Button {
+                        store.send(.loadDetail(fileName: fileName))
+                    } label: {
+                        Label("common.refresh", systemImage: "arrow.clockwise")
+                    }
                 } label: {
-                    Label("common.refresh", systemImage: "arrow.clockwise")
+                    Image(systemName: "ellipsis")
+                        .accessibilityLabel(Text("chat.toolbar.more"))
                 }
             }
         }

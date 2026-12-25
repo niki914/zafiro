@@ -9,9 +9,7 @@ struct SettingsView: View {
 
     var body: some View {
         SettingsHomeSectionsList(
-            sections: SettingsHomeSpec.sections(
-                activeModelName: store.state.activeModel?.displayName
-            )
+            sections: SettingsHomeSpec.sections()
         )
         .task {
             store.send(.onAppear)
@@ -74,7 +72,7 @@ private struct SettingsSoftTopScrollEdgeModifier: ViewModifier {
 #Preview("Settings Home") {
     NavigationStack {
         SettingsHomeSectionsList(
-            sections: SettingsHomeSpec.sections(activeModelName: "DeepSeek")
+            sections: SettingsHomeSpec.sections()
         )
     }
 }

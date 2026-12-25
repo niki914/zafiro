@@ -7,10 +7,19 @@ struct ProviderPickerView: View {
 
     var body: some View {
         List {
+            SettingsPageDescriptionSection("provider_picker.description") {
+                Link(destination: Self.byokURL) {
+                    Text("provider_picker.byok_hint")
+                        .font(.subheadline.weight(.medium))
+                        .underline()
+                }
+                .buttonStyle(.borderless)
+            }
+
             Section {
                 ForEach(presets) { preset in
                     NavigationLink(value: RootRoute.modelConfigDetail(.create(presetId: preset.id))) {
-                        HStack(spacing: 12) {
+                        HStack(spacing: 14) {
                             ProviderBrandBadgeView(preset: preset)
 
                             VStack(alignment: .leading, spacing: 2) {
@@ -25,23 +34,9 @@ struct ProviderPickerView: View {
                                 }
                             }
                         }
-                        .padding(.vertical, 2)
+                        .padding(.vertical, 4)
                     }
                 }
-            } header: {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("provider_picker.description")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-
-                    Link(destination: Self.byokURL) {
-                        Text("provider_picker.byok_hint")
-                            .font(.subheadline.weight(.medium))
-                            .underline()
-                    }
-                }
-                .textCase(nil)
-                .padding(.bottom, 6)
             }
         }
         #if os(iOS)
@@ -68,21 +63,21 @@ private struct ProviderBrandBadgeView: View {
         ZStack {
             Circle()
                 .fill(colors.background)
-                .frame(width: 36, height: 36)
+                .frame(width: 48, height: 48)
 
             if preset.tintIcon, let foreground = colors.foreground {
                 Image(preset.iconAssetName)
                     .renderingMode(.template)
                     .resizable()
                     .scaledToFit()
-                    .frame(width: 19, height: 19)
+                    .frame(width: 24, height: 24)
                     .foregroundStyle(foreground)
             } else {
                 Image(preset.iconAssetName)
                     .renderingMode(.original)
                     .resizable()
                     .scaledToFit()
-                    .frame(width: 20, height: 20)
+                    .frame(width: 24, height: 24)
             }
         }
     }

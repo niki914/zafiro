@@ -41,28 +41,28 @@ struct LogsView: View {
         }
         .navigationTitle(Text("logs.title"))
         .toolbar {
-            ToolbarItemGroup(placement: trailingToolbarPlacement) {
-                Button {
-                    store.send(.writeDiagnosticLog)
-                } label: {
-                    Label("logs.action.write_diagnostic", systemImage: "doc.badge.plus")
-                }
+            ToolbarItem(placement: trailingToolbarPlacement) {
+                Menu {
+                    ShareLink(
+                        item: store.allLogsExportItem(),
+                        preview: SharePreview(
+                            String(localized: "logs.action.export_all"),
+                            image: Image(systemName: "doc.text")
+                        )
+                    ) {
+                        Label("logs.action.export_all", systemImage: "square.and.arrow.up")
+                    }
+                    .disabled(store.state.files.isEmpty)
 
-                ShareLink(
-                    item: store.allLogsExportItem(),
-                    preview: SharePreview(
-                        String(localized: "logs.action.export_all"),
-                        image: Image(systemName: "doc.text")
-                    )
-                ) {
-                    Label("logs.action.export_all", systemImage: "square.and.arrow.up")
-                }
-                .disabled(store.state.files.isEmpty)
-
-                Button(role: .destructive) {
-                    store.send(.requestClearLogs)
+                    Button(role: .destructive) {
+                        store.send(.requestClearLogs)
+                    } label: {
+                        Label("logs.action.clear", systemImage: "trash")
+                    }
+                    .disabled(store.state.files.isEmpty)
                 } label: {
-                    Label("logs.action.clear", systemImage: "trash")
+                    Image(systemName: "ellipsis")
+                        .accessibilityLabel(Text("chat.toolbar.more"))
                 }
                 .disabled(store.state.files.isEmpty)
             }

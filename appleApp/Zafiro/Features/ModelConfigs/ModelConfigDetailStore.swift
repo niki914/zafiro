@@ -33,7 +33,7 @@ final class ModelConfigDetailStore {
         var maxTokensInput: String = ""
         var contextWindowInput: String = ""
         var proxyInput: String = ""
-        var headerRows: [HeaderDraftRow] = []
+        var headersInput: String = ""
         var promptInput: String = ""
 
         var nameError: String? = nil
@@ -45,6 +45,8 @@ final class ModelConfigDetailStore {
         var proxyError: String? = nil
         var headersError: String? = nil
         var inlineError: String? = nil
+        var requestedFocusField: ModelConfigField? = nil
+        var focusRequestId: Int = 0
 
         var isModelCatalogSheetPresented: Bool = false
         var catalogSearchQuery: String = ""
@@ -114,14 +116,16 @@ final class ModelConfigDetailStore {
         }
 
         func snapshot() -> ModelConfigFormSnapshot {
-            let normalizedHeaders = headerRows
-                .map { row in
-                    NormalizedHeaderPair(
-                        key: row.key.trimmingCharacters(in: .whitespacesAndNewlines),
-                        value: row.value.trimmingCharacters(in: .whitespacesAndNewlines)
-                    )
-                }
-                .filter { !$0.key.isEmpty || !$0.value.isEmpty }
+            let parsedHeaders: [String: String]
+            let headersInputFallback: String
+            switch HeadersJsonCodec.parse(headersInput) {
+            case .valid(let map):
+                parsedHeaders = map
+                headersInputFallback = ""
+            case .invalid:
+                parsedHeaders = [:]
+                headersInputFallback = headersInput
+            }
             return ModelConfigFormSnapshot(
                 name: nameInput.trimmingCharacters(in: .whitespacesAndNewlines),
                 providerId: providerId,
@@ -136,7 +140,8 @@ final class ModelConfigDetailStore {
                 maxTokensText: maxTokensInput.trimmingCharacters(in: .whitespacesAndNewlines),
                 contextWindowText: contextWindowInput.trimmingCharacters(in: .whitespacesAndNewlines),
                 proxy: proxyInput.trimmingCharacters(in: .whitespacesAndNewlines),
-                headers: normalizedHeaders,
+                headers: parsedHeaders,
+                headersInputFallback: headersInputFallback,
                 prompt: promptInput.trimmingCharacters(in: .whitespacesAndNewlines)
             )
         }
@@ -157,10 +162,7 @@ final class ModelConfigDetailStore {
         case updateMaxTokens(String)
         case updateContextWindow(String)
         case updateProxy(String)
-        case addHeaderRow
-        case updateHeaderKey(id: UUID, value: String)
-        case updateHeaderValue(id: UUID, value: String)
-        case removeHeaderRow(id: UUID)
+        case updateHeaders(String)
         case updatePrompt(String)
 
         case openModelCatalogSheet
@@ -206,13 +208,42 @@ final class ModelConfigDetailStore {
     init(
         mode: ModelConfigDetailMode,
         runtime: ZafiroAppleRuntime,
+        initialSummary: ModelConfigSummary? = nil,
         onConfigsChanged: @escaping () -> Void,
         onComplete: @escaping (CompletionAction) -> Void
     ) {
         self.runtime = runtime
         self.onConfigsChanged = onConfigsChanged
         self.onComplete = onComplete
-        self.state = State(mode: mode)
+        var initialState = State(mode: mode)
+        switch mode {
+        case .create(let presetId):
+            let preset = ProviderPresetItem.find(id: presetId)
+            initialState.preset = preset
+            if let preset {
+                initialState.providerId = preset.id
+                initialState.nameInput = preset.brandName
+                initialState.isEndpointOverrideEnabled = false
+                initialState.endpointInput = preset.officialEndpoint
+                initialState.selectedProtocol = preset.defaultProtocol
+                initialState.modelInput = preset.initialModelId ?? ""
+            } else {
+                initialState.providerId = "custom"
+                initialState.isEndpointOverrideEnabled = true
+                initialState.selectedProtocol = .openAiChatCompletions
+            }
+        case .edit(let configId):
+            if let summary = initialSummary {
+                initialState.editingConfigId = configId
+                initialState.isActiveConfig = summary.isActive
+                initialState.providerId = summary.provider.isEmpty ? "custom" : summary.provider
+                initialState.preset = ProviderPresetItem.find(id: summary.provider)
+                initialState.nameInput = summary.name
+                initialState.modelInput = summary.model
+                initialState.selectedProtocol = LlmProtocol.companion.fromWire(value: summary.protocolId)
+            }
+        }
+        self.state = initialState
     }
 
     func send(_ intent: Intent) {
@@ -288,27 +319,8 @@ final class ModelConfigDetailStore {
             state.proxyError = nil
             state.inlineError = nil
 
-        case .addHeaderRow:
-            state.headerRows.append(HeaderDraftRow())
-            state.headersError = nil
-            state.inlineError = nil
-
-        case .updateHeaderKey(let id, let value):
-            if let idx = state.headerRows.firstIndex(where: { $0.id == id }) {
-                state.headerRows[idx].key = value
-                state.headersError = nil
-                state.inlineError = nil
-            }
-
-        case .updateHeaderValue(let id, let value):
-            if let idx = state.headerRows.firstIndex(where: { $0.id == id }) {
-                state.headerRows[idx].value = value
-                state.headersError = nil
-                state.inlineError = nil
-            }
-
-        case .removeHeaderRow(let id):
-            state.headerRows.removeAll { $0.id == id }
+        case .updateHeaders(let value):
+            state.headersInput = value
             state.headersError = nil
             state.inlineError = nil
 
@@ -489,7 +501,7 @@ final class ModelConfigDetailStore {
         state.maxTokensInput = ""
         state.contextWindowInput = ""
         state.proxyInput = ""
-        state.headerRows = []
+        state.headersInput = ""
         state.promptInput = ""
         clearFieldErrors()
     }
@@ -523,9 +535,7 @@ final class ModelConfigDetailStore {
         state.maxTokensInput = config.maxTokensText
         state.contextWindowInput = config.contextWindowText
         state.proxyInput = config.proxy
-        state.headerRows = config.headers
-            .sorted { $0.key.localizedCaseInsensitiveCompare($1.key) == .orderedAscending }
-            .map { HeaderDraftRow(key: $0.key, value: $0.value) }
+        state.headersInput = HeadersJsonCodec.format(config.headers)
         state.promptInput = config.prompt
         clearFieldErrors()
     }
@@ -638,7 +648,7 @@ final class ModelConfigDetailStore {
         }
 
         let headers: [String: String]
-        switch HeaderDraftValidator.validate(state.headerRows) {
+        switch HeadersJsonCodec.parse(state.headersInput) {
         case .valid(let map):
             headers = map
         case .invalid(let message):
@@ -843,11 +853,19 @@ final class ModelConfigDetailStore {
     private func validateForm() async -> Bool {
         clearFieldErrors()
         var isValid = true
+        var firstInvalidField: ModelConfigField? = nil
+
+        func markInvalid(_ field: ModelConfigField) {
+            isValid = false
+            if firstInvalidField == nil {
+                firstInvalidField = field
+            }
+        }
 
         let trimmedName = state.nameInput.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmedName.isEmpty {
             state.nameError = String(localized: "model_detail.error.required")
-            isValid = false
+            markInvalid(.name)
         } else {
             do {
                 let document = try await runtime.settings.loadLlmConfigs()
@@ -857,7 +875,7 @@ final class ModelConfigDetailStore {
                 }
                 if duplicateExists {
                     state.nameError = String(localized: "model_detail.error.name_duplicate")
-                    isValid = false
+                    markInvalid(.name)
                 }
             } catch {
                 state.inlineError = error.localizedDescription
@@ -865,39 +883,44 @@ final class ModelConfigDetailStore {
             }
         }
 
-        if state.resolvedEndpoint().isEmpty {
-            state.endpointError = String(localized: "model_detail.error.required")
-            isValid = false
+        if !ProxyUrlValidator.isValid(state.proxyInput) {
+            state.proxyError = String(localized: "model_detail.error.proxy_invalid")
+            markInvalid(.proxy)
         }
 
         if LlmConfigSanitizer.shared.sanitizeApiKey(raw: state.apiKeyInput).isEmpty {
             state.apiKeyError = String(localized: "model_detail.error.required")
-            isValid = false
+            markInvalid(.apiKey)
         }
 
         if state.modelInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             state.modelError = String(localized: "model_detail.error.required")
-            isValid = false
+            markInvalid(.model)
+        }
+
+        if state.resolvedEndpoint().isEmpty {
+            state.endpointError = String(localized: "model_detail.error.required")
+            markInvalid(.endpoint)
+        }
+
+        if case .invalid(let headerError) = HeadersJsonCodec.parse(state.headersInput) {
+            state.headersError = headerError
+            markInvalid(.headers)
         }
 
         if !TokenCountValidator.isValidMaxTokens(state.maxTokensInput) {
             state.maxTokensError = String(localized: "model_detail.error.max_tokens_invalid")
-            isValid = false
+            markInvalid(.maxTokens)
         }
 
         if !TokenCountValidator.isValidContextWindow(state.contextWindowInput) {
             state.contextWindowError = String(localized: "model_detail.error.context_window_invalid")
-            isValid = false
+            markInvalid(.contextWindow)
         }
 
-        if !ProxyUrlValidator.isValid(state.proxyInput) {
-            state.proxyError = String(localized: "model_detail.error.proxy_invalid")
-            isValid = false
-        }
-
-        if case .invalid(let headerError) = HeaderDraftValidator.validate(state.headerRows) {
-            state.headersError = headerError
-            isValid = false
+        if !isValid, let firstInvalidField {
+            state.requestedFocusField = firstInvalidField
+            state.focusRequestId += 1
         }
 
         return isValid
@@ -908,7 +931,7 @@ final class ModelConfigDetailStore {
         guard await validateForm() else { return }
 
         let sanitizedHeaders: [String: String]
-        switch HeaderDraftValidator.validate(state.headerRows) {
+        switch HeadersJsonCodec.parse(state.headersInput) {
         case .valid(let headers):
             sanitizedHeaders = headers
         case .invalid(let message):

@@ -5,7 +5,6 @@ struct StorageSettingsView: View {
     let dataDir: String
     let logsDir: String
 
-    @State private var dataDirBytes: Int64?
     @State private var logsDirBytes: Int64?
 
     init(dataDir: String, logsDir: String) {
@@ -15,33 +14,42 @@ struct StorageSettingsView: View {
 
     var body: some View {
         List {
+            SettingsPageDescriptionSection("storage.description")
+
             Section {
+                StorageCategoryRow(
+                    systemImage: "wrench.and.screwdriver",
+                    titleKey: "storage.tool_output.title",
+                    summaryKey: "storage.tool_output.summary",
+                    trailingText: "-1"
+                )
+                StorageCategoryRow(
+                    systemImage: "photo",
+                    titleKey: "storage.image_cache.title",
+                    summaryKey: "storage.image_cache.summary",
+                    trailingText: "-1"
+                )
+                StorageCategoryRow(
+                    systemImage: "arrow.down.circle",
+                    titleKey: "storage.downloads.title",
+                    summaryKey: "storage.downloads.summary",
+                    trailingText: "-1"
+                )
+                StorageCategoryRow(
+                    systemImage: "folder",
+                    titleKey: "storage.other_cache.title",
+                    summaryKey: "storage.other_cache.summary",
+                    trailingText: "-1"
+                )
+
                 NavigationLink(value: RootRoute.logs) {
-                    SettingsRowLabel(
-                        titleKey: "settings.logs.title",
-                        summaryKey: "settings.logs.subtitle",
+                    StorageCategoryRow(
+                        systemImage: "doc.text",
+                        titleKey: "storage.logs.title",
+                        summaryKey: "storage.logs.summary",
                         trailingText: formattedSize(logsDirBytes)
                     )
                 }
-            } header: {
-                Text("storage.section.diagnostics")
-            }
-
-            Section {
-                SandboxDirectoryRow(
-                    titleKey: "settings.runtime.data_dir",
-                    path: dataDir,
-                    formattedSize: formattedSize(dataDirBytes)
-                )
-                SandboxDirectoryRow(
-                    titleKey: "settings.runtime.logs_dir",
-                    path: logsDir,
-                    formattedSize: formattedSize(logsDirBytes)
-                )
-            } header: {
-                Text("storage.section.sandbox")
-            } footer: {
-                Text("storage.sandbox.footer")
             }
         }
         #if os(iOS)
@@ -53,10 +61,10 @@ struct StorageSettingsView: View {
         .modifier(StorageSoftTopScrollEdgeModifier())
         .navigationTitle(Text("settings.storage.title"))
         .refreshable {
-            await measureDirectories()
+            await measureLogsDirectory()
         }
         .task {
-            await measureDirectories()
+            await measureLogsDirectory()
         }
     }
 
@@ -65,18 +73,13 @@ struct StorageSettingsView: View {
         return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
     }
 
-    private func measureDirectories() async {
-        let dataPath = dataDir
+    private func measureLogsDirectory() async {
         let logsPath = logsDir
-        let sizes = await Task.detached(priority: .utility) {
-            (
-                Self.directorySize(atPath: dataPath),
-                Self.directorySize(atPath: logsPath)
-            )
+        let size = await Task.detached(priority: .utility) {
+            Self.directorySize(atPath: logsPath)
         }.value
         guard !Task.isCancelled else { return }
-        dataDirBytes = sizes.0
-        logsDirBytes = sizes.1
+        logsDirBytes = size
     }
 
     private nonisolated static func directorySize(atPath path: String) -> Int64 {
@@ -105,28 +108,29 @@ struct StorageSettingsView: View {
     }
 }
 
-private struct SandboxDirectoryRow: View {
+private struct StorageCategoryRow: View {
+    let systemImage: String
     let titleKey: String
-    let path: String
-    let formattedSize: String?
+    let summaryKey: String
+    let trailingText: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(LocalizedStringKey(titleKey))
-                    .foregroundStyle(.primary)
-                Spacer()
-                if let formattedSize {
-                    Text(formattedSize)
-                        .font(.subheadline.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
+        HStack(alignment: .center, spacing: 12) {
+            ZStack {
+                Circle()
+                    .fill(Color.primary.opacity(0.08))
+                    .frame(width: 36, height: 36)
+
+                Image(systemName: systemImage)
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(.secondary)
             }
 
-            Text(path)
-                .font(.caption.monospaced())
-                .foregroundStyle(.secondary)
-                .textSelection(.enabled)
+            SettingsRowLabel(
+                titleKey: titleKey,
+                summaryKey: summaryKey,
+                trailingText: trailingText
+            )
         }
         .padding(.vertical, 2)
     }

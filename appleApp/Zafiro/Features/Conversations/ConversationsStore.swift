@@ -128,14 +128,26 @@ final class ConversationsStore {
         case .enterSelection:
             guard state.canEnterSelection else { return }
             searchTask?.cancel()
-            state.isSearchActive = false
-            state.searchQuery = ""
-            state.isSearching = false
-            state.searchResults = []
+            searchTask = nil
+            let needsRebuild = state.isSearchingActive || !state.searchResults.isEmpty || !state.searchSnippetsById.isEmpty
+            if state.isSearchActive {
+                state.isSearchActive = false
+            }
+            if !state.searchQuery.isEmpty {
+                state.searchQuery = ""
+            }
+            if state.isSearching {
+                state.isSearching = false
+            }
+            if !state.searchResults.isEmpty {
+                state.searchResults = []
+            }
             state.isSelecting = true
             state.selectedIds = []
             state.isBatchDeleteConfirmationPresented = false
-            rebuildDerivedCollections()
+            if needsRebuild {
+                rebuildDerivedCollections()
+            }
         case .exitSelection:
             state.isSelecting = false
             state.selectedIds = []
@@ -161,7 +173,9 @@ final class ConversationsStore {
                     state.selectedIds = []
                     state.isBatchDeleteConfirmationPresented = false
                 }
-                state.isSearchActive = true
+                if !state.isSearchActive {
+                    state.isSearchActive = true
+                }
             } else {
                 exitSearch()
             }
@@ -313,12 +327,20 @@ final class ConversationsStore {
     private func exitSearch() {
         searchTask?.cancel()
         searchTask = nil
-        let hadSearchState = state.isSearchActive || !state.searchQuery.isEmpty || state.isSearching || !state.searchResults.isEmpty
-        state.isSearchActive = false
-        state.searchQuery = ""
-        state.isSearching = false
-        state.searchResults = []
-        if hadSearchState {
+        let needsRebuild = state.isSearchingActive || !state.searchResults.isEmpty || !state.searchSnippetsById.isEmpty
+        if state.isSearchActive {
+            state.isSearchActive = false
+        }
+        if !state.searchQuery.isEmpty {
+            state.searchQuery = ""
+        }
+        if state.isSearching {
+            state.isSearching = false
+        }
+        if !state.searchResults.isEmpty {
+            state.searchResults = []
+        }
+        if needsRebuild {
             rebuildDerivedCollections()
         }
     }
@@ -328,16 +350,26 @@ final class ConversationsStore {
             state.isSelecting = false
             state.selectedIds = []
             state.isBatchDeleteConfirmationPresented = false
+        } else if state.searchQuery == query {
+            return
         }
+        let wasSearchingActive = state.isSearchingActive
         state.searchQuery = query
         searchTask?.cancel()
         searchTask = nil
 
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
-            state.isSearching = false
-            state.searchResults = []
-            rebuildDerivedCollections()
+            let needsRebuild = wasSearchingActive || state.isSearching || !state.searchResults.isEmpty || !state.searchSnippetsById.isEmpty
+            if state.isSearching {
+                state.isSearching = false
+            }
+            if !state.searchResults.isEmpty {
+                state.searchResults = []
+            }
+            if needsRebuild {
+                rebuildDerivedCollections()
+            }
             return
         }
 

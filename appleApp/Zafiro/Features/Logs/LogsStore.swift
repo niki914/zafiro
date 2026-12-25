@@ -72,7 +72,6 @@ final class LogsStore {
     enum Intent {
         case onAppear
         case refresh
-        case writeDiagnosticLog
         case requestClearLogs
         case cancelClearLogs
         case confirmClearLogs
@@ -82,7 +81,6 @@ final class LogsStore {
     }
 
     private let facadeBox: LogsFacadeBox
-    private var diagnosticCounter = 0
     private var reloadFilesTask: Task<Void, Never>?
     private var loadDetailTask: Task<Void, Never>?
     private var clearCopiedTask: Task<Void, Never>?
@@ -96,8 +94,6 @@ final class LogsStore {
         switch intent {
         case .onAppear, .refresh:
             reloadFiles()
-        case .writeDiagnosticLog:
-            writeDiagnosticLog()
         case .requestClearLogs:
             state.isClearConfirmationPresented = true
         case .cancelClearLogs:
@@ -205,35 +201,6 @@ final class LogsStore {
         reloadFilesTask = Task { [weak self] in
             let files = await Task.detached(priority: .userInitiated) {
                 box.facade.clearLogs()
-                return Self.loadLogFilesSnapshot(from: box)
-            }.value
-            guard !Task.isCancelled, let self else { return }
-            self.state.files = files
-        }
-    }
-
-    private func writeDiagnosticLog() {
-        diagnosticCounter += 1
-        let platformName: String
-        #if os(iOS)
-        platformName = "iOS"
-        #elseif os(macOS)
-        platformName = "macOS"
-        #else
-        platformName = "Apple"
-        #endif
-
-        let marker = ISO8601DateFormatter().string(from: Date())
-        let message = "Diagnostic log #\(diagnosticCounter) platform=\(platformName) timestamp=\(marker)"
-        let box = facadeBox
-        reloadFilesTask?.cancel()
-        reloadFilesTask = Task { [weak self] in
-            let files = await Task.detached(priority: .userInitiated) {
-                box.facade.log(
-                    level: .info,
-                    tag: "niki914_zafiro_Diagnostic",
-                    message: message
-                )
                 return Self.loadLogFilesSnapshot(from: box)
             }.value
             guard !Task.isCancelled, let self else { return }

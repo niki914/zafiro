@@ -48,6 +48,8 @@ struct PromptEditorView: View {
 
     var body: some View {
         Form {
+            SettingsPageDescriptionSection(descriptionKey)
+
             if let inlineError, !inlineError.isEmpty {
                 Section {
                     HStack(spacing: 10) {
@@ -69,11 +71,6 @@ struct PromptEditorView: View {
                 .lineLimit(12...)
                 .focused($isEditorFocused)
                 .disabled(isSaving)
-            } header: {
-                Text(descriptionKey)
-                    .textCase(nil)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
