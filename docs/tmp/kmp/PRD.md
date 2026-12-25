@@ -184,21 +184,21 @@ flowchart TD
 
 ### Phase 4：Apple 端 V1 闭环（iOS + macOS 可装机、可聊天、可持久化、有日志）
 
-- [ ] **PR-09** `feat/apple-app-shell` — **SwiftUI Multiplatform 工程骨架 + 日志 & 模型配置**（代码与自动化回归已完成；注：macOS 专属桌面 UI 暂缓、保持基础可编译运行，待 iPhone 真机自签实测最终勾选）
-  - **内容**：新建 `appleApp/`（Xcode Multiplatform App 覆盖 iOS + macOS，Deployment Target iOS 18.0+ / macOS 15.0+），接入 `ZafiroCore.xcframework`；初始化 `OSLog + File` 双写日志并提供设置页日志查看/导出；实现完整 Provider / API Key / 模型参数配置页与远端模型目录拉取并接通 `PR-05` 持久化。（注：macOS 暂缓专属桌面 UI，保留基础可编译运行。）
+- [x] **PR-09** `feat/apple-app-shell` — **SwiftUI Multiplatform 工程骨架 + 日志 & 模型配置**（iOS 真机自签装机、冷重启持久化与日志已验证；macOS 专属桌面 UI 暂缓、保持共享工程可编译）
+  - **内容**：新建 `appleApp/`（Xcode Multiplatform App 覆盖 iOS + macOS，Deployment Target iOS 18.0+ / macOS 15.0+），接入 `ZafiroCore.xcframework`；初始化 `OSLog + File` 双写日志并提供日志查看/导出；实现完整 Provider / API Key / 模型参数配置页与远端模型目录拉取并接通 `PR-05` 持久化。
   - **大致工作量**：2～3 天
   - **验收标准**：
-    - [ ] iOS 真机与 macOS 均可成功安装启动（已完成 iOS Simulator & macOS `xcodebuild` 0 告警构建；macOS 专属桌面 UI 暂缓；待 iPhone 真机自签装机实测）
-    - [x] 配置 API Key 并冷重启 App 后配置完整保留（已完成完整 SwiftUI 模型配置页接通 `AppleSettingsFacade` 持久化，且 `ZafiroCoreSwiftTests` 实盘冷重启测试全绿；待真机手测复验）
-    - [x] 日志同时输出到 Xcode Console 且落盘至沙箱，可在 App 内查看并导出文件（已完成 `OSLog + File` 双写日志页、诊断日志写入、正文阅读与 `ShareLink` 导出，且 `ZafiroCoreSwiftTests` 验证通过；待真机手测复验）
+    - [x] iOS 真机可成功安装启动，macOS 共享目标保持 `xcodebuild` 编译通过
+    - [x] 配置 API Key 并冷重启 App 后配置完整保留
+    - [x] 日志同时输出到 Xcode Console 且落盘至沙箱，可在 App 内查看并导出文件
 
-- [ ] **PR-10** `feat/apple-chat-ui` — **SwiftUI 聊天主界面与对话列表**
-  - **内容**：原生 SwiftUI 实现聊天页与对话列表（iOS 26 / macOS 26 原生 Liquid Glass；iOS 移动端布局 + macOS 侧边栏多窗口/快捷键），接入 `PR-06` Room KMP 持久化与 `PR-07` Agent 状态流。
+- [ ] **PR-10** `feat/apple-chat-ui` — **SwiftUI 聊天主界面、对话列表与设置页对齐**
+  - **内容**：以 iOS 原生体验优先（macOS 共享视图保持可编译）实现与 Android 结构同构的 SwiftUI 聊天页（Plain Text MVP，Markdown 渲染后置至独立跟进）、底部双层展开输入栏、模型快速切换 Sheet、左推全屏对话列表及设置/模型配置全流程对齐（详细视觉与例外契约见 `docs/tmp/kmp/UI_SPEC.md`），接入 `PR-06` Room KMP 持久化与 `PR-07` Agent 状态流。
   - **大致工作量**：3～5 天
   - **验收标准**：
-    - [ ] iOS 真机与 macOS 均可完成多轮流式聊天、Thinking 折叠与 Markdown 渲染
-    - [ ] 支持新建、切换、重命名、删除对话；冷重启后历史记录与消息完整恢复
-    - [ ] 中断生成、错误提示、网络重连等基础异常路径可用
+    - [ ] iOS 真机完成多轮流式聊天、Thinking 折叠、Safe Zone 顶置滚动与 Plain Text 展示（macOS 保持编译通过）
+    - [ ] 支持新建、切换、搜索、置顶、多选、重命名、删除对话；冷重启后历史记录、分支与草稿完整恢复
+    - [ ] 中断生成、Steering 插队、错误提示、网络重试等基础异常路径与设置/模型配置体验对齐 Android 且无卡死/布局跳闪
 
 > [!IMPORTANT]
 > **🎯 里程碑 M1（Apple V1 完整闭环）**
