@@ -58,3 +58,9 @@ media/
 nexus-res/
 *.mp4
 .tmp/
+
+### Apple / Xcode
+appleApp/Config/Signing.local.xcconfig
+appleApp/Zafiro.xcodeproj/xcuserdata/
+appleApp/Zafiro.xcodeproj/project.xcworkspace/xcuserdata/
+**/.swiftpm/
