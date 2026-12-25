@@ -56,19 +56,16 @@ struct ModelConfigDetailView: View {
                 }
             }
 
-            basicSection
-            capabilitiesSection
-            advancedSection
-
-            if !store.state.isCreating {
-                deleteSection
-            }
+            identitySection
+            connectionSection
+            protocolSection
         }
         .formStyle(.grouped)
         .navigationTitle(navigationTitle)
         #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.large)
         #endif
+        .modelConfigSoftTopScrollEdge()
         .navigationBarBackButtonHidden(store.state.hasUnsavedChanges)
         .toolbar {
             if store.state.hasUnsavedChanges {
@@ -81,7 +78,7 @@ struct ModelConfigDetailView: View {
                 }
             }
 
-            ToolbarItem(placement: trailingToolbarPlacement) {
+            ToolbarItemGroup(placement: trailingToolbarPlacement) {
                 if store.state.isSaving {
                     ProgressView()
                 } else {
@@ -90,6 +87,20 @@ struct ModelConfigDetailView: View {
                     }
                     .fontWeight(.semibold)
                     .disabled(!store.state.isLoaded)
+                }
+
+                if store.state.canDelete {
+                    Menu {
+                        Button(role: .destructive) {
+                            store.send(.requestDelete)
+                        } label: {
+                            Label("model_detail.action.delete", systemImage: "trash")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .accessibilityLabel(Text("chat.toolbar.more"))
+                    }
+                    .disabled(store.state.isSaving)
                 }
             }
         }
@@ -141,7 +152,7 @@ struct ModelConfigDetailView: View {
         } message: {
             if let mismatch = store.state.pendingEndpointMismatch {
                 Text(
-                    "model_detail.endpoint_mismatch.message \(mismatch.targetProtocol.displayName) \(mismatch.currentEndpoint) \(mismatch.expectedEndpoint)"
+                    "model_detail.endpoint_mismatch.message \(mismatch.targetProtocol.wireId) \(mismatch.currentEndpoint) \(mismatch.expectedEndpoint)"
                 )
             }
         }
@@ -220,15 +231,10 @@ struct ModelConfigDetailView: View {
         }
     }
 
-    // MARK: - Sections
+    // MARK: - Section 1: Identity (Name / Prompt / Proxy)
 
-    private var basicSection: some View {
-        Section("model_detail.section.basic") {
-            LabeledContent(
-                "model_detail.field.provider",
-                value: ProviderPresetItem.displayName(for: store.state.providerId)
-            )
-
+    private var identitySection: some View {
+        Section("model_detail.section.identity") {
             VStack(alignment: .leading, spacing: 4) {
                 Text("model_detail.field.name")
                     .font(.caption)
@@ -240,55 +246,49 @@ struct ModelConfigDetailView: View {
                         set: { store.send(.updateName($0)) }
                     )
                 )
+                .disabled(store.state.isSaving)
                 errorLabel(store.state.nameError)
             }
 
-            if store.state.preset != nil {
-                Toggle(
-                    "model_detail.field.custom_endpoint",
-                    isOn: Binding(
-                        get: { store.state.isEndpointOverrideEnabled },
-                        set: { store.send(.setEndpointOverride($0)) }
-                    )
+            NavigationLink {
+                PerConfigPromptEditorDestination(
+                    initialText: store.state.promptInput,
+                    onSave: { newPrompt in
+                        store.send(.updatePrompt(newPrompt))
+                    }
                 )
+            } label: {
+                LabeledContent("model_detail.field.prompt", value: promptStateLabel)
             }
+            .disabled(store.state.isSaving)
 
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text("model_detail.field.endpoint")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    if store.state.isPresetEndpointLocked {
-                        Image(systemName: "lock.fill")
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
-                    }
-                }
-
-                if store.state.isPresetEndpointLocked {
-                    Text(store.state.endpointInput)
-                        .font(.footnote.monospaced())
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                        .padding(.vertical, 2)
-                } else {
-                    TextField(
-                        "model_detail.placeholder.endpoint",
-                        text: Binding(
-                            get: { store.state.endpointInput },
-                            set: { store.send(.updateEndpoint($0)) }
-                        )
+                Text("model_detail.field.proxy")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                TextField(
+                    "model_detail.placeholder.proxy",
+                    text: Binding(
+                        get: { store.state.proxyInput },
+                        set: { store.send(.updateProxy($0)) }
                     )
-                    .font(.body.monospaced())
-                    .autocorrectionDisabled()
-                    #if os(iOS)
-                    .textInputAutocapitalization(.never)
-                    .keyboardType(.URL)
-                    #endif
-                }
-                errorLabel(store.state.endpointError)
+                )
+                .font(.body.monospaced())
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                .keyboardType(.URL)
+                #endif
+                .disabled(store.state.isSaving)
+                errorLabel(store.state.proxyError)
             }
+        }
+    }
 
+    // MARK: - Section 2: Connection (API Key / Model + Catalog / Endpoint / Headers)
+
+    private var connectionSection: some View {
+        Section("model_detail.section.connection") {
             VStack(alignment: .leading, spacing: 4) {
                 Text("model_detail.field.api_key")
                     .font(.caption)
@@ -318,6 +318,7 @@ struct ModelConfigDetailView: View {
                     #if os(iOS)
                     .textInputAutocapitalization(.never)
                     #endif
+                    .disabled(store.state.isSaving)
 
                     Button {
                         store.send(.toggleApiKeyVisibility)
@@ -326,6 +327,7 @@ struct ModelConfigDetailView: View {
                             .foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)
+                    .disabled(store.state.isSaving)
                     .accessibilityLabel(
                         Text(
                             store.state.isApiKeyVisible
@@ -337,53 +339,117 @@ struct ModelConfigDetailView: View {
                 errorLabel(store.state.apiKeyError)
             }
 
-            Picker(
-                "model_detail.field.protocol",
-                selection: Binding(
-                    get: { store.state.selectedProtocol },
-                    set: { store.send(.selectProtocol($0)) }
-                )
-            ) {
-                ForEach(LlmProtocol.orderedCases, id: \.wireId) { protocolOption in
-                    Text(protocolOption.displayName).tag(protocolOption)
-                }
-            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("model_detail.field.model")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
 
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text("model_detail.field.model")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Spacer()
+                HStack(spacing: 8) {
+                    TextField(
+                        store.state.exampleModelPlaceholder,
+                        text: Binding(
+                            get: { store.state.modelInput },
+                            set: { store.send(.updateModel($0)) }
+                        )
+                    )
+                    .font(.body.monospaced())
+                    .autocorrectionDisabled()
+                    #if os(iOS)
+                    .textInputAutocapitalization(.never)
+                    #endif
+                    .disabled(store.state.isSaving)
+
                     Button {
                         store.send(.openModelCatalogSheet)
                     } label: {
-                        Label("model_detail.action.model_catalog", systemImage: "list.bullet.rectangle")
-                            .font(.caption.weight(.medium))
+                        Image(systemName: "list.bullet")
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(Color.accentColor)
                     }
                     .buttonStyle(.borderless)
+                    .disabled(store.state.isSaving)
+                    .accessibilityLabel(Text("model_detail.action.model_catalog"))
                 }
 
-                TextField(
-                    store.state.exampleModelPlaceholder,
-                    text: Binding(
-                        get: { store.state.modelInput },
-                        set: { store.send(.updateModel($0)) }
-                    )
-                )
-                .font(.body.monospaced())
-                .autocorrectionDisabled()
-                #if os(iOS)
-                .textInputAutocapitalization(.never)
-                #endif
-
-                errorLabel(store.state.modelError)
+                if let modelError = store.state.modelError {
+                    errorLabel(modelError)
+                } else if store.state.modelInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Text("model_detail.model.example \(store.state.exampleModelPlaceholder)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
+
+            if store.state.showEndpointSection {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        Text("model_detail.field.endpoint")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        if store.state.isPresetEndpointLocked {
+                            Image(systemName: "lock.fill")
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+
+                    if store.state.isPresetEndpointLocked {
+                        Text(store.state.endpointInput)
+                            .font(.footnote.monospaced())
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                            .padding(.vertical, 2)
+                    } else {
+                        TextField(
+                            "model_detail.placeholder.endpoint",
+                            text: Binding(
+                                get: { store.state.endpointInput },
+                                set: { store.send(.updateEndpoint($0)) }
+                            ),
+                            axis: .vertical
+                        )
+                        .lineLimit(1...4)
+                        .font(.body.monospaced())
+                        .autocorrectionDisabled()
+                        #if os(iOS)
+                        .textInputAutocapitalization(.never)
+                        .keyboardType(.URL)
+                        #endif
+                        .disabled(store.state.isSaving)
+                    }
+                    errorLabel(store.state.endpointError)
+                }
+
+                if store.state.showEndpointOverrideToggle {
+                    Toggle(
+                        isOn: Binding(
+                            get: { store.state.isEndpointOverrideEnabled },
+                            set: { store.send(.setEndpointOverride($0)) }
+                        )
+                    ) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("model_detail.field.custom_endpoint")
+                            Text(
+                                store.state.isEndpointOverrideEnabled
+                                    ? LocalizedStringKey("model_detail.custom_endpoint.on")
+                                    : LocalizedStringKey("model_detail.custom_endpoint.off")
+                            )
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        }
+                    }
+                    .disabled(store.state.isSaving)
+                }
+            }
+
+            headersEditor
         }
     }
 
-    private var capabilitiesSection: some View {
-        Section("model_detail.section.capabilities") {
+    // MARK: - Section 3: Protocol & Capabilities (Vision / Protocol / Thinking / Max Tokens / Context Window)
+
+    private var protocolSection: some View {
+        Section("model_detail.section.protocol") {
             Toggle(
                 "model_detail.field.supports_images",
                 isOn: Binding(
@@ -391,110 +457,98 @@ struct ModelConfigDetailView: View {
                     set: { store.send(.updateSupportsImages($0)) }
                 )
             )
+            .disabled(store.state.isSaving)
 
-            Picker(
-                "model_detail.field.thinking_level",
-                selection: Binding(
-                    get: { store.state.thinkingLevelWire },
-                    set: { store.send(.updateThinkingLevel($0)) }
-                )
-            ) {
-                ForEach(ThinkingLevelOption.allOptions) { option in
-                    Text(LocalizedStringKey(option.localizationKey)).tag(option.wireValue)
+            VStack(alignment: .leading, spacing: 4) {
+                LabeledContent("model_detail.field.protocol") {
+                    Menu {
+                        ForEach(LlmProtocol.selectableCases, id: \.wireId) { protocolOption in
+                            Button {
+                                store.send(.selectProtocol(protocolOption))
+                            } label: {
+                                if store.state.selectedProtocol == protocolOption {
+                                    Label(protocolOption.wireId, systemImage: "checkmark")
+                                } else {
+                                    Text(protocolOption.wireId)
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(store.state.selectedProtocol.wireId)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                    .disabled(store.state.isSaving)
                 }
+                Text("model_detail.protocol.hint")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Picker(
+                    "model_detail.field.thinking_level",
+                    selection: Binding(
+                        get: { store.state.thinkingLevelWire },
+                        set: { store.send(.updateThinkingLevel($0)) }
+                    )
+                ) {
+                    ForEach(ThinkingLevelOption.allOptions) { option in
+                        Text(LocalizedStringKey(option.localizationKey)).tag(option.wireValue)
+                    }
+                }
+                .disabled(store.state.isSaving)
+                Text("model_detail.thinking.hint")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("model_detail.field.max_tokens")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                TextField(
+                    "model_detail.placeholder.max_tokens",
+                    text: Binding(
+                        get: { store.state.maxTokensInput },
+                        set: { store.send(.updateMaxTokens($0)) }
+                    )
+                )
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                #endif
+                .disabled(store.state.isSaving)
+                errorLabel(store.state.maxTokensError)
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("model_detail.field.context_window")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                TextField(
+                    "model_detail.placeholder.context_window",
+                    text: Binding(
+                        get: { store.state.contextWindowInput },
+                        set: { store.send(.updateContextWindow($0)) }
+                    )
+                )
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                #endif
+                .disabled(store.state.isSaving)
+                errorLabel(store.state.contextWindowError)
             }
         }
     }
 
-    private var advancedSection: some View {
-        Section {
-            DisclosureGroup(
-                isExpanded: Binding(
-                    get: { store.state.isAdvancedExpanded },
-                    set: { store.send(.setAdvancedExpanded($0)) }
-                )
-            ) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("model_detail.field.max_tokens")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    TextField(
-                        "model_detail.placeholder.max_tokens",
-                        text: Binding(
-                            get: { store.state.maxTokensInput },
-                            set: { store.send(.updateMaxTokens($0)) }
-                        )
-                    )
-                    .autocorrectionDisabled()
-                    #if os(iOS)
-                    .textInputAutocapitalization(.never)
-                    #endif
-                    errorLabel(store.state.maxTokensError)
-                }
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("model_detail.field.context_window")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    TextField(
-                        "model_detail.placeholder.context_window",
-                        text: Binding(
-                            get: { store.state.contextWindowInput },
-                            set: { store.send(.updateContextWindow($0)) }
-                        )
-                    )
-                    .autocorrectionDisabled()
-                    #if os(iOS)
-                    .textInputAutocapitalization(.never)
-                    #endif
-                    errorLabel(store.state.contextWindowError)
-                }
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("model_detail.field.proxy")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    TextField(
-                        "model_detail.placeholder.proxy",
-                        text: Binding(
-                            get: { store.state.proxyInput },
-                            set: { store.send(.updateProxy($0)) }
-                        )
-                    )
-                    .font(.body.monospaced())
-                    .autocorrectionDisabled()
-                    #if os(iOS)
-                    .textInputAutocapitalization(.never)
-                    .keyboardType(.URL)
-                    #endif
-                    errorLabel(store.state.proxyError)
-                }
-
-                headersEditor
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("model_detail.field.system_prompt")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    TextField(
-                        "model_detail.placeholder.system_prompt",
-                        text: Binding(
-                            get: { store.state.promptInput },
-                            set: { store.send(.updatePrompt($0)) }
-                        ),
-                        axis: .vertical
-                    )
-                    .lineLimit(3...8)
-                    Text("model_detail.system_prompt.helper")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-            } label: {
-                Label("model_detail.section.advanced", systemImage: "slider.horizontal.3")
-                    .font(.subheadline.weight(.medium))
-            }
-        }
-    }
+    // MARK: - Helpers
 
     private var headersEditor: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -510,6 +564,7 @@ struct ModelConfigDetailView: View {
                         .font(.caption.weight(.medium))
                 }
                 .buttonStyle(.borderless)
+                .disabled(store.state.isSaving)
             }
 
             if store.state.headerRows.isEmpty {
@@ -532,6 +587,7 @@ struct ModelConfigDetailView: View {
                             #if os(iOS)
                             .textInputAutocapitalization(.never)
                             #endif
+                            .disabled(store.state.isSaving)
 
                             TextField(
                                 "model_detail.placeholder.header_value",
@@ -545,6 +601,7 @@ struct ModelConfigDetailView: View {
                             #if os(iOS)
                             .textInputAutocapitalization(.never)
                             #endif
+                            .disabled(store.state.isSaving)
                         }
 
                         Button(role: .destructive) {
@@ -554,6 +611,7 @@ struct ModelConfigDetailView: View {
                                 .foregroundStyle(.red)
                         }
                         .buttonStyle(.plain)
+                        .disabled(store.state.isSaving)
                         .accessibilityLabel(Text("common.delete"))
                     }
                     .padding(10)
@@ -565,23 +623,6 @@ struct ModelConfigDetailView: View {
         }
     }
 
-    private var deleteSection: some View {
-        Section {
-            if store.state.canDelete {
-                Button(role: .destructive) {
-                    store.send(.requestDelete)
-                } label: {
-                    Label("model_detail.action.delete", systemImage: "trash")
-                        .frame(maxWidth: .infinity, alignment: .center)
-                }
-            }
-        } footer: {
-            if store.state.isActiveConfig {
-                Text("model_detail.delete.active_disabled_footer")
-            }
-        }
-    }
-
     @ViewBuilder
     private func errorLabel(_ message: String?) -> some View {
         if let message, !message.isEmpty {
@@ -589,6 +630,13 @@ struct ModelConfigDetailView: View {
                 .font(.caption)
                 .foregroundStyle(.red)
         }
+    }
+
+    private var promptStateLabel: String {
+        let trimmed = store.state.promptInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty
+            ? String(localized: "model_detail.prompt.state_global")
+            : String(localized: "model_detail.prompt.state_custom")
     }
 
     private var navigationTitle: Text {
@@ -631,5 +679,20 @@ struct ModelConfigDetailView: View {
         #else
         .confirmationAction
         #endif
+    }
+}
+
+private struct PerConfigPromptEditorDestination: View {
+    @Environment(\.dismiss) private var dismiss
+
+    let initialText: String
+    let onSave: (String) -> Void
+
+    var body: some View {
+        PromptEditorView.perConfig(
+            initialText: initialText,
+            onSave: onSave,
+            onDone: { dismiss() }
+        )
     }
 }

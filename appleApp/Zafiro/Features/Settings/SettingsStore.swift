@@ -8,8 +8,6 @@ final class SettingsStore {
     struct State: Equatable {
         var activeModel: ModelConfigSummary? = nil
         var savedConfigs: [ModelConfigSummary] = []
-        var dataDir: String
-        var logsDir: String
         var isLoading: Bool = false
     }
 
@@ -19,20 +17,18 @@ final class SettingsStore {
     }
 
     private let runtime: ZafiroAppleRuntime
-    private(set) var state: State
+    private var loadTask: Task<Void, Never>?
+    private(set) var state = State()
 
     init(runtime: ZafiroAppleRuntime) {
         self.runtime = runtime
-        self.state = State(
-            dataDir: runtime.paths.dataDir,
-            logsDir: runtime.paths.logsDir
-        )
     }
 
     func send(_ intent: Intent) {
         switch intent {
         case .onAppear, .refresh:
-            Task { [weak self] in
+            loadTask?.cancel()
+            loadTask = Task { [weak self] in
                 await self?.loadSettingsSummary()
             }
         }
@@ -40,10 +36,10 @@ final class SettingsStore {
 
     private func loadSettingsSummary() async {
         state.isLoading = true
-        defer { state.isLoading = false }
 
         do {
             let document = try await runtime.settings.loadLlmConfigs()
+            guard !Task.isCancelled else { return }
             let activeId = document.activeId
             let summaries = document.configs.map { config in
                 ModelConfigSummary(
@@ -57,7 +53,10 @@ final class SettingsStore {
             }
             state.savedConfigs = summaries
             state.activeModel = summaries.first(where: \.isActive)
+            state.isLoading = false
         } catch {
+            guard !Task.isCancelled else { return }
+            state.isLoading = false
             runtime.logs.log(
                 level: .warn,
                 tag: "niki914_zafiro_SettingsStore",

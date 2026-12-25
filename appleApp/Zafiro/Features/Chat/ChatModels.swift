@@ -1,5 +1,10 @@
+import CoreGraphics
 import Foundation
+import Observation
 @preconcurrency import ZafiroCore
+#if os(iOS)
+import UIKit
+#endif
 
 struct ChatConfigOption: Identifiable, Equatable, Hashable, Sendable {
     let id: String
@@ -169,6 +174,151 @@ enum ChatUserBubblePosition: Equatable, Hashable, Sendable {
     case groupFirst
     case groupMid
     case groupLast
+}
+
+struct ChatViewportAnchor: Equatable, Hashable, Sendable {
+    let token: Int
+    let turnId: Int
+    let followOnGeneration: Bool
+}
+
+enum ChatScrollTarget: Hashable, Sendable {
+    case turn(Int)
+    case bottomAnchor
+}
+
+@MainActor
+@Observable
+final class ChatTurnSlot: Identifiable {
+    let id: Int
+    var turn: ChatTurn
+    var bubblePosition: ChatUserBubblePosition
+    var isLastTurn: Bool
+    var isUserGroupTail: Bool
+    var userGroupTailTurnId: Int
+    var userGroupTappable: Bool
+    var userGroupText: String
+    var branch: ChatTurnBranch?
+    var isPromotedSteering: Bool
+    var pendingSteering: ChatPendingSteering?
+    var isGeneratingThisTurn: Bool
+    var isGeneratingAny: Bool
+    var alwaysShowActions: Bool
+    var alwaysShowDetailed: Bool
+    var showUserActionRow: Bool
+    var showAgentActionRow: Bool
+    var activeThinkingKey: String?
+    var turnUserToggledKeys: [String: Bool]
+    var shouldMeasureContentHeight: Bool
+    var topGap: CGFloat
+
+    init(
+        turn: ChatTurn,
+        bubblePosition: ChatUserBubblePosition,
+        isLastTurn: Bool,
+        isUserGroupTail: Bool,
+        userGroupTailTurnId: Int,
+        userGroupTappable: Bool,
+        userGroupText: String,
+        branch: ChatTurnBranch?,
+        isPromotedSteering: Bool,
+        pendingSteering: ChatPendingSteering?,
+        isGeneratingThisTurn: Bool,
+        isGeneratingAny: Bool,
+        alwaysShowActions: Bool,
+        alwaysShowDetailed: Bool,
+        showUserActionRow: Bool,
+        showAgentActionRow: Bool,
+        activeThinkingKey: String?,
+        turnUserToggledKeys: [String: Bool],
+        shouldMeasureContentHeight: Bool,
+        topGap: CGFloat
+    ) {
+        self.id = turn.id
+        self.turn = turn
+        self.bubblePosition = bubblePosition
+        self.isLastTurn = isLastTurn
+        self.isUserGroupTail = isUserGroupTail
+        self.userGroupTailTurnId = userGroupTailTurnId
+        self.userGroupTappable = userGroupTappable
+        self.userGroupText = userGroupText
+        self.branch = branch
+        self.isPromotedSteering = isPromotedSteering
+        self.pendingSteering = pendingSteering
+        self.isGeneratingThisTurn = isGeneratingThisTurn
+        self.isGeneratingAny = isGeneratingAny
+        self.alwaysShowActions = alwaysShowActions
+        self.alwaysShowDetailed = alwaysShowDetailed
+        self.showUserActionRow = showUserActionRow
+        self.showAgentActionRow = showAgentActionRow
+        self.activeThinkingKey = activeThinkingKey
+        self.turnUserToggledKeys = turnUserToggledKeys
+        self.shouldMeasureContentHeight = shouldMeasureContentHeight
+        self.topGap = topGap
+    }
+
+    func update(
+        turn: ChatTurn,
+        bubblePosition: ChatUserBubblePosition,
+        isLastTurn: Bool,
+        isUserGroupTail: Bool,
+        userGroupTailTurnId: Int,
+        userGroupTappable: Bool,
+        userGroupText: String,
+        branch: ChatTurnBranch?,
+        isPromotedSteering: Bool,
+        pendingSteering: ChatPendingSteering?,
+        isGeneratingThisTurn: Bool,
+        isGeneratingAny: Bool,
+        alwaysShowActions: Bool,
+        alwaysShowDetailed: Bool,
+        showUserActionRow: Bool,
+        showAgentActionRow: Bool,
+        activeThinkingKey: String?,
+        turnUserToggledKeys: [String: Bool],
+        shouldMeasureContentHeight: Bool,
+        topGap: CGFloat
+    ) {
+        if self.turn != turn { self.turn = turn }
+        if self.bubblePosition != bubblePosition { self.bubblePosition = bubblePosition }
+        if self.isLastTurn != isLastTurn { self.isLastTurn = isLastTurn }
+        if self.isUserGroupTail != isUserGroupTail { self.isUserGroupTail = isUserGroupTail }
+        if self.userGroupTailTurnId != userGroupTailTurnId { self.userGroupTailTurnId = userGroupTailTurnId }
+        if self.userGroupTappable != userGroupTappable { self.userGroupTappable = userGroupTappable }
+        if self.userGroupText != userGroupText { self.userGroupText = userGroupText }
+        if self.branch != branch { self.branch = branch }
+        if self.isPromotedSteering != isPromotedSteering { self.isPromotedSteering = isPromotedSteering }
+        if self.pendingSteering != pendingSteering { self.pendingSteering = pendingSteering }
+        if self.isGeneratingThisTurn != isGeneratingThisTurn { self.isGeneratingThisTurn = isGeneratingThisTurn }
+        if self.isGeneratingAny != isGeneratingAny { self.isGeneratingAny = isGeneratingAny }
+        if self.alwaysShowActions != alwaysShowActions { self.alwaysShowActions = alwaysShowActions }
+        if self.alwaysShowDetailed != alwaysShowDetailed { self.alwaysShowDetailed = alwaysShowDetailed }
+        if self.showUserActionRow != showUserActionRow { self.showUserActionRow = showUserActionRow }
+        if self.showAgentActionRow != showAgentActionRow { self.showAgentActionRow = showAgentActionRow }
+        if self.activeThinkingKey != activeThinkingKey { self.activeThinkingKey = activeThinkingKey }
+        if self.turnUserToggledKeys != turnUserToggledKeys { self.turnUserToggledKeys = turnUserToggledKeys }
+        if self.shouldMeasureContentHeight != shouldMeasureContentHeight {
+            self.shouldMeasureContentHeight = shouldMeasureContentHeight
+        }
+        if self.topGap != topGap { self.topGap = topGap }
+    }
+}
+
+@MainActor
+enum ChatHaptics {
+    static func impactLight() {
+        #if os(iOS)
+        let generator = UIImpactFeedbackGenerator(style: .light)
+        generator.impactOccurred()
+        #endif
+    }
+
+    static func warning() {
+        #if os(iOS)
+        let generator = UINotificationFeedbackGenerator()
+        generator.notificationOccurred(.warning)
+        #endif
+    }
 }
 
 enum ChatTurnGrouping {
@@ -377,7 +527,7 @@ enum ChatConversationMapper {
         return String(collapsed.prefix(maxLength)) + "…"
     }
 
-    private static func prettyPrintIfJson(_ raw: String?) -> String? {
+    static func prettyPrintIfJson(_ raw: String?) -> String? {
         guard let raw, !raw.isEmpty else { return nil }
         guard raw.hasPrefix("{") || raw.hasPrefix("["),
               let data = raw.data(using: .utf8),

@@ -2,97 +2,79 @@ import SwiftUI
 
 struct SettingsView: View {
     let store: SettingsStore
-    let onNavigate: (RootRoute) -> Void
+
+    init(store: SettingsStore) {
+        self.store = store
+    }
 
     var body: some View {
-        List {
-            Section("settings.section.model") {
-                Button {
-                    onNavigate(.modelConfigs)
-                } label: {
-                    HStack {
-                        Label {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("settings.model.title")
-                                    .foregroundStyle(.primary)
-                                Text(modelSummaryText)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
-                        } icon: {
-                            Image(systemName: "cpu")
-                        }
-
-                        Spacer()
-
-                        Image(systemName: "chevron.right")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.tertiary)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-
-            Section("settings.section.diagnostics") {
-                Button {
-                    onNavigate(.logs)
-                } label: {
-                    HStack {
-                        Label {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("settings.logs.title")
-                                    .foregroundStyle(.primary)
-                                Text("settings.logs.subtitle")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        } icon: {
-                            Image(systemName: "doc.text.magnifyingglass")
-                        }
-
-                        Spacer()
-
-                        Image(systemName: "chevron.right")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.tertiary)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-
-            Section("settings.section.runtime") {
-                LabeledContent("settings.runtime.status", value: "ZafiroCore")
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("settings.runtime.data_dir")
-                        .font(.subheadline)
-                    Text(store.state.dataDir)
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("settings.runtime.logs_dir")
-                        .font(.subheadline)
-                    Text(store.state.logsDir)
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                }
-            }
-        }
-        .navigationTitle(Text("settings.title"))
+        SettingsHomeSectionsList(
+            sections: SettingsHomeSpec.sections(
+                activeModelName: store.state.activeModel?.displayName
+            )
+        )
         .task {
             store.send(.onAppear)
         }
     }
+}
 
-    private var modelSummaryText: String {
-        if let active = store.state.activeModel {
-            return active.subtitle.isEmpty ? active.displayName : "\(active.displayName) · \(active.subtitle)"
+private struct SettingsHomeSectionsList: View {
+    let sections: [SettingsSectionSpec]
+
+    var body: some View {
+        List {
+            ForEach(sections) { section in
+                Section {
+                    ForEach(section.rows) { row in
+                        if row.isEnabled, let destination = row.destination {
+                            NavigationLink(value: destination) {
+                                SettingsRowLabel(
+                                    titleKey: row.titleKey,
+                                    summaryKey: row.summaryKey,
+                                    trailingText: row.trailingText
+                                )
+                            }
+                        } else {
+                            SettingsRowLabel(
+                                titleKey: row.titleKey,
+                                summaryKey: row.summaryKey,
+                                trailingText: row.trailingText
+                            )
+                            .disabled(true)
+                            .opacity(0.45)
+                        }
+                    }
+                } header: {
+                    Text(LocalizedStringKey(section.titleKey))
+                }
+            }
         }
-        return String(localized: "settings.model.not_configured")
+        #if os(iOS)
+        .listStyle(.insetGrouped)
+        .navigationBarTitleDisplayMode(.large)
+        #else
+        .listStyle(.inset)
+        #endif
+        .modifier(SettingsSoftTopScrollEdgeModifier())
+        .navigationTitle(Text("settings.title"))
+    }
+}
+
+private struct SettingsSoftTopScrollEdgeModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, macOS 26.0, *) {
+            content.scrollEdgeEffectStyle(.soft, for: .top)
+        } else {
+            content
+        }
+    }
+}
+
+#Preview("Settings Home") {
+    NavigationStack {
+        SettingsHomeSectionsList(
+            sections: SettingsHomeSpec.sections(activeModelName: "DeepSeek")
+        )
     }
 }

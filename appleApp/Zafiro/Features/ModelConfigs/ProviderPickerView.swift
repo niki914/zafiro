@@ -1,80 +1,89 @@
 import SwiftUI
 
 struct ProviderPickerView: View {
-    let onSelectProvider: (String?) -> Void
+    private static let byokURL = URL(string: "https://www.ibm.com/think/topics/byok")!
 
     private let presets: [ProviderPresetItem] = ProviderPresetItem.allPresets()
 
     var body: some View {
         List {
-            Section("provider_picker.section.presets") {
+            Section {
                 ForEach(presets) { preset in
-                    Button {
-                        onSelectProvider(preset.id)
-                    } label: {
+                    NavigationLink(value: RootRoute.modelConfigDetail(.create(presetId: preset.id))) {
                         HStack(spacing: 12) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack(spacing: 8) {
-                                    Text(preset.brandName)
-                                        .font(.headline)
-                                        .foregroundStyle(.primary)
+                            ProviderBrandBadgeView(preset: preset)
 
-                                    Text(preset.defaultProtocol.displayName)
-                                        .font(.caption2.weight(.medium))
-                                        .foregroundStyle(.secondary)
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(.quaternary, in: Capsule())
-                                }
-
-                                Text(preset.officialEndpoint)
-                                    .font(.caption.monospaced())
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                            }
-
-                            Spacer()
-
-                            Image(systemName: "chevron.right")
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(.tertiary)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-
-            Section("provider_picker.section.custom") {
-                Button {
-                    onSelectProvider(nil)
-                } label: {
-                    HStack(spacing: 12) {
-                        Label {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("provider_picker.custom.title")
-                                    .font(.headline)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(preset.brandName)
+                                    .font(.body)
                                     .foregroundStyle(.primary)
-                                Text("provider_picker.custom.subtitle")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+
+                                if let summaryKey = preset.summaryLocalizationKey {
+                                    Text(LocalizedStringKey(summaryKey))
+                                        .font(.footnote)
+                                        .foregroundStyle(.secondary)
+                                }
                             }
-                        } icon: {
-                            Image(systemName: "slider.horizontal.3")
                         }
-
-                        Spacer()
-
-                        Image(systemName: "chevron.right")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.tertiary)
+                        .padding(.vertical, 2)
                     }
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+            } header: {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("provider_picker.description")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+
+                    Link(destination: Self.byokURL) {
+                        Text("provider_picker.byok_hint")
+                            .font(.subheadline.weight(.medium))
+                            .underline()
+                    }
+                }
+                .textCase(nil)
+                .padding(.bottom, 6)
             }
         }
+        #if os(iOS)
+        .listStyle(.insetGrouped)
+        #else
+        .listStyle(.inset)
+        #endif
         .navigationTitle(Text("provider_picker.title"))
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.large)
+        #endif
+        .modelConfigSoftTopScrollEdge()
+    }
+}
+
+private struct ProviderBrandBadgeView: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    let preset: ProviderPresetItem
+
+    var body: some View {
+        let colors = preset.badgeColors(for: colorScheme)
+
+        ZStack {
+            Circle()
+                .fill(colors.background)
+                .frame(width: 36, height: 36)
+
+            if preset.tintIcon, let foreground = colors.foreground {
+                Image(preset.iconAssetName)
+                    .renderingMode(.template)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 19, height: 19)
+                    .foregroundStyle(foreground)
+            } else {
+                Image(preset.iconAssetName)
+                    .renderingMode(.original)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 20, height: 20)
+            }
+        }
     }
 }

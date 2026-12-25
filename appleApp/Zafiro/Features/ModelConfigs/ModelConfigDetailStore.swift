@@ -30,7 +30,6 @@ final class ModelConfigDetailStore {
         var supportsImages: Bool = true
         var thinkingLevelWire: String = ""
 
-        var isAdvancedExpanded: Bool = false
         var maxTokensInput: String = ""
         var contextWindowInput: String = ""
         var proxyInput: String = ""
@@ -72,8 +71,18 @@ final class ModelConfigDetailStore {
             !isCreating && editingConfigId != nil && !isActiveConfig
         }
 
+        var showEndpointSection: Bool {
+            if !isCreating { return true }
+            return preset?.allowsCustomEndpointInNewConfig ?? true
+        }
+
+        var showEndpointOverrideToggle: Bool {
+            guard isCreating, let preset else { return false }
+            return preset.allowsCustomEndpointInNewConfig
+        }
+
         var isPresetEndpointLocked: Bool {
-            preset != nil && !isEndpointOverrideEnabled
+            showEndpointOverrideToggle && !isEndpointOverrideEnabled
         }
 
         var exampleModelPlaceholder: String {
@@ -145,7 +154,6 @@ final class ModelConfigDetailStore {
         case updateModel(String)
         case updateSupportsImages(Bool)
         case updateThinkingLevel(String)
-        case setAdvancedExpanded(Bool)
         case updateMaxTokens(String)
         case updateContextWindow(String)
         case updateProxy(String)
@@ -156,6 +164,7 @@ final class ModelConfigDetailStore {
         case updatePrompt(String)
 
         case openModelCatalogSheet
+        case autoFetchCatalogIfNeeded
         case dismissModelCatalogSheet
         case modelCatalogSheetDidDismiss
         case updateCatalogSearchQuery(String)
@@ -264,9 +273,6 @@ final class ModelConfigDetailStore {
         case .updateThinkingLevel(let wireValue):
             state.thinkingLevelWire = wireValue
 
-        case .setAdvancedExpanded(let expanded):
-            state.isAdvancedExpanded = expanded
-
         case .updateMaxTokens(let value):
             state.maxTokensInput = value
             state.maxTokensError = nil
@@ -312,7 +318,20 @@ final class ModelConfigDetailStore {
 
         case .openModelCatalogSheet:
             state.catalogSearchQuery = ""
+            if case .loading = state.catalogFetchStatus {
+                // Keep in-flight fetch status
+            } else {
+                state.catalogFetchStatus = .idle
+            }
             state.isModelCatalogSheetPresented = true
+
+        case .autoFetchCatalogIfNeeded:
+            guard state.availableModels.isEmpty,
+                  state.catalogFetchStatus == .idle,
+                  !state.resolvedEndpoint().isEmpty,
+                  !LlmConfigSanitizer.shared.sanitizeApiKey(raw: state.apiKeyInput).isEmpty
+            else { return }
+            startCatalogFetch()
 
         case .dismissModelCatalogSheet:
             state.isModelCatalogSheetPresented = false
@@ -467,7 +486,6 @@ final class ModelConfigDetailStore {
             : [AvailableModelEntry(id: state.modelInput, isRemote: false)]
         state.supportsImages = true
         state.thinkingLevelWire = ""
-        state.isAdvancedExpanded = false
         state.maxTokensInput = ""
         state.contextWindowInput = ""
         state.proxyInput = ""
@@ -488,18 +506,13 @@ final class ModelConfigDetailStore {
 
         let sanitizedEndpoint = LlmConfigSanitizer.shared.sanitizeEndpoint(raw: config.endpoint)
         if let preset {
-            let expectedOfficial = EndpointInference.shared.replaceSuffix(
-                currentEndpoint: preset.officialEndpoint,
-                protocol: state.selectedProtocol
-            )
             let effectiveEndpoint = sanitizedEndpoint.isEmpty ? preset.officialEndpoint : sanitizedEndpoint
             state.endpointInput = effectiveEndpoint
-            state.isEndpointOverrideEnabled =
-                effectiveEndpoint != preset.officialEndpoint && effectiveEndpoint != expectedOfficial
         } else {
             state.endpointInput = sanitizedEndpoint
-            state.isEndpointOverrideEnabled = true
         }
+        // Existing configs always allow direct endpoint editing without an override toggle.
+        state.isEndpointOverrideEnabled = true
 
         state.apiKeyInput = LlmConfigSanitizer.shared.sanitizeApiKey(raw: config.apiKey)
         state.isApiKeyVisible = false
@@ -514,7 +527,6 @@ final class ModelConfigDetailStore {
             .sorted { $0.key.localizedCaseInsensitiveCompare($1.key) == .orderedAscending }
             .map { HeaderDraftRow(key: $0.key, value: $0.value) }
         state.promptInput = config.prompt
-        state.isAdvancedExpanded = false
         clearFieldErrors()
     }
 
@@ -551,6 +563,17 @@ final class ModelConfigDetailStore {
             EndpointInference.shared.endpointMatchesProtocol(endpoint: currentEndpoint, protocol: newProtocol)
         {
             state.selectedProtocol = newProtocol
+            return
+        }
+
+        if EndpointInference.shared.isPresetEndpoint(endpoint: currentEndpoint) {
+            state.endpointInput = EndpointInference.shared.replaceSuffix(
+                currentEndpoint: currentEndpoint,
+                protocol: newProtocol
+            )
+            state.selectedProtocol = newProtocol
+            state.endpointError = nil
+            state.inlineError = nil
             return
         }
 
@@ -790,6 +813,15 @@ final class ModelConfigDetailStore {
             endpoint: endpoint,
             protocol: state.selectedProtocol
         ) {
+            if EndpointInference.shared.isPresetEndpoint(endpoint: endpoint) {
+                state.endpointInput = EndpointInference.shared.replaceSuffix(
+                    currentEndpoint: endpoint,
+                    protocol: state.selectedProtocol
+                )
+                await persistValidatedConfig()
+                return
+            }
+
             let expected = EndpointInference.shared.replaceSuffix(
                 currentEndpoint: endpoint,
                 protocol: state.selectedProtocol
@@ -811,7 +843,6 @@ final class ModelConfigDetailStore {
     private func validateForm() async -> Bool {
         clearFieldErrors()
         var isValid = true
-        var hasAdvancedError = false
 
         let trimmedName = state.nameInput.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmedName.isEmpty {
@@ -852,29 +883,21 @@ final class ModelConfigDetailStore {
         if !TokenCountValidator.isValidMaxTokens(state.maxTokensInput) {
             state.maxTokensError = String(localized: "model_detail.error.max_tokens_invalid")
             isValid = false
-            hasAdvancedError = true
         }
 
         if !TokenCountValidator.isValidContextWindow(state.contextWindowInput) {
             state.contextWindowError = String(localized: "model_detail.error.context_window_invalid")
             isValid = false
-            hasAdvancedError = true
         }
 
         if !ProxyUrlValidator.isValid(state.proxyInput) {
             state.proxyError = String(localized: "model_detail.error.proxy_invalid")
             isValid = false
-            hasAdvancedError = true
         }
 
         if case .invalid(let headerError) = HeaderDraftValidator.validate(state.headerRows) {
             state.headersError = headerError
             isValid = false
-            hasAdvancedError = true
-        }
-
-        if hasAdvancedError {
-            state.isAdvancedExpanded = true
         }
 
         return isValid
@@ -890,7 +913,6 @@ final class ModelConfigDetailStore {
             sanitizedHeaders = headers
         case .invalid(let message):
             state.headersError = message
-            state.isAdvancedExpanded = true
             return
         }
 

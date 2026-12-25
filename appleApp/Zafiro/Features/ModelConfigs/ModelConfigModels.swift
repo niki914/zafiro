@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 @preconcurrency import ZafiroCore
 
 enum ModelConfigDetailMode: Hashable, Sendable {
@@ -14,6 +15,66 @@ struct ProviderPresetItem: Identifiable, Equatable, Hashable, Sendable {
     let initialModelId: String?
     let allowsCustomEndpointInNewConfig: Bool
     let defaultProtocol: LlmProtocol
+
+    var iconAssetName: String {
+        "Provider_\(id)"
+    }
+
+    var tintIcon: Bool {
+        switch id {
+        case "anthropic", "openai", "openrouter", "deepseek", "siliconflow", "opencode", "command-code":
+            return true
+        default:
+            return false
+        }
+    }
+
+    func badgeColors(for colorScheme: ColorScheme) -> (background: Color, foreground: Color?) {
+        let isDark = colorScheme == .dark
+        switch id {
+        case "anthropic":
+            return (
+                background: Color(red: 0xD9 / 255.0, green: 0x77 / 255.0, blue: 0x57 / 255.0),
+                foreground: Color(red: 0xFA / 255.0, green: 0xF9 / 255.0, blue: 0xF5 / 255.0)
+            )
+        case "openai", "opencode", "command-code":
+            return (
+                background: isDark ? .white : .black,
+                foreground: isDark ? .black : .white
+            )
+        case "openrouter":
+            return (
+                background: isDark ? .white : .black,
+                foreground: isDark
+                    ? Color(red: 0x76 / 255.0, green: 0x24 / 255.0, blue: 0xF4 / 255.0)
+                    : Color(red: 0xC8 / 255.0, green: 0xFF / 255.0, blue: 0x01 / 255.0)
+            )
+        case "deepseek":
+            return (
+                background: Color(red: 0x39 / 255.0, green: 0x64 / 255.0, blue: 0xFE / 255.0),
+                foreground: .white
+            )
+        case "siliconflow":
+            return (
+                background: Color(red: 0x6E / 255.0, green: 0x29 / 255.0, blue: 0xF6 / 255.0),
+                foreground: .white
+            )
+        default:
+            return (
+                background: Color.primary.opacity(0.06),
+                foreground: nil
+            )
+        }
+    }
+
+    var summaryLocalizationKey: String? {
+        switch id {
+        case "anthropic", "openai":
+            return "provider_picker.official_and_relay_summary"
+        default:
+            return nil
+        }
+    }
 
     init(preset: LlmProviderPreset) {
         self.id = preset.id
@@ -49,14 +110,18 @@ struct ProviderPresetItem: Identifiable, Equatable, Hashable, Sendable {
 }
 
 extension LlmProtocol {
-    static var orderedCases: [LlmProtocol] {
+    // DeepSeek shares openai-chat-completions; excluded from new selections while kept valid for legacy stored configs.
+    static var selectableCases: [LlmProtocol] {
         [
-            .openAiResponses,
             .openAiChatCompletions,
-            .anthropicMessages,
             .googleOpenAi,
-            .deepSeek,
+            .openAiResponses,
+            .anthropicMessages,
         ]
+    }
+
+    static var orderedCases: [LlmProtocol] {
+        selectableCases
     }
 
     var displayName: String {
@@ -335,5 +400,16 @@ enum HeaderDraftValidator {
         }
 
         return .valid(LlmConfigSanitizer.shared.sanitizeHeaders(raw: sanitized))
+    }
+}
+
+extension View {
+    @ViewBuilder
+    func modelConfigSoftTopScrollEdge() -> some View {
+        if #available(iOS 26.0, macOS 26.0, *) {
+            self.scrollEdgeEffectStyle(.soft, for: .top)
+        } else {
+            self
+        }
     }
 }

@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Observation
 @preconcurrency import ZafiroCore
@@ -21,7 +22,10 @@ final class ChatStore {
         var userToggledKeys: [String: Bool] = [:]
         var expandedActionTurnId: Int? = nil
         var expandedActionSource: ChatActionSource? = nil
-        var alwaysShowMessageActions: Bool = true
+        var activeThinkingKey: String? = nil
+        var lastPromotedSteeringTurnId: Int? = nil
+        var alwaysShowMessageActions: Bool = false
+        var alwaysShowDetailedToolOutput: Bool = false
         var savedConfigs: [ChatConfigOption] = []
         var globalActiveConfigId: String = ""
         var boundConfigId: String? = nil
@@ -29,7 +33,7 @@ final class ChatStore {
         var contextProgress: Double? = nil
         var pendingSteering: ChatPendingSteering? = nil
         var previewTarget: ChatTextPreviewTarget? = nil
-        var toastMessageKey: String? = nil
+        var alertMessageKey: String? = nil
 
         var displayConfig: ChatConfigOption? {
             if let bound = boundConfigId?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -81,23 +85,107 @@ final class ChatStore {
         case copyText(String)
         case openPreview(titleKey: String, content: String)
         case dismissPreview
-        case dismissToast
+        case dismissAlert
+        case consumeViewportAnchor(Int)
     }
 
-    private let runtime: ZafiroAppleRuntime
-    private let onConfigsMutated: () -> Void
-    private(set) var state = State()
+    // MARK: - Scoped Observable State (prevents cross-subtree invalidation)
 
-    private var hasStartedObserving = false
-    private var startupRestoreAttempted = false
-    private var mainFlowTask: Task<Void, Never>?
-    private var agentObserveTasks: [Task<Void, Never>] = []
-    private var draftSaveTask: Task<Void, Never>?
-    private var toastClearTask: Task<Void, Never>?
-    private var currentBoundAgent: (any Agent)?
-    private var currentBoundAgentId: ObjectIdentifier?
-    private var conversationBeingLoaded: String?
-    private var hadLiveSteering: Bool = false
+    private(set) var input: String = ""
+    private(set) var turns: [ChatTurn] = []
+    private(set) var turnSlots: [ChatTurnSlot] = []
+    private(set) var isGenerating: Bool = false
+    private(set) var isLoadingConversation: Bool = false
+    private(set) var currentConversationId: String? = nil
+    private(set) var currentConversationTitle: String? = nil
+    private(set) var turnBranches: [Int: ChatTurnBranch] = [:]
+    private(set) var userToggledKeys: [String: Bool] = [:]
+    private(set) var expandedActionTurnId: Int? = nil
+    private(set) var expandedActionSource: ChatActionSource? = nil
+    private(set) var activeThinkingKey: String? = nil
+    private(set) var lastPromotedSteeringTurnId: Int? = nil
+    private(set) var alwaysShowMessageActions: Bool = false
+    private(set) var alwaysShowDetailedToolOutput: Bool = false
+    private(set) var savedConfigs: [ChatConfigOption] = []
+    private(set) var globalActiveConfigId: String = ""
+    private(set) var boundConfigId: String? = nil
+    private(set) var isModelSwitchSheetPresented: Bool = false
+    private(set) var contextProgress: Double? = nil
+    private(set) var pendingSteering: ChatPendingSteering? = nil
+    private(set) var previewTarget: ChatTextPreviewTarget? = nil
+    private(set) var alertMessageKey: String? = nil
+    private(set) var pendingViewportAnchor: ChatViewportAnchor? = nil
+    private(set) var scrollToBottomToken: Int = 0
+
+    var displayConfig: ChatConfigOption? {
+        if let bound = boundConfigId?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !bound.isEmpty,
+           let match = savedConfigs.first(where: { $0.id == bound }) {
+            return match
+        }
+        return savedConfigs.first(where: { $0.id == globalActiveConfigId }) ?? savedConfigs.first
+    }
+
+    var activeConfigId: String? {
+        displayConfig?.id
+    }
+
+    var sendButtonMode: ChatComposerSendMode {
+        if !isGenerating {
+            return .send
+        }
+        if input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return .stop
+        }
+        return .steer
+    }
+
+    var state: State {
+        State(
+            input: input,
+            turns: turns,
+            isGenerating: isGenerating,
+            isLoadingConversation: isLoadingConversation,
+            currentConversationId: currentConversationId,
+            currentConversationTitle: currentConversationTitle,
+            turnBranches: turnBranches,
+            userToggledKeys: userToggledKeys,
+            expandedActionTurnId: expandedActionTurnId,
+            expandedActionSource: expandedActionSource,
+            activeThinkingKey: activeThinkingKey,
+            lastPromotedSteeringTurnId: lastPromotedSteeringTurnId,
+            alwaysShowMessageActions: alwaysShowMessageActions,
+            alwaysShowDetailedToolOutput: alwaysShowDetailedToolOutput,
+            savedConfigs: savedConfigs,
+            globalActiveConfigId: globalActiveConfigId,
+            boundConfigId: boundConfigId,
+            isModelSwitchSheetPresented: isModelSwitchSheetPresented,
+            contextProgress: contextProgress,
+            pendingSteering: pendingSteering,
+            previewTarget: previewTarget,
+            alertMessageKey: alertMessageKey
+        )
+    }
+
+    // MARK: - Private Runtime State
+
+    @ObservationIgnored private let runtime: ZafiroAppleRuntime
+    @ObservationIgnored private let onConfigsMutated: () -> Void
+    @ObservationIgnored private var hasStartedObserving = false
+    @ObservationIgnored private var startupRestoreAttempted = false
+    @ObservationIgnored private var mainFlowTask: Task<Void, Never>?
+    @ObservationIgnored private var agentObserveTasks: [Task<Void, Never>] = []
+    @ObservationIgnored private var draftSaveTask: Task<Void, Never>?
+    @ObservationIgnored private var currentBoundAgent: (any Agent)?
+    @ObservationIgnored private var currentBoundAgentId: ObjectIdentifier?
+    @ObservationIgnored private var conversationBeingLoaded: String?
+    @ObservationIgnored private var hadLiveSteering: Bool = false
+    @ObservationIgnored private var anchorTokenCounter: Int = 0
+    #if DEBUG
+    @ObservationIgnored private var isDemoMode: Bool = false
+    @ObservationIgnored private var demoStreamTask: Task<Void, Never>?
+    @ObservationIgnored private var demoBranchVariant: Int = 1
+    #endif
 
     private var activeAgent: any Agent {
         currentBoundAgent ?? runtime.agentManager.main
@@ -112,13 +200,16 @@ final class ChatStore {
     }
 
     func shutdown() {
+        #if DEBUG
+        demoStreamTask?.cancel()
+        demoStreamTask = nil
+        isDemoMode = false
+        #endif
         mainFlowTask?.cancel()
         mainFlowTask = nil
         cancelAgentObservations()
         draftSaveTask?.cancel()
         draftSaveTask = nil
-        toastClearTask?.cancel()
-        toastClearTask = nil
         currentBoundAgent = nil
         currentBoundAgentId = nil
     }
@@ -153,22 +244,24 @@ final class ChatStore {
             }
         case .loadConversation(let id):
             Task { [weak self] in
-                await self?.loadConversation(id: id, preferLatestBranch: true)
+                await self?.loadConversation(id: id, preferLatestBranch: true, preserveAnchor: false)
             }
         case .deleteConversation(let id):
             Task { [weak self] in
-                await self?.deleteConversationNow(id: id)
+                await self?.deleteConversation(id)
             }
         case .toggleActionKey(let key, let isExpanded):
-            state.userToggledKeys[key] = isExpanded
+            userToggledKeys[key] = isExpanded
+            syncTurnSlots(reset: false)
         case .toggleActionRow(let turnId, let source):
-            if state.expandedActionTurnId == turnId && state.expandedActionSource == source {
-                state.expandedActionTurnId = nil
-                state.expandedActionSource = nil
+            if expandedActionTurnId == turnId && expandedActionSource == source {
+                expandedActionTurnId = nil
+                expandedActionSource = nil
             } else {
-                state.expandedActionTurnId = turnId
-                state.expandedActionSource = source
+                expandedActionTurnId = turnId
+                expandedActionSource = source
             }
+            syncTurnSlots(reset: false)
         case .regenerateAt(let turnId):
             Task { [weak self] in
                 await self?.regenerateAt(turnId: turnId)
@@ -188,10 +281,10 @@ final class ChatStore {
         case .openModelSwitchSheet:
             Task { [weak self] in
                 await self?.refreshSavedConfigs()
-                self?.state.isModelSwitchSheetPresented = true
+                self?.isModelSwitchSheetPresented = true
             }
         case .dismissModelSwitchSheet:
-            state.isModelSwitchSheetPresented = false
+            isModelSwitchSheetPresented = false
         case .selectConfig(let configId):
             Task { [weak self] in
                 await self?.selectConfig(configId)
@@ -207,17 +300,21 @@ final class ChatStore {
         case .copyText(let text):
             guard !text.isEmpty else { return }
             copyToPasteboard(text)
-            showToast("common.copied")
         case .openPreview(let titleKey, let content):
             guard !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-            state.previewTarget = ChatTextPreviewTarget(titleKey: titleKey, content: content)
+            previewTarget = ChatTextPreviewTarget(titleKey: titleKey, content: content)
         case .dismissPreview:
-            state.previewTarget = nil
-        case .dismissToast:
-            toastClearTask?.cancel()
-            state.toastMessageKey = nil
+            previewTarget = nil
+        case .dismissAlert:
+            alertMessageKey = nil
+        case .consumeViewportAnchor(let token):
+            if pendingViewportAnchor?.token == token {
+                pendingViewportAnchor = nil
+            }
         }
     }
+
+    // MARK: - Startup & Agent Observation
 
     private func startIfNeeded() {
         if !hasStartedObserving {
@@ -261,8 +358,14 @@ final class ChatStore {
             var wasRunning = Self.isRunning(agent.status.value)
             for await status in agent.status {
                 guard !Task.isCancelled, let self else { return }
+                #if DEBUG
+                if self.isDemoMode { continue }
+                #endif
                 let nowRunning = Self.isRunning(status)
-                self.state.isGenerating = nowRunning
+                if self.isGenerating != nowRunning {
+                    self.isGenerating = nowRunning
+                    self.syncTurnSlots(reset: false)
+                }
                 if wasRunning && !nowRunning {
                     if case .idle(let idle) = onEnum(of: status) {
                         if idle.lastOutcome == .failed || idle.lastOutcome == .interrupted {
@@ -280,12 +383,20 @@ final class ChatStore {
         let steeringTask = Task { [weak self] in
             for await steeringMsg in agent.steering {
                 guard !Task.isCancelled, let self else { return }
-                if !self.state.isLoadingConversation {
+                #if DEBUG
+                if self.isDemoMode { continue }
+                #endif
+                if !self.isLoadingConversation {
+                    let nextSteering: ChatPendingSteering?
                     if let active = steeringMsg, active.isNotEmpty {
                         self.hadLiveSteering = true
-                        self.state.pendingSteering = Self.mapSteering(active)
+                        nextSteering = Self.mapSteering(active)
                     } else {
-                        self.state.pendingSteering = nil
+                        nextSteering = nil
+                    }
+                    if self.pendingSteering != nextSteering {
+                        self.pendingSteering = nextSteering
+                        self.syncTurnSlots(reset: false)
                     }
                 }
             }
@@ -294,7 +405,10 @@ final class ChatStore {
         let conversationTask = Task { [weak self] in
             for await conversation in agent.conversation {
                 guard !Task.isCancelled, let self else { return }
-                if !self.state.isLoadingConversation {
+                #if DEBUG
+                if self.isDemoMode { continue }
+                #endif
+                if !self.isLoadingConversation {
                     await self.applyConversation(conversation, isRestoring: false)
                 }
             }
@@ -303,7 +417,13 @@ final class ChatStore {
         let usageTask = Task { [weak self] in
             for await usage in agent.contextUsage {
                 guard !Task.isCancelled, let self else { return }
-                self.state.contextProgress = usage.map { Double($0.progress) }
+                #if DEBUG
+                if self.isDemoMode { continue }
+                #endif
+                let nextProgress = usage.map { Double($0.progress) }
+                if self.contextProgress != nextProgress {
+                    self.contextProgress = nextProgress
+                }
             }
         }
 
@@ -315,15 +435,14 @@ final class ChatStore {
         startupRestoreAttempted = true
         do {
             let appState = try await runtime.settings.loadAppState()
-            state.alwaysShowMessageActions = appState.alwaysShowMessageActions
-            if !appState.draftText.isEmpty && state.input.isEmpty {
-                state.input = appState.draftText
+            if !appState.draftText.isEmpty && input.isEmpty {
+                input = appState.draftText
                 runtime.chat.setDraftText(agent: activeAgent, text: appState.draftText)
             }
             guard appState.loadLastConversationOnStartup else { return }
             let lastId = appState.lastOpenedConversationId.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !lastId.isEmpty else { return }
-            await loadConversation(id: lastId, preferLatestBranch: true)
+            await loadConversation(id: lastId, preferLatestBranch: true, preserveAnchor: false)
         } catch {
             logWarn("restoreStartupState failed: \(error.localizedDescription)")
         }
@@ -338,12 +457,20 @@ final class ChatStore {
                 }
                 return lhs.id < rhs.id
             }
-            state.savedConfigs = sorted.map(ChatConfigOption.init(config:))
-            state.globalActiveConfigId = document.activeId ?? ""
+            let mapped = sorted.map(ChatConfigOption.init(config:))
+            if savedConfigs != mapped {
+                savedConfigs = mapped
+            }
+            let nextGlobalId = document.activeId ?? ""
+            if globalActiveConfigId != nextGlobalId {
+                globalActiveConfigId = nextGlobalId
+            }
         } catch {
             logWarn("refreshSavedConfigs failed: \(error.localizedDescription)")
         }
     }
+
+    // MARK: - Conversation Projection & Slot Sync
 
     private func applyConversation(_ conversation: Conversation, isRestoring: Bool) async {
         let convId = runtime.chat.conversationId(conversation: conversation)
@@ -360,8 +487,8 @@ final class ChatStore {
         if convId == nil {
             title = nil
         } else if isLoadedMatch {
-            title = state.currentConversationTitle
-        } else if convId != state.currentConversationId {
+            title = currentConversationTitle
+        } else if convId != currentConversationId {
             if let firstUser = conversation.turns.first?.userText {
                 let candidate = ConversationFormatter.shared.titleFromFirstInput(firstUserInput: firstUser)
                 title = candidate.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : candidate
@@ -369,16 +496,17 @@ final class ChatStore {
                 title = nil
             }
         } else {
-            title = state.currentConversationTitle
+            title = currentConversationTitle
         }
 
-        let isFirstAssignment = state.currentConversationId == nil && convId != nil
+        let isFirstAssignment = currentConversationId == nil && convId != nil
+        let didChangeConversation = convId != currentConversationId
         let shouldRecomputeBranches = isRestoring ||
             isLoadedMatch ||
-            convId != state.currentConversationId ||
-            conversation.turns.count != state.turns.count
+            didChangeConversation ||
+            conversation.turns.count != turns.count
         let boundAgentIdBeforeAwait = currentBoundAgentId
-        var nextBranches: [Int: ChatTurnBranch] = shouldRecomputeBranches ? [:] : state.turnBranches
+        var nextBranches: [Int: ChatTurnBranch] = shouldRecomputeBranches ? [:] : turnBranches
         if shouldRecomputeBranches, let convId, !convId.isEmpty, !conversation.turns.isEmpty {
             do {
                 let list = try await runtime.chat.computeTurnBranches(
@@ -387,7 +515,7 @@ final class ChatStore {
                 )
                 if !isRestoring {
                     guard !Task.isCancelled,
-                          !state.isLoadingConversation,
+                          !isLoadingConversation,
                           currentBoundAgentId == boundAgentIdBeforeAwait
                     else {
                         return
@@ -408,23 +536,39 @@ final class ChatStore {
         let loaded = isRestoring || isLoadedMatch
         let isSteeringPromotion = hadLiveSteering &&
             !loaded &&
-            mappedTurns.count > state.turns.count &&
+            mappedTurns.count > turns.count &&
             activeAgent.steering.value == nil
         if isSteeringPromotion {
             hadLiveSteering = false
         }
 
-        if convId != state.currentConversationId {
-            state.userToggledKeys = [:]
+        let nextPromotedTurnId: Int?
+        if didChangeConversation {
+            nextPromotedTurnId = nil
+        } else if isSteeringPromotion {
+            nextPromotedTurnId = mappedTurns.last?.id
+        } else {
+            nextPromotedTurnId = lastPromotedSteeringTurnId
         }
-        state.turns = mappedTurns
-        state.currentConversationId = convId
-        state.currentConversationTitle = title
-        state.turnBranches = nextBranches
+
+        if didChangeConversation {
+            userToggledKeys = [:]
+        }
+        turns = mappedTurns
+        currentConversationId = convId
+        currentConversationTitle = title
+        if turnBranches != nextBranches {
+            turnBranches = nextBranches
+        }
+        if lastPromotedSteeringTurnId != nextPromotedTurnId {
+            lastPromotedSteeringTurnId = nextPromotedTurnId
+        }
+        refreshActiveThinkingKey()
+        syncTurnSlots(reset: didChangeConversation || isRestoring)
 
         if isFirstAssignment,
            let convId,
-           let boundConfig = state.boundConfigId,
+           let boundConfig = boundConfigId,
            !boundConfig.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             do {
                 try await runtime.conversations.updateConfigId(conversationId: convId, configId: boundConfig)
@@ -434,8 +578,172 @@ final class ChatStore {
         }
     }
 
+    private func refreshActiveThinkingKey() {
+        var latestKey: String? = nil
+        for turn in turns {
+            for (blockIndex, block) in turn.blocks.enumerated() {
+                if case .thinking(_, _, let isComplete) = block, !isComplete {
+                    latestKey = "\(turn.id)_\(blockIndex)"
+                }
+            }
+        }
+        if activeThinkingKey != latestKey {
+            activeThinkingKey = latestKey
+        }
+    }
+
+    private func syncTurnSlots(reset: Bool) {
+        let count = turns.count
+        if count == 0 {
+            if !turnSlots.isEmpty {
+                turnSlots = []
+            }
+            return
+        }
+
+        let canUpdateInPlace = !reset &&
+            turnSlots.count <= count &&
+            zip(turnSlots, turns).allSatisfy { $0.id == $1.id }
+
+        if canUpdateInPlace {
+            for index in 0..<turnSlots.count {
+                let props = makeSlotProps(at: index)
+                turnSlots[index].update(
+                    turn: props.turn,
+                    bubblePosition: props.bubblePosition,
+                    isLastTurn: props.isLastTurn,
+                    isUserGroupTail: props.isUserGroupTail,
+                    userGroupTailTurnId: props.userGroupTailTurnId,
+                    userGroupTappable: props.userGroupTappable,
+                    userGroupText: props.userGroupText,
+                    branch: props.branch,
+                    isPromotedSteering: props.isPromotedSteering,
+                    pendingSteering: props.pendingSteering,
+                    isGeneratingThisTurn: props.isGeneratingThisTurn,
+                    isGeneratingAny: props.isGeneratingAny,
+                    alwaysShowActions: props.alwaysShowActions,
+                    alwaysShowDetailed: props.alwaysShowDetailed,
+                    showUserActionRow: props.showUserActionRow,
+                    showAgentActionRow: props.showAgentActionRow,
+                    activeThinkingKey: props.activeThinkingKey,
+                    turnUserToggledKeys: props.turnUserToggledKeys,
+                    shouldMeasureContentHeight: props.shouldMeasureContentHeight,
+                    topGap: props.topGap
+                )
+            }
+            if turnSlots.count < count {
+                var appended = turnSlots
+                for index in turnSlots.count..<count {
+                    appended.append(makeSlot(at: index))
+                }
+                turnSlots = appended
+            }
+        } else {
+            turnSlots = (0..<count).map { makeSlot(at: $0) }
+        }
+    }
+
+    private struct SlotProps {
+        let turn: ChatTurn
+        let bubblePosition: ChatUserBubblePosition
+        let isLastTurn: Bool
+        let isUserGroupTail: Bool
+        let userGroupTailTurnId: Int
+        let userGroupTappable: Bool
+        let userGroupText: String
+        let branch: ChatTurnBranch?
+        let isPromotedSteering: Bool
+        let pendingSteering: ChatPendingSteering?
+        let isGeneratingThisTurn: Bool
+        let isGeneratingAny: Bool
+        let alwaysShowActions: Bool
+        let alwaysShowDetailed: Bool
+        let showUserActionRow: Bool
+        let showAgentActionRow: Bool
+        let activeThinkingKey: String?
+        let turnUserToggledKeys: [String: Bool]
+        let shouldMeasureContentHeight: Bool
+        let topGap: CGFloat
+    }
+
+    private func makeSlotProps(at index: Int) -> SlotProps {
+        let turn = turns[index]
+        let position = ChatTurnGrouping.bubblePosition(in: turns, at: index)
+        let tailIndex = ChatTurnGrouping.userGroupTailIndex(in: turns, at: index)
+        let tailTurn = turns[tailIndex]
+        let isLast = index == turns.count - 1
+        let prefix = "\(turn.id)_"
+        let scopedKeys = userToggledKeys.filter { $0.key.hasPrefix(prefix) }
+        let scopedThinkingKey = activeThinkingKey?.hasPrefix(prefix) == true ? activeThinkingKey : nil
+        let topGap: CGFloat = {
+            if index == 0 || turn.isCompactedDivider { return 0 }
+            if position == .groupMid || position == .groupLast { return TurnSpacing.continuousUserBubble }
+            return TurnSpacing.turnSeparator
+        }()
+
+        return SlotProps(
+            turn: turn,
+            bubblePosition: position,
+            isLastTurn: isLast,
+            isUserGroupTail: turn.id == tailTurn.id,
+            userGroupTailTurnId: tailTurn.id,
+            userGroupTappable: !tailTurn.blocks.isEmpty || tailIndex == turns.count - 1,
+            userGroupText: ChatTurnGrouping.userGroupText(in: turns, at: index),
+            branch: turnBranches[turn.id],
+            isPromotedSteering: isLast && turn.id == lastPromotedSteeringTurnId,
+            pendingSteering: isLast ? pendingSteering : nil,
+            isGeneratingThisTurn: isGenerating && isLast,
+            isGeneratingAny: isGenerating,
+            alwaysShowActions: alwaysShowMessageActions,
+            alwaysShowDetailed: alwaysShowDetailedToolOutput,
+            showUserActionRow: expandedActionTurnId == turn.id && expandedActionSource == .user,
+            showAgentActionRow: expandedActionTurnId == turn.id && expandedActionSource == .agent,
+            activeThinkingKey: scopedThinkingKey,
+            turnUserToggledKeys: scopedKeys,
+            shouldMeasureContentHeight: index >= turns.count - 2,
+            topGap: topGap
+        )
+    }
+
+    private func makeSlot(at index: Int) -> ChatTurnSlot {
+        let props = makeSlotProps(at: index)
+        return ChatTurnSlot(
+            turn: props.turn,
+            bubblePosition: props.bubblePosition,
+            isLastTurn: props.isLastTurn,
+            isUserGroupTail: props.isUserGroupTail,
+            userGroupTailTurnId: props.userGroupTailTurnId,
+            userGroupTappable: props.userGroupTappable,
+            userGroupText: props.userGroupText,
+            branch: props.branch,
+            isPromotedSteering: props.isPromotedSteering,
+            pendingSteering: props.pendingSteering,
+            isGeneratingThisTurn: props.isGeneratingThisTurn,
+            isGeneratingAny: props.isGeneratingAny,
+            alwaysShowActions: props.alwaysShowActions,
+            alwaysShowDetailed: props.alwaysShowDetailed,
+            showUserActionRow: props.showUserActionRow,
+            showAgentActionRow: props.showAgentActionRow,
+            activeThinkingKey: props.activeThinkingKey,
+            turnUserToggledKeys: props.turnUserToggledKeys,
+            shouldMeasureContentHeight: props.shouldMeasureContentHeight,
+            topGap: props.topGap
+        )
+    }
+
+    private func makeViewportAnchor(turnId: Int, followOnGeneration: Bool) -> ChatViewportAnchor {
+        anchorTokenCounter += 1
+        return ChatViewportAnchor(
+            token: anchorTokenCounter,
+            turnId: turnId,
+            followOnGeneration: followOnGeneration
+        )
+    }
+
+    // MARK: - Input & Send
+
     private func onInputChanged(_ value: String) {
-        state.input = value
+        input = value
         runtime.chat.setDraftText(agent: activeAgent, text: value)
         draftSaveTask?.cancel()
         draftSaveTask = Task { [weak self] in
@@ -452,7 +760,7 @@ final class ChatStore {
     private func clearInputDraft() {
         draftSaveTask?.cancel()
         runtime.chat.setDraftText(agent: activeAgent, text: "")
-        state.input = ""
+        input = ""
         Task { [weak self] in
             guard let self else { return }
             do {
@@ -464,12 +772,31 @@ final class ChatStore {
     }
 
     private func sendCurrentInput() async {
-        guard !state.isLoadingConversation else { return }
-        let trimmed = state.input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            showToast("chat.toast.empty_input")
+        guard !isLoadingConversation else { return }
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+
+        #if DEBUG
+        if trimmed.caseInsensitiveCompare("/demo") == .orderedSame {
+            clearInputDraft()
+            loadStaticDemoConversation()
             return
         }
+        if trimmed.caseInsensitiveCompare("/demo-stream") == .orderedSame {
+            clearInputDraft()
+            startStreamingDemo()
+            return
+        }
+        if isDemoMode && isGenerating {
+            pendingSteering = ChatPendingSteering(text: trimmed, imageCount: 0, fileCount: 0)
+            clearInputDraft()
+            syncTurnSlots(reset: false)
+            return
+        }
+        if isDemoMode {
+            exitDemoMode()
+        }
+        #endif
 
         if trimmed.caseInsensitiveCompare("/new") == .orderedSame {
             clearInputDraft()
@@ -479,14 +806,15 @@ final class ChatStore {
 
         if trimmed.caseInsensitiveCompare("/compact") == .orderedSame {
             if Self.isRunning(activeAgent.status.value) {
-                showToast("chat.toast.generating")
+                ChatHaptics.warning()
                 return
             }
-            let hasCompactable = state.turns.contains {
+            let hasCompactable = turns.contains {
                 !$0.isCompactedDivider && !$0.userText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             }
             if !hasCompactable {
-                showToast("chat.toast.no_compactable_history")
+                ChatHaptics.warning()
+                alertMessageKey = "chat.toast.no_compactable_history"
                 return
             }
         }
@@ -501,49 +829,91 @@ final class ChatStore {
         }
 
         hadLiveSteering = false
-        state.isGenerating = true
+        let targetTurnId = turns.count
+        pendingViewportAnchor = makeViewportAnchor(turnId: targetTurnId, followOnGeneration: true)
+        isGenerating = true
+        syncTurnSlots(reset: false)
 
         let startResult = activeAgent.stream()
         if startResult != .started {
             if startResult == .busy {
-                showToast("chat.toast.generating")
+                ChatHaptics.warning()
             }
-            state.isGenerating = Self.isRunning(activeAgent.status.value)
+            pendingViewportAnchor = nil
+            isGenerating = Self.isRunning(activeAgent.status.value)
+            syncTurnSlots(reset: false)
             return
         }
 
         clearInputDraft()
-        state.expandedActionTurnId = nil
-        state.expandedActionSource = nil
+        expandedActionTurnId = nil
+        expandedActionSource = nil
+        syncTurnSlots(reset: false)
     }
 
     private func stopGenerating() async {
-        guard state.isGenerating else { return }
+        #if DEBUG
+        if isDemoMode {
+            demoStreamTask?.cancel()
+            demoStreamTask = nil
+            isGenerating = false
+            activeThinkingKey = nil
+            if let steering = pendingSteering {
+                input = input.isEmpty ? steering.text : "\(input)\n\(steering.text)"
+                pendingSteering = nil
+            }
+            syncTurnSlots(reset: false)
+            return
+        }
+        #endif
+
+        guard isGenerating else { return }
         activeAgent.stop()
-        state.isGenerating = Self.isRunning(activeAgent.status.value)
+        isGenerating = Self.isRunning(activeAgent.status.value)
         await applyConversation(activeAgent.conversation.value, isRestoring: true)
     }
 
     private func undoSteering() {
+        #if DEBUG
+        if isDemoMode {
+            if let steering = pendingSteering {
+                input = input.isEmpty ? steering.text : "\(input)\n\(steering.text)"
+                pendingSteering = nil
+                syncTurnSlots(reset: false)
+            }
+            return
+        }
+        #endif
+
         hadLiveSteering = false
         guard let removed = activeAgent.clearSteering() else { return }
         restoreSteeringToDraft(removed, agent: activeAgent)
     }
 
     private func dismissSteering() {
+        #if DEBUG
+        if isDemoMode {
+            pendingSteering = nil
+            syncTurnSlots(reset: false)
+            return
+        }
+        #endif
+
         hadLiveSteering = false
         _ = activeAgent.clearSteering()
-        state.pendingSteering = nil
+        pendingSteering = nil
+        syncTurnSlots(reset: false)
     }
 
     private func restoreSteeringToDraft(_ steering: SteeringMessage, agent: any Agent) {
         let mergedText = runtime.chat.restoreSteeringToDraft(
             agent: agent,
             steering: steering,
-            currentInput: state.input
+            currentInput: input
         )
-        state.input = mergedText
-        state.pendingSteering = nil
+        input = mergedText
+        pendingSteering = nil
+        syncTurnSlots(reset: false)
         draftSaveTask?.cancel()
         Task { [weak self] in
             guard let self else { return }
@@ -555,7 +925,13 @@ final class ChatStore {
         }
     }
 
+    // MARK: - Conversation Lifecycle & Branching
+
     private func startNewConversation() async {
+        #if DEBUG
+        exitDemoMode()
+        #endif
+
         let leavingId = runtime.chat.conversationId(conversation: activeAgent.conversation.value)
         cancelAgentObservations()
         currentBoundAgent = nil
@@ -564,21 +940,28 @@ final class ChatStore {
         draftSaveTask?.cancel()
         conversationBeingLoaded = nil
 
-        let preservedInput = state.input
-        let preservedAlwaysShow = state.alwaysShowMessageActions
-        let preservedConfigs = state.savedConfigs
-        let preservedGlobalActive = state.globalActiveConfigId
-
-        state = State(
-            input: preservedInput,
-            isLoadingConversation: true,
-            alwaysShowMessageActions: preservedAlwaysShow,
-            savedConfigs: preservedConfigs,
-            globalActiveConfigId: preservedGlobalActive
-        )
+        let preservedInput = input
+        isLoadingConversation = true
+        turns = []
+        turnSlots = []
+        isGenerating = false
+        currentConversationId = nil
+        currentConversationTitle = nil
+        turnBranches = [:]
+        userToggledKeys = [:]
+        expandedActionTurnId = nil
+        expandedActionSource = nil
+        activeThinkingKey = nil
+        lastPromotedSteeringTurnId = nil
+        boundConfigId = nil
+        isModelSwitchSheetPresented = false
+        contextProgress = nil
+        pendingSteering = nil
+        pendingViewportAnchor = nil
+        scrollToBottomToken += 1
 
         defer {
-            state.isLoadingConversation = false
+            isLoadingConversation = false
         }
 
         await refreshSavedConfigs()
@@ -602,7 +985,11 @@ final class ChatStore {
         }
     }
 
-    private func loadConversation(id: String, preferLatestBranch: Bool) async {
+    private func loadConversation(id: String, preferLatestBranch: Bool, preserveAnchor: Bool) async {
+        #if DEBUG
+        exitDemoMode()
+        #endif
+
         let targetId: String
         if preferLatestBranch {
             targetId = (try? await runtime.chat.resolveLatestBranchId(conversationId: id)) ?? id
@@ -613,10 +1000,13 @@ final class ChatStore {
         let leavingId = runtime.chat.conversationId(conversation: activeAgent.conversation.value)
         draftSaveTask?.cancel()
         conversationBeingLoaded = targetId
-        state.isLoadingConversation = true
+        if !preserveAnchor {
+            pendingViewportAnchor = nil
+        }
+        isLoadingConversation = true
 
         defer {
-            state.isLoadingConversation = false
+            isLoadingConversation = false
             if runtime.chat.conversationId(conversation: activeAgent.conversation.value) != targetId {
                 conversationBeingLoaded = nil
             }
@@ -656,15 +1046,16 @@ final class ChatStore {
                 liveSteering = nil
             }
 
-            state.currentConversationId = targetId
-            state.currentConversationTitle = rawTitle.isEmpty ? nil : rawTitle
-            state.boundConfigId = record.configId.isEmpty ? nil : record.configId
-            state.userToggledKeys = [:]
-            state.expandedActionTurnId = nil
-            state.expandedActionSource = nil
-            state.isModelSwitchSheetPresented = false
-            state.pendingSteering = liveSteering
-            state.isGenerating = Self.isRunning(targetAgent.status.value)
+            currentConversationId = targetId
+            currentConversationTitle = rawTitle.isEmpty ? nil : rawTitle
+            boundConfigId = record.configId.isEmpty ? nil : record.configId
+            userToggledKeys = [:]
+            expandedActionTurnId = nil
+            expandedActionSource = nil
+            lastPromotedSteeringTurnId = nil
+            isModelSwitchSheetPresented = false
+            pendingSteering = liveSteering
+            isGenerating = Self.isRunning(targetAgent.status.value)
 
             if !Self.isRunning(targetAgent.status.value),
                let stranded = targetAgent.clearSteering() {
@@ -678,6 +1069,10 @@ final class ChatStore {
             conversationBeingLoaded = nil
             logWarn("loadConversation failed id=\(targetId): \(error.localizedDescription)")
         }
+    }
+
+    func deleteConversation(_ id: String) async {
+        await deleteConversationNow(id: id)
     }
 
     private func deleteConversationNow(id: String) async {
@@ -698,10 +1093,10 @@ final class ChatStore {
     }
 
     private func regenerateAt(turnId: Int) async {
-        guard !state.isGenerating else {
-            showToast("chat.toast.generating")
-            return
-        }
+        guard !isGenerating else { return }
+        #if DEBUG
+        if isDemoMode { return }
+        #endif
         guard let currentId = runtime.chat.conversationId(conversation: activeAgent.conversation.value) else { return }
         do {
             guard let result = try await runtime.conversations.forkAtTurn(
@@ -712,12 +1107,14 @@ final class ChatStore {
             ) else {
                 return
             }
-            let preservedKeys = state.userToggledKeys.filter { key, _ in
+            let preservedKeys = userToggledKeys.filter { key, _ in
                 let prefix = key.split(separator: "_").first.flatMap { Int($0) } ?? 0
                 return prefix < turnId
             }
-            await loadConversation(id: result.newConversationId, preferLatestBranch: false)
-            state.userToggledKeys = preservedKeys
+            pendingViewportAnchor = makeViewportAnchor(turnId: turnId, followOnGeneration: true)
+            await loadConversation(id: result.newConversationId, preferLatestBranch: false, preserveAnchor: true)
+            userToggledKeys = preservedKeys
+            syncTurnSlots(reset: false)
             runtime.chat.restoreDraft(
                 agent: activeAgent,
                 text: result.promptText,
@@ -725,7 +1122,7 @@ final class ChatStore {
                 files: result.files
             )
             if activeAgent.stream() == .started {
-                state.input = ""
+                input = ""
             }
         } catch {
             logWarn("regenerateAt failed turnId=\(turnId): \(error.localizedDescription)")
@@ -733,10 +1130,10 @@ final class ChatStore {
     }
 
     private func forkAt(turnId: Int) async {
-        guard !state.isGenerating else {
-            showToast("chat.toast.generating")
-            return
-        }
+        guard !isGenerating else { return }
+        #if DEBUG
+        if isDemoMode { return }
+        #endif
         guard let currentId = runtime.chat.conversationId(conversation: activeAgent.conversation.value) else { return }
         do {
             guard let result = try await runtime.conversations.forkAtTurn(
@@ -747,23 +1144,25 @@ final class ChatStore {
             ) else {
                 return
             }
-            let preservedKeys = state.userToggledKeys.filter { key, _ in
+            let preservedKeys = userToggledKeys.filter { key, _ in
                 let prefix = key.split(separator: "_").first.flatMap { Int($0) } ?? 0
                 return prefix < turnId
             }
-            await loadConversation(id: result.newConversationId, preferLatestBranch: false)
-            state.userToggledKeys = preservedKeys
-            showToast("chat.toast.forked")
+            pendingViewportAnchor = makeViewportAnchor(turnId: turnId, followOnGeneration: false)
+            await loadConversation(id: result.newConversationId, preferLatestBranch: false, preserveAnchor: true)
+            userToggledKeys = preservedKeys
+            syncTurnSlots(reset: false)
+            ChatHaptics.impactLight()
         } catch {
             logWarn("forkAt failed turnId=\(turnId): \(error.localizedDescription)")
         }
     }
 
     private func rewindAt(turnId: Int) async {
-        guard !state.isGenerating else {
-            showToast("chat.toast.generating")
-            return
-        }
+        guard !isGenerating else { return }
+        #if DEBUG
+        if isDemoMode { return }
+        #endif
         guard let currentId = runtime.chat.conversationId(conversation: activeAgent.conversation.value) else { return }
         do {
             guard let result = try await runtime.conversations.forkAtTurn(
@@ -774,43 +1173,65 @@ final class ChatStore {
             ) else {
                 return
             }
-            let preservedKeys = state.userToggledKeys.filter { key, _ in
+            let preservedKeys = userToggledKeys.filter { key, _ in
                 let prefix = key.split(separator: "_").first.flatMap { Int($0) } ?? 0
                 return prefix < turnId
             }
-            await loadConversation(id: result.newConversationId, preferLatestBranch: false)
+            await loadConversation(id: result.newConversationId, preferLatestBranch: false, preserveAnchor: false)
             runtime.chat.restoreDraft(
                 agent: activeAgent,
                 text: result.promptText,
                 images: result.images,
                 files: result.files
             )
-            state.input = result.promptText
-            state.expandedActionTurnId = nil
-            state.expandedActionSource = nil
-            state.userToggledKeys = preservedKeys
+            input = result.promptText
+            expandedActionTurnId = nil
+            expandedActionSource = nil
+            userToggledKeys = preservedKeys
+            scrollToBottomToken += 1
+            syncTurnSlots(reset: false)
         } catch {
             logWarn("rewindAt failed turnId=\(turnId): \(error.localizedDescription)")
         }
     }
 
     private func switchTurnBranch(turnId: Int, delta: Int) async {
-        guard !state.isGenerating,
-              let branch = state.turnBranches[turnId],
+        guard !isGenerating,
+              let branch = turnBranches[turnId],
               branch.total > 1
         else {
             return
         }
         let targetIndex = (branch.current - 1) + delta
         guard branch.variantConversationIds.indices.contains(targetIndex) else { return }
+
+        #if DEBUG
+        if isDemoMode && currentConversationId == DebugChatDemo.staticConversationId {
+            demoBranchVariant = targetIndex + 1
+            turns = DebugChatDemo.makeStaticTurns(branchVariant: demoBranchVariant)
+            turnBranches[0] = ChatTurnBranch(
+                current: demoBranchVariant,
+                total: 2,
+                variantConversationIds: branch.variantConversationIds
+            )
+            pendingViewportAnchor = makeViewportAnchor(turnId: turnId, followOnGeneration: false)
+            syncTurnSlots(reset: false)
+            ChatHaptics.impactLight()
+            return
+        }
+        #endif
+
         let targetId = branch.variantConversationIds[targetIndex]
-        guard targetId != state.currentConversationId else { return }
-        await loadConversation(id: targetId, preferLatestBranch: false)
+        guard targetId != currentConversationId else { return }
+        pendingViewportAnchor = makeViewportAnchor(turnId: turnId, followOnGeneration: false)
+        await loadConversation(id: targetId, preferLatestBranch: false, preserveAnchor: true)
     }
 
+    // MARK: - Model Config Actions
+
     private func selectConfig(_ configId: String) async {
-        if let currentId = state.currentConversationId, !currentId.isEmpty {
-            state.boundConfigId = configId
+        if let currentId = currentConversationId, !currentId.isEmpty {
+            boundConfigId = configId
             activeAgent.bindConfig(configId: configId)
             do {
                 try await runtime.conversations.updateConfigId(conversationId: currentId, configId: configId)
@@ -818,11 +1239,11 @@ final class ChatStore {
                 logWarn("updateConfigId failed: \(error.localizedDescription)")
             }
         } else {
-            state.boundConfigId = nil
+            boundConfigId = nil
             activeAgent.bindConfig(configId: "")
             do {
                 _ = try await runtime.settings.setActiveLlmConfig(configId: configId)
-                state.globalActiveConfigId = configId
+                globalActiveConfigId = configId
                 onConfigsMutated()
             } catch {
                 logWarn("setActiveLlmConfig failed: \(error.localizedDescription)")
@@ -835,7 +1256,7 @@ final class ChatStore {
         let trimmedModel = modelId.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedConfig.isEmpty, !trimmedModel.isEmpty else { return }
 
-        state.savedConfigs = state.savedConfigs.map { option in
+        savedConfigs = savedConfigs.map { option in
             guard option.id == trimmedConfig else { return option }
             return ChatConfigOption(
                 id: option.id,
@@ -864,7 +1285,7 @@ final class ChatStore {
         let trimmedWire = wireValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedConfig.isEmpty else { return }
 
-        state.savedConfigs = state.savedConfigs.map { option in
+        savedConfigs = savedConfigs.map { option in
             guard option.id == trimmedConfig else { return option }
             return ChatConfigOption(
                 id: option.id,
@@ -888,15 +1309,245 @@ final class ChatStore {
         }
     }
 
-    private func showToast(_ key: String) {
-        state.toastMessageKey = key
-        toastClearTask?.cancel()
-        toastClearTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(2))
-            guard !Task.isCancelled else { return }
-            self?.state.toastMessageKey = nil
+    // MARK: - Debug Mock & Streaming Demo
+
+    #if DEBUG
+    private func exitDemoMode() {
+        demoStreamTask?.cancel()
+        demoStreamTask = nil
+        isDemoMode = false
+    }
+
+    private func loadStaticDemoConversation() {
+        demoStreamTask?.cancel()
+        demoStreamTask = nil
+        isDemoMode = true
+        demoBranchVariant = 1
+
+        isLoadingConversation = false
+        isGenerating = false
+        currentConversationId = DebugChatDemo.staticConversationId
+        currentConversationTitle = "Demo Conversation"
+        userToggledKeys = [:]
+        expandedActionTurnId = nil
+        expandedActionSource = nil
+        activeThinkingKey = nil
+        lastPromotedSteeringTurnId = nil
+        pendingSteering = nil
+        pendingViewportAnchor = nil
+        contextProgress = 0.42
+        turns = DebugChatDemo.makeStaticTurns(branchVariant: 1)
+        turnBranches = DebugChatDemo.staticBranches
+        syncTurnSlots(reset: true)
+        scrollToBottomToken += 1
+    }
+
+    private func startStreamingDemo() {
+        demoStreamTask?.cancel()
+        isDemoMode = true
+        isLoadingConversation = false
+        expandedActionTurnId = nil
+        expandedActionSource = nil
+        pendingSteering = nil
+        lastPromotedSteeringTurnId = nil
+
+        let isNewDemoSession = currentConversationId != DebugChatDemo.streamingConversationId
+        if isNewDemoSession {
+            currentConversationId = DebugChatDemo.streamingConversationId
+            currentConversationTitle = "Streaming Demo"
+            userToggledKeys = [:]
+            turnBranches = [:]
+            turns = [
+                ChatTurn(
+                    id: 0,
+                    turnKey: "demo_stream_t0",
+                    userText: "Previous historical turn (remains untouched while Turn 1 streams).",
+                    imageCount: 0,
+                    fileCount: 0,
+                    blocks: [
+                        .text(
+                            id: "demo_stream_t0_txt",
+                            text: "This historical turn stays above the active Safe Zone so you can scroll up at any time during streaming to verify user-drag pause and the floating Scroll-to-Bottom button."
+                        ),
+                    ],
+                    isCompactedDivider: false,
+                    isCompacting: false
+                ),
+            ]
+            syncTurnSlots(reset: true)
+        }
+
+        let targetTurnId = turns.count
+        let initialTurn = ChatTurn(
+            id: targetTurnId,
+            turnKey: "demo_stream_t\(targetTurnId)",
+            userText: "Run /demo-stream: top-anchor this prompt, stream Thinking + 2 tools, then auto-seal into Wrapped 3 steps.",
+            imageCount: 0,
+            fileCount: 0,
+            blocks: [],
+            isCompactedDivider: false,
+            isCompacting: false
+        )
+
+        isGenerating = true
+        contextProgress = 0.18
+        pendingViewportAnchor = makeViewportAnchor(turnId: targetTurnId, followOnGeneration: true)
+        turns.append(initialTurn)
+        syncTurnSlots(reset: false)
+
+        demoStreamTask = Task { [weak self] in
+            await self?.runStreamingDemoScript(turnId: targetTurnId)
         }
     }
+
+    private func runStreamingDemoScript(turnId: Int) async {
+        func updateDemoTurn(_ blocks: [ChatTurnBlock]) {
+            guard let idx = turns.firstIndex(where: { $0.id == turnId }) else { return }
+            let existing = turns[idx]
+            turns[idx] = ChatTurn(
+                id: existing.id,
+                turnKey: existing.turnKey,
+                userText: existing.userText,
+                imageCount: existing.imageCount,
+                fileCount: existing.fileCount,
+                blocks: blocks,
+                isCompactedDivider: false,
+                isCompacting: false
+            )
+            refreshActiveThinkingKey()
+            syncTurnSlots(reset: false)
+        }
+
+        do {
+            try await Task.sleep(for: .milliseconds(250))
+
+            // Phase 1: Stream Thinking block (auto-expanded + auto-scroll-to-end)
+            var thinkingText = ""
+            for chunk in DebugChatDemo.streamingThinkingChunks {
+                try Task.checkCancellation()
+                thinkingText += chunk
+                updateDemoTurn([
+                    .thinking(id: "stream_\(turnId)_think", text: thinkingText, isComplete: false),
+                ])
+                try await Task.sleep(for: .milliseconds(320))
+            }
+
+            let completedThinking = ChatTurnBlock.thinking(
+                id: "stream_\(turnId)_think",
+                text: thinkingText,
+                isComplete: true
+            )
+
+            // Phase 2: Tool 1 (shell — auto-expandable; Thinking auto-collapses because it has a successor)
+            let tool1Running = ChatTurnBlock.tool(
+                id: "stream_\(turnId)_tool1",
+                name: "shell",
+                label: "Shell",
+                state: .running,
+                argumentsJson: #"{"command":"git status -sb && swift --version"}"#,
+                resultText: nil,
+                failedReason: nil
+            )
+            updateDemoTurn([completedThinking, tool1Running])
+            contextProgress = 0.28
+            try await Task.sleep(for: .milliseconds(900))
+
+            let tool1Done = ChatTurnBlock.tool(
+                id: "stream_\(turnId)_tool1",
+                name: "shell",
+                label: "Shell",
+                state: .succeeded,
+                argumentsJson: #"{"command":"git status -sb && swift --version"}"#,
+                resultText: "## feature/swiftui-chat\nApple Swift version 6.2 (arm64-apple-ios26.0)",
+                failedReason: nil
+            )
+            updateDemoTurn([completedThinking, tool1Done])
+            try await Task.sleep(for: .milliseconds(450))
+
+            // Phase 3: Tool 2 (read_file — Tool 1 auto-collapses because it has a successor)
+            let tool2Running = ChatTurnBlock.tool(
+                id: "stream_\(turnId)_tool2",
+                name: "read_file",
+                label: "Read File",
+                state: .running,
+                argumentsJson: #"{"path":"appleApp/Zafiro/Features/Chat/ChatListView.swift"}"#,
+                resultText: nil,
+                failedReason: nil
+            )
+            updateDemoTurn([completedThinking, tool1Done, tool2Running])
+            contextProgress = 0.36
+            try await Task.sleep(for: .milliseconds(800))
+
+            let tool2Done = ChatTurnBlock.tool(
+                id: "stream_\(turnId)_tool2",
+                name: "read_file",
+                label: "Read File",
+                state: .succeeded,
+                argumentsJson: #"{"path":"appleApp/Zafiro/Features/Chat/ChatListView.swift"}"#,
+                resultText: "Verified ScrollPosition + Safe Zone + TurnSectionMapper.",
+                failedReason: nil
+            )
+            updateDemoTurn([completedThinking, tool1Done, tool2Done])
+            try await Task.sleep(for: .milliseconds(400))
+
+            // Phase 4: Stream Assistant Text -> automatically SEALS the 3 steps into "Wrapped 3 steps"!
+            var answerText = ""
+            for paragraph in DebugChatDemo.streamingAnswerParagraphs {
+                for word in paragraph.split(separator: " ", omittingEmptySubsequences: false) {
+                    try Task.checkCancellation()
+                    answerText += (answerText.isEmpty || answerText.hasSuffix("\n")) ? String(word) : " \(word)"
+                    updateDemoTurn([
+                        completedThinking,
+                        tool1Done,
+                        tool2Done,
+                        .text(id: "stream_\(turnId)_text", text: answerText),
+                    ])
+                    try await Task.sleep(for: .milliseconds(45))
+                }
+            }
+
+            contextProgress = 0.48
+            isGenerating = false
+            activeThinkingKey = nil
+            syncTurnSlots(reset: false)
+
+            // If user queued a steering message during the demo, promote it to verify Steering Safe Zone!
+            if let queued = pendingSteering, !queued.isEmpty {
+                pendingSteering = nil
+                let nextId = turns.count
+                lastPromotedSteeringTurnId = nextId
+                turns.append(
+                    ChatTurn(
+                        id: nextId,
+                        turnKey: "demo_stream_t\(nextId)",
+                        userText: queued.text,
+                        imageCount: queued.imageCount,
+                        fileCount: queued.fileCount,
+                        blocks: [
+                            .text(
+                                id: "demo_stream_t\(nextId)_reply",
+                                text: "Promoted queued steering message cleanly with previous turn height subtracted from the Safe Zone."
+                            ),
+                        ],
+                        isCompactedDivider: false,
+                        isCompacting: false
+                    )
+                )
+                syncTurnSlots(reset: false)
+            }
+        } catch is CancellationError {
+            isGenerating = false
+            activeThinkingKey = nil
+            syncTurnSlots(reset: false)
+        } catch {
+            isGenerating = false
+            activeThinkingKey = nil
+            syncTurnSlots(reset: false)
+        }
+    }
+    #endif
+
+    // MARK: - Helpers
 
     private func copyToPasteboard(_ text: String) {
         #if os(iOS)

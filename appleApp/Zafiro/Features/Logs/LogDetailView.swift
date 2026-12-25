@@ -4,12 +4,23 @@ struct LogDetailView: View {
     let fileName: String
     let store: LogsStore
 
+    @State private var copyFeedbackCount = 0
+
+    init(fileName: String, store: LogsStore) {
+        self.fileName = fileName
+        self.store = store
+    }
+
     private var isCurrentFile: Bool {
         store.state.selectedFileName == fileName
     }
 
     private var currentContent: String? {
         isCurrentFile ? store.state.selectedFileContent : nil
+    }
+
+    private var canCopyContent: Bool {
+        isCurrentFile && !store.state.isLoadingDetail && !(currentContent ?? "").isEmpty
     }
 
     var body: some View {
@@ -31,7 +42,10 @@ struct LogDetailView: View {
                                     .foregroundStyle(.secondary)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(12)
-                                    .zafiroGlassCard(cornerRadius: 12)
+                                    .background(
+                                        .quaternary.opacity(0.5),
+                                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    )
                             }
 
                             Text(content)
@@ -41,6 +55,7 @@ struct LogDetailView: View {
                         }
                         .padding(16)
                     }
+                    .modifier(LogDetailSoftTopScrollEdgeModifier())
                 }
             } else {
                 ContentUnavailableView {
@@ -52,17 +67,20 @@ struct LogDetailView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
+        .sensoryFeedback(.impact(weight: .light), trigger: copyFeedbackCount)
         .toolbar {
             ToolbarItemGroup(placement: trailingToolbarPlacement) {
                 Button {
+                    copyFeedbackCount += 1
                     store.send(.copyDetailContent)
                 } label: {
                     Label(
-                        store.state.copiedBannerVisible ? "common.copied" : "common.copy",
-                        systemImage: store.state.copiedBannerVisible ? "checkmark" : "doc.on.doc"
+                        store.state.isDetailCopied ? "common.copied" : "common.copy",
+                        systemImage: store.state.isDetailCopied ? "checkmark" : "doc.on.doc"
                     )
+                    .contentTransition(.symbolEffect(.replace))
                 }
-                .disabled(!isCurrentFile || store.state.isLoadingDetail || (currentContent ?? "").isEmpty)
+                .disabled(!canCopyContent)
 
                 ShareLink(
                     item: store.singleFileExportItem(fileName: fileName),
@@ -93,5 +111,15 @@ struct LogDetailView: View {
         #else
         .primaryAction
         #endif
+    }
+}
+
+private struct LogDetailSoftTopScrollEdgeModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, macOS 26.0, *) {
+            content.scrollEdgeEffectStyle(.soft, for: .top)
+        } else {
+            content
+        }
     }
 }

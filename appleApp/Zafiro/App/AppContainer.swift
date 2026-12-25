@@ -53,12 +53,21 @@ final class AppContainer {
 
     let homeStore: HomeStore
     let chatStore: ChatStore
+    let conversationsStore: ConversationsStore
     let settingsStore: SettingsStore
     let modelSettingsStore: ModelSettingsStore
     let logsStore: LogsStore
 
     var runtime: ZafiroAppleRuntime {
         runtimeBox.runtime
+    }
+
+    var dataDir: String {
+        runtime.paths.dataDir
+    }
+
+    var logsDir: String {
+        runtime.paths.logsDir
     }
 
     init() {
@@ -95,6 +104,12 @@ final class AppContainer {
                 modelSettingsStoreRef?.send(.refresh)
             }
         )
+        let conversationsStore = ConversationsStore(
+            runtime: startedRuntime,
+            onDeleteActiveConversation: { [weak chatStore] deletedId in
+                await chatStore?.deleteConversation(deletedId)
+            }
+        )
         let modelSettingsStore = ModelSettingsStore(
             runtime: startedRuntime,
             onConfigsChanged: { [weak chatStore, weak settingsStore] in
@@ -106,6 +121,7 @@ final class AppContainer {
 
         self.homeStore = homeStore
         self.chatStore = chatStore
+        self.conversationsStore = conversationsStore
         self.settingsStore = settingsStore
         self.logsStore = LogsStore(logsFacade: startedRuntime.logs)
         self.modelSettingsStore = modelSettingsStore
@@ -132,6 +148,7 @@ final class AppContainer {
     }
 
     func shutdown() {
+        conversationsStore.shutdown()
         chatStore.shutdown()
         runtimeBox.close()
     }
