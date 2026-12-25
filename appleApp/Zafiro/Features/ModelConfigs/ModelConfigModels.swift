@@ -173,18 +173,6 @@ struct ThinkingLevelOption: Identifiable, Equatable, Hashable, Sendable {
     }
 }
 
-struct HeaderDraftRow: Identifiable, Equatable, Hashable, Sendable {
-    let id: UUID
-    var key: String
-    var value: String
-
-    init(id: UUID = UUID(), key: String = "", value: String = "") {
-        self.id = id
-        self.key = key
-        self.value = value
-    }
-}
-
 struct AvailableModelEntry: Identifiable, Equatable, Hashable, Sendable {
     let id: String
     let isRemote: Bool
@@ -271,13 +259,9 @@ struct ModelConfigFormSnapshot: Equatable, Sendable {
     let maxTokensText: String
     let contextWindowText: String
     let proxy: String
-    let headers: [NormalizedHeaderPair]
+    let headers: [String: String]
+    let headersInputFallback: String
     let prompt: String
-}
-
-struct NormalizedHeaderPair: Equatable, Sendable {
-    let key: String
-    let value: String
 }
 
 enum TokenCountValidator {
@@ -360,46 +344,72 @@ enum ProxyUrlValidator {
     }
 }
 
-enum HeaderDraftValidator {
-    enum ValidationResult: Equatable, Sendable {
+enum HeadersJsonCodec {
+    enum ParseResult: Equatable, Sendable {
         case valid([String: String])
         case invalid(String)
     }
 
-    static func validate(_ rows: [HeaderDraftRow]) -> ValidationResult {
-        var sanitized: [String: String] = [:]
-        var seenLowerKeys: Set<String> = []
-
-        for row in rows {
-            let trimmedKey = row.key
-                .replacingOccurrences(of: "\r", with: "")
-                .replacingOccurrences(of: "\n", with: "")
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            let trimmedValue = row.value
-                .replacingOccurrences(of: "\r", with: "")
-                .replacingOccurrences(of: "\n", with: "")
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-
-            if trimmedKey.isEmpty && trimmedValue.isEmpty {
-                continue
-            }
-            if trimmedKey.isEmpty {
-                return .invalid(String(localized: "model_detail.error.header_key_required"))
-            }
-            if !LlmConfigSanitizer.shared.isValidHeaderName(name: trimmedKey) {
-                return .invalid(String(localized: "model_detail.error.header_key_invalid"))
-            }
-            if !LlmConfigSanitizer.shared.isValidHeaderValue(value: trimmedValue) {
-                return .invalid(String(localized: "model_detail.error.header_value_invalid"))
-            }
-            let lower = trimmedKey.lowercased()
-            if !seenLowerKeys.insert(lower).inserted {
-                return .invalid(String(localized: "model_detail.error.header_duplicate"))
-            }
-            sanitized[trimmedKey] = trimmedValue
+    static func parse(_ input: String) -> ParseResult {
+        if input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return .valid([:])
+        }
+        guard let data = input.data(using: .utf8),
+              let rawObject = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
+        else {
+            return .invalid(String(localized: "model_detail.error.headers_invalid_json"))
+        }
+        guard let dictionary = rawObject as? [String: Any] else {
+            return .invalid(String(localized: "model_detail.error.headers_not_object"))
         }
 
-        return .valid(LlmConfigSanitizer.shared.sanitizeHeaders(raw: sanitized))
+        var headers: [String: String] = [:]
+        for (rawKey, rawValue) in dictionary {
+            let trimmedKey = rawKey.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmedKey.isEmpty {
+                return .invalid(String(localized: "model_detail.error.headers_empty_key"))
+            }
+            guard let stringValue = rawValue as? String else {
+                return .invalid(String(localized: "model_detail.error.headers_non_string"))
+            }
+            let trimmedValue = stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !LlmConfigSanitizer.shared.isValidHeaderName(name: trimmedKey) ||
+                !LlmConfigSanitizer.shared.isValidHeaderValue(value: trimmedValue)
+            {
+                return .invalid(String(localized: "model_detail.error.headers_invalid_chars"))
+            }
+            headers[trimmedKey] = trimmedValue
+        }
+
+        return .valid(LlmConfigSanitizer.shared.sanitizeHeaders(raw: headers))
+    }
+
+    static func format(_ headers: [String: String]) -> String {
+        guard !headers.isEmpty else { return "" }
+        let sortedEntries = headers.sorted { $0.key < $1.key }
+        var lines: [String] = ["{"]
+        for (index, entry) in sortedEntries.enumerated() {
+            let suffix = index < sortedEntries.count - 1 ? "," : ""
+            lines.append("  \(encodeJSONString(entry.key)): \(encodeJSONString(entry.value))\(suffix)")
+        }
+        lines.append("}")
+        return lines.joined(separator: "\n")
+    }
+
+    private static func encodeJSONString(_ value: String) -> String {
+        if let data = try? JSONSerialization.data(withJSONObject: [value], options: [.withoutEscapingSlashes]),
+           let arrayString = String(data: data, encoding: .utf8),
+           arrayString.count >= 2
+        {
+            return String(arrayString.dropFirst().dropLast())
+        }
+        let escaped = value
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "\n", with: "\\n")
+            .replacingOccurrences(of: "\r", with: "\\r")
+            .replacingOccurrences(of: "\t", with: "\\t")
+        return "\"\(escaped)\""
     }
 }
 

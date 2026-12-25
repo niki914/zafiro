@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct ConversationsView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     let store: ConversationsStore
     let activeConversationId: String?
     let onSelectConversation: (String) -> Void
@@ -8,6 +10,10 @@ struct ConversationsView: View {
 
     @State private var nowMillis: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
     @State private var lastBucketRefreshDay: Int = Calendar.current.component(.day, from: Date())
+
+    private var selectionAnimation: Animation? {
+        reduceMotion ? nil : .snappy(duration: 0.25)
+    }
 
     init(
         store: ConversationsStore,
@@ -35,25 +41,24 @@ struct ConversationsView: View {
         )
     }
 
-    private var isSearchPresentedBinding: Binding<Bool> {
+    private var isSearchActiveBinding: Binding<Bool> {
         Binding(
-            get: { store.state.isSearchActive },
-            set: { store.send(.setSearchActive($0)) }
+            get: { store.state.isSearchBarExpanded },
+            set: { active in
+                withAnimation(selectionAnimation) {
+                    store.send(.setSearchActive(active))
+                }
+            }
         )
     }
 
     var body: some View {
         NavigationStack {
-            contentView
+            conversationsList
                 .navigationTitle(navigationTitleText)
                 #if os(iOS)
-                .navigationBarTitleDisplayMode(.large)
+                .navigationBarTitleDisplayMode(.inline)
                 #endif
-                .applyConversationsSearchable(
-                    enabled: !store.state.isSelecting && !store.state.conversations.isEmpty,
-                    query: searchQueryBinding,
-                    isPresented: isSearchPresentedBinding
-                )
                 .toolbar {
                     toolbarContent
                 }
@@ -133,49 +138,11 @@ struct ConversationsView: View {
         }
     }
 
-    @ViewBuilder
-    private var contentView: some View {
-        let state = store.state
-        if state.isLoading && state.conversations.isEmpty {
-            VStack(spacing: 12) {
-                ProgressView()
-                Text("conversations.loading")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if let errorMessage = state.errorMessage {
-            ContentUnavailableView {
-                Label("conversations.error.title", systemImage: "exclamationmark.triangle")
-            } description: {
-                Text(errorMessage)
-            }
-        } else if state.conversations.isEmpty {
-            ContentUnavailableView {
-                Label("conversations.empty.title", systemImage: "bubble.left.and.bubble.right")
-            } description: {
-                Text("conversations.empty.body")
-            }
-        } else if state.isSearchingActive && state.sections.isEmpty {
-            if state.isSearching {
-                ProgressView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ContentUnavailableView {
-                    Label("conversations.search.empty", systemImage: "magnifyingglass")
-                } description: {
-                    Text(state.searchQuery)
-                }
-            }
-        } else {
-            conversationsList
-        }
-    }
-
     private var conversationsList: some View {
         let state = store.state
+        let displayedSections = state.errorMessage == nil ? state.sections : []
         return List {
-            ForEach(state.sections) { section in
+            ForEach(displayedSections) { section in
                 let isExpanded = !state.collapsedBuckets.contains(section.bucket)
                 Section {
                     if isExpanded {
@@ -188,7 +155,7 @@ struct ConversationsView: View {
                         bucket: section.bucket,
                         isExpanded: isExpanded,
                         onToggle: {
-                            withAnimation(.snappy(duration: 0.25)) {
+                            withAnimation(selectionAnimation) {
                                 store.send(.toggleBucketCollapsed(section.bucket))
                             }
                         }
@@ -196,7 +163,7 @@ struct ConversationsView: View {
                 }
             }
 
-            if let deleteError = state.deleteErrorMessage {
+            if state.errorMessage == nil, let deleteError = state.deleteErrorMessage {
                 Section {
                     HStack(spacing: 8) {
                         Text("conversations.delete.error \(deleteError)")
@@ -218,6 +185,50 @@ struct ConversationsView: View {
         }
         .applyConversationsListStyle()
         .applySoftTopScrollEdgeEffect()
+        .scrollDismissesKeyboard(.interactively)
+        .overlay {
+            statusOverlay(state: state)
+                .allowsHitTesting(false)
+        }
+    }
+
+    @ViewBuilder
+    private func statusOverlay(state: ConversationsStore.State) -> some View {
+        if state.isLoading && state.conversations.isEmpty {
+            VStack(spacing: 12) {
+                ProgressView()
+                Text("conversations.loading")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if let errorMessage = state.errorMessage {
+            ContentUnavailableView {
+                Label("conversations.error.title", systemImage: "exclamationmark.triangle")
+            } description: {
+                Text(errorMessage)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if state.conversations.isEmpty {
+            ContentUnavailableView {
+                Label("conversations.empty.title", systemImage: "bubble.left.and.bubble.right")
+            } description: {
+                Text("conversations.empty.body")
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if state.isSearchingActive && state.sections.isEmpty {
+            if state.isSearching {
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ContentUnavailableView {
+                    Label("conversations.search.empty", systemImage: "magnifyingglass")
+                } description: {
+                    Text(state.searchQuery)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
     }
 
     @ViewBuilder
@@ -333,11 +344,21 @@ struct ConversationsView: View {
         if state.isSelecting {
             ToolbarItem(placement: Self.leadingToolbarPlacement) {
                 Button {
-                    store.send(.exitSelection)
+                    withAnimation(selectionAnimation) {
+                        store.send(.exitSelection)
+                    }
                 } label: {
                     Image(systemName: "xmark")
                 }
                 .accessibilityLabel(Text("common.close"))
+            }
+
+            ToolbarItem(placement: .principal) {
+                Text("conversations.selection.count \(state.selectedIds.count)")
+                    .font(.headline)
+                    .lineLimit(1)
+                    .contentTransition(.numericText())
+                    .animation(selectionAnimation, value: state.selectedIds.count)
             }
 
             ToolbarItem(placement: Self.trailingToolbarPlacement) {
@@ -369,11 +390,14 @@ struct ConversationsView: View {
                 }
                 .accessibilityLabel(Text("conversations.selection.more"))
             }
-        } else if !state.isSearchBarExpanded {
-            if state.canEnterSelection {
+        } else {
+            let hidesSideItems = hidesSideToolbarItemsForSearch(state: state)
+            if !hidesSideItems && state.canEnterSelection {
                 ToolbarItem(placement: Self.leadingToolbarPlacement) {
                     Button {
-                        store.send(.enterSelection)
+                        withAnimation(selectionAnimation) {
+                            store.send(.enterSelection)
+                        }
                     } label: {
                         Image(systemName: "checklist")
                     }
@@ -381,15 +405,40 @@ struct ConversationsView: View {
                 }
             }
 
-            ToolbarItem(placement: Self.trailingToolbarPlacement) {
-                Button {
-                    onBackToChat()
-                } label: {
-                    Image(systemName: "arrow.right")
+            ToolbarItem(placement: .principal) {
+                NativeSearchBar(
+                    text: searchQueryBinding,
+                    isActive: isSearchActiveBinding,
+                    placeholder: String(localized: "conversations.search.placeholder"),
+                    onCancel: {
+                        withAnimation(selectionAnimation) {
+                            store.send(.clearSearch)
+                        }
+                    }
+                )
+                .frame(maxWidth: .infinity)
+            }
+            .hideSharedBackgroundIfAvailable()
+
+            if !hidesSideItems {
+                ToolbarItem(placement: Self.trailingToolbarPlacement) {
+                    Button {
+                        onBackToChat()
+                    } label: {
+                        Image(systemName: "arrow.right")
+                    }
+                    .accessibilityLabel(Text("common.back"))
                 }
-                .accessibilityLabel(Text("common.back"))
             }
         }
+    }
+
+    private func hidesSideToolbarItemsForSearch(state: ConversationsStore.State) -> Bool {
+        #if os(iOS)
+        state.isSearchBarExpanded
+        #else
+        false
+        #endif
     }
 
     private func runRelativeTimeClock() async {
@@ -436,28 +485,13 @@ private extension View {
         self.listStyle(.inset)
         #endif
     }
+}
 
-    @ViewBuilder
-    func applyConversationsSearchable(
-        enabled: Bool,
-        query: Binding<String>,
-        isPresented: Binding<Bool>
-    ) -> some View {
-        if enabled {
-            #if os(iOS)
-            self.searchable(
-                text: query,
-                isPresented: isPresented,
-                placement: .navigationBarDrawer(displayMode: .always),
-                prompt: Text("conversations.search.placeholder")
-            )
-            #else
-            self.searchable(
-                text: query,
-                isPresented: isPresented,
-                prompt: Text("conversations.search.placeholder")
-            )
-            #endif
+private extension ToolbarContent {
+    @ToolbarContentBuilder
+    func hideSharedBackgroundIfAvailable() -> some ToolbarContent {
+        if #available(iOS 26.0, macOS 26.0, *) {
+            self.sharedBackgroundVisibility(.hidden)
         } else {
             self
         }

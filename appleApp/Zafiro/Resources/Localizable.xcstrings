@@ -1649,22 +1649,6 @@
         }
       }
     },
-    "logs.action.write_diagnostic": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Write Diagnostic Log"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "写入诊断日志"
-          }
-        }
-      }
-    },
     "logs.clear_confirm.confirm": {
       "localizations": {
         "en": {
@@ -1766,13 +1750,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Write a diagnostic log entry to verify OSLog console output and sandbox file persistence."
+            "value": "No log files have been created yet."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "可点击上方写入诊断日志，立即验证 Xcode 控制台与沙箱文件双写。"
+            "value": "当前尚无日志文件。"
           }
         }
       }
@@ -2113,22 +2097,6 @@
         }
       }
     },
-    "model_detail.action.add_header": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add Header"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "添加请求头"
-          }
-        }
-      }
-    },
     "model_detail.action.delete": {
       "localizations": {
         "en": {
@@ -2221,6 +2189,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "将使用自定义端点"
+          }
+        }
+      }
+    },
+    "model_detail.delete.active_disabled_reason": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Active configuration cannot be deleted"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前启用的配置无法删除"
+          }
+        }
+      }
+    },
+    "model_detail.description": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configure model access, prompts, and proxy settings."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "调整模型接入、提示词与代理配置。"
           }
         }
       }
@@ -2401,66 +2401,82 @@
         }
       }
     },
-    "model_detail.error.header_duplicate": {
+    "model_detail.error.headers_empty_key": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Duplicate header keys are not allowed."
+            "value": "Header names cannot be empty"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "存在重复的 Header 键名（不区分大小写）。"
+            "value": "请求头名称不能为空"
           }
         }
       }
     },
-    "model_detail.error.header_key_invalid": {
+    "model_detail.error.headers_invalid_chars": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Header name contains invalid HTTP characters."
+            "value": "Header name or value contains invalid characters"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Header 键名包含非法的 HTTP 字符。"
+            "value": "请求头名称或值包含非法字符"
           }
         }
       }
     },
-    "model_detail.error.header_key_required": {
+    "model_detail.error.headers_invalid_json": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Header name is required when a value is provided."
+            "value": "Headers are not valid JSON"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "填写了 Header 值时，键名不能为空。"
+            "value": "请求头不是合法 JSON"
           }
         }
       }
     },
-    "model_detail.error.header_value_invalid": {
+    "model_detail.error.headers_non_string": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Header value contains invalid HTTP characters."
+            "value": "Header values must be strings"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Header 值包含非法的 HTTP 字符。"
+            "value": "请求头的值必须是字符串"
+          }
+        }
+      }
+    },
+    "model_detail.error.headers_not_object": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Headers must be a JSON object"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请求头必须是 JSON 对象"
           }
         }
       }
@@ -2833,22 +2849,6 @@
         }
       }
     },
-    "model_detail.headers.empty": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No custom headers configured."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "暂未配置自定义请求头。"
-          }
-        }
-      }
-    },
     "model_detail.model.example %@": {
       "localizations": {
         "en": {
@@ -2913,34 +2913,18 @@
         }
       }
     },
-    "model_detail.placeholder.header_key": {
+    "model_detail.placeholder.headers": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Header Name (e.g. X-Custom-Header)"
+            "value": "{\n  \"Authorization\": \"Bearer xxx\"\n}"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请求头名称（如 X-Custom-Header）"
-          }
-        }
-      }
-    },
-    "model_detail.placeholder.header_value": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Header Value"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请求头值"
+            "value": "{\n  \"Authorization\": \"Bearer xxx\"\n}"
           }
         }
       }
@@ -4033,50 +4017,178 @@
         }
       }
     },
-    "storage.sandbox.footer": {
+    "storage.description": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Local configuration and diagnostic log files stored inside the app sandbox."
+            "value": "See how much space each cache takes. Clearing never touches settings, memories, or conversations."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "本地配置与诊断日志文件存储于应用沙箱目录内。"
+            "value": "查看各类缓存占用的空间。清理不会影响配置、记忆与对话记录。"
           }
         }
       }
     },
-    "storage.section.diagnostics": {
+    "storage.downloads.summary": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diagnostics"
+            "value": "Files downloaded by the Agent during tasks"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "诊断"
+            "value": "Agent 在任务过程中下载的文件"
           }
         }
       }
     },
-    "storage.section.sandbox": {
+    "storage.downloads.title": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sandbox Storage"
+            "value": "Downloaded files"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "沙箱存储"
+            "value": "下载文件"
+          }
+        }
+      }
+    },
+    "storage.image_cache.summary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Images in past conversations will no longer load"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理后历史消息中的图片将无法显示"
+          }
+        }
+      }
+    },
+    "storage.image_cache.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image cache"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "图片缓存"
+          }
+        }
+      }
+    },
+    "storage.logs.summary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View, export, or clear local log files"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看、导出或清空本地日志文件"
+          }
+        }
+      }
+    },
+    "storage.logs.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logs"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日志"
+          }
+        }
+      }
+    },
+    "storage.other_cache.summary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temporary files from normal app operation"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用运行时的临时文件"
+          }
+        }
+      }
+    },
+    "storage.other_cache.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other caches"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他缓存"
+          }
+        }
+      }
+    },
+    "storage.tool_output.summary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exported full output of truncated tool results"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "超长工具输出的截断导出"
+          }
+        }
+      }
+    },
+    "storage.tool_output.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tool output cache"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工具输出缓存"
           }
         }
       }
