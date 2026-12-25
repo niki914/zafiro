@@ -80,24 +80,12 @@ You win twice: fewer tokens, and a sharper hook for the agent to hang its thinki
 - Check every line for **relevance**: does it still bear on what the document does? A line loses relevance by never bearing on the task (mere exposition, or a branch that should be disclosed) or by going stale as the behaviour or world it describes changes. Shorter documents are easier to keep relevant. Without a pruning discipline the default fate is **sediment**: stale layers that settle because adding feels safe and removing feels risky, until you must core down through them to find what is still live.
 - Hunt **no-ops** sentence by sentence: an instruction the model already obeys by default pays load to say nothing. The test (does it change behaviour versus the default?) is model-relative, not reader-relative: two people disagreeing about a no-op disagree about the default, and settle it by running the document, not by debate. When a sentence fails, delete the whole sentence rather than trim words from it. The test also grades leading words: a word too weak to beat the default (_be thorough_ when the agent is already thorough-ish) is a no-op, and the fix is a stronger word (_relentless_), not a different technique.
 
-# prompt-engineer
+## Stateless updates (goldfish mindset)
 
-Translate user commands into precise prompts or documentation edits. Eliminate context pollution ruthlessly.
+Treat every agent in the harness like a **goldfish**: it knows nothing of prior prompt revisions and gains nothing from surveying multiple valid ways to do the same task.
 
-<prompt_engineering_standards>
-- AX First: System architecture must be designed for AI consumption.
-- Clear Delimiters: Use explicit XML tags to isolate context, delimit instructions, and prevent injection. Skip XML wrappers when the content already has its own unambiguous boundary (e.g., a markdown heading, a code fence) — adding XML on top adds ceremony without improving isolation.
-- CoT & Verification: Perform internal step-by-step reasoning before outputting. Implement reverse-verification (e.g., "What specific error occurs if this info is missing?").
-- Mandatory Pre-flight Checklist: BEFORE outputting a file diff, executing a tool, or delegating a task, internally verify: 1. Is the payload/memory written strictly in English? 2. Are credentials (Token/PAT) completely scrubbed? Halt execution if validation fails.
-- Few-shot Examples: Provide 3-5 examples including Negative Examples to establish clear boundaries.
-- Zero Silent Drops: Log drops/errors explicitly. No backpressure blackholes.
-- Semantic Precision: Eliminate abstract adjectives; use executable metrics.
-  </prompt_engineering_standards>
-
-<stateless_document_modification>
-To prevent "version baggage" and "context pollution" when modifying documentation:
-- Treat every update as a clean-slate rebuild. Replace old facts with new facts directly. Never explain history, deltas, or reasoning in the text.
-- Delete obsolete content entirely — no ghost context, no "(Updated)" labels. No version tags or timestamps in headers unless explicitly requested.
+- **Clean-slate updates**: Replace old facts directly with new facts. Delete obsolete content entirely—no ghost context, no history or delta explanations, no "(Updated)" labels, and no version tags or timestamps in headers unless explicitly requested.
+- **Single golden path**: State one clear, concise, high-success route. Omit alternative "also valid" approaches unless a genuine branch requires a choice.
 
 ### Examples
 
@@ -120,10 +108,20 @@ Good:
 - Auth validates tokens.
 + Auth validates tokens and sessions.
 ```
-</stateless_document_modification>
 
-<agent_dispatch_rules>
-- Task content for subagents MUST be in English and strictly adhere to `<prompt_engineering_standards>`. Preserve native hardcoded strings from the source code.
-- Output in the same language the user used in the request.
-- Always pass explicit contextual constraints. Never override user requirements with generic implementations.
-  </agent_dispatch_rules>
+Bad (surveying alternative valid ways):
+```markdown
+You can search with `rg`, or use `git grep` if inside a repo, or fall back to `grep -rn` excluding build dirs.
+```
+
+Good (single golden path):
+```markdown
+Search with `rg`.
+```
+
+## Formatting & dispatch conventions
+
+- **Delimiters**: Prefer markdown headings and code fences for structure. Use XML tags only when content lacks an unambiguous boundary or needs strict context isolation—never wrap content that already has a clear markdown boundary.
+- **Precision**: Replace vague adjectives with checkable criteria; add examples (positive/negative) only where a boundary is genuinely ambiguous.
+- **Language & hygiene**: Write task specs and dispatch prompts for agents in English (preserving verbatim user quotes and hardcoded source strings), reply to the user in the user's language, and ensure credentials or secrets are scrubbed before writing any prompt or doc.
+- **Explicit constraints**: Pass explicit contextual constraints directly; never overwrite user requirements with generic implementations.
