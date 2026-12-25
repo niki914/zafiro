@@ -1,7 +1,15 @@
 // WHY: 保护：ZafiroAppleRuntime 端到端闭环（未预建目录冷启建库、初始 mainAgent 持久化追踪挂载、重启恢复会话、Gateway 路由与 memoryMode 隔离）
 package com.niki914.zafiro.apple
 
+import com.niki914.okia.conversation.ConversationEntry
+import com.niki914.okia.message.ContentBlock
+import com.niki914.okia.message.Message
 import com.niki914.zafiro.api.TurnStart
+import com.niki914.zafiro.api.model.Attachment
+import com.niki914.zafiro.api.model.FileRef
+import com.niki914.zafiro.api.model.SteeringMessage
+import com.niki914.zafiro.conversation.ConversationFormatter
+import com.niki914.zafiro.conversation.ForkKind
 import com.niki914.zafiro.repo.SavedLlmConfig
 import com.niki914.zafiro.settings.RuntimeEnvironment
 import com.niki914.zafiro.settings.model.RuntimeAgentMemoryMode
@@ -140,5 +148,90 @@ class AppleRuntimeIntegrationTest {
             }
         }
         assertTrue(trackedSummary.hasUnread)
+    }
+
+    @Test
+    fun restoreSteeringToDraftMergesTextAndDeduplicatesAttachments() = runTest {
+        val runtime = ZafiroAppleRuntime.start(paths = ZafiroApplePaths.under(tempDir))
+            .also { activeRuntime = it }
+        val agent = runtime.mainAgent
+        runtime.chat.restoreDraft(
+            agent = agent,
+            text = "current draft",
+            images = listOf(Attachment(path = "/img/a.jpg", mimeType = "image/jpeg")),
+            files = listOf(FileRef(path = "/doc/1.txt")),
+        )
+
+        val merged = runtime.chat.restoreSteeringToDraft(
+            agent = agent,
+            steering = SteeringMessage(
+                text = "queued note",
+                images = listOf(
+                    Attachment(path = "/img/a.jpg", mimeType = "image/jpeg"),
+                    Attachment(path = "/img/b.jpg", mimeType = "image/jpeg"),
+                ),
+                files = listOf(FileRef(path = "/doc/1.txt"), FileRef(path = "/doc/2.txt")),
+            ),
+            currentInput = "current draft",
+        )
+
+        assertEquals("queued note\n\ncurrent draft", merged)
+        assertEquals(2, agent.draft.value.images.size)
+        assertEquals(listOf("/doc/1.txt", "/doc/2.txt"), agent.draft.value.files.map { it.path })
+    }
+
+    @Test
+    fun resolveLatestBranchAndComputeTurnBranchesAfterRegenerateFork() = runTest {
+        val runtime = ZafiroAppleRuntime.start(paths = ZafiroApplePaths.under(tempDir))
+            .also { activeRuntime = it }
+        val sourceId = runtime.conversations.createConversation(
+            id = "conv-root",
+            firstUserInput = "First prompt",
+            now = 1_000L,
+        )
+        runtime.conversations.appendEntriesAtomically(
+            conversationId = sourceId,
+            entries = listOf(
+                ConversationEntry(
+                    id = "e1",
+                    parentId = null,
+                    timestamp = 1_001L,
+                    message = Message.User(content = listOf(ContentBlock.Text("First prompt"))),
+                ),
+            ),
+            leafId = "e1",
+            lastMessagePreview = "First prompt",
+            turnCount = 1,
+        )
+
+        val forked = runtime.conversations.forkAtTurn(
+            sourceId = sourceId,
+            turnIndex = 0,
+            kind = ForkKind.Regenerate,
+            now = 2_000L,
+        )!!
+        runtime.conversations.appendEntriesAtomically(
+            conversationId = forked.newConversationId,
+            entries = listOf(
+                ConversationEntry(
+                    id = "e2",
+                    parentId = null,
+                    timestamp = 2_001L,
+                    message = Message.User(content = listOf(ContentBlock.Text("First prompt"))),
+                ),
+            ),
+            leafId = "e2",
+            lastMessagePreview = "First prompt",
+            turnCount = 1,
+        )
+
+        assertEquals(forked.newConversationId, runtime.chat.resolveLatestBranchId(sourceId))
+        val restored = ConversationFormatter.toConversation(
+            runtime.conversations.getConversation(forked.newConversationId)!!.snapshot
+        )
+        val branches = runtime.chat.computeTurnBranches(forked.newConversationId, restored.turns)
+        assertEquals(1, branches.size)
+        assertEquals(2, branches.first().total)
+        assertEquals(2, branches.first().current)
     }
 }

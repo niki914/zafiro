@@ -2,30 +2,13 @@ import SwiftUI
 
 struct LogsView: View {
     let store: LogsStore
-    let onOpenFile: (String) -> Void
+
+    init(store: LogsStore) {
+        self.store = store
+    }
 
     var body: some View {
         List {
-            if let feedbackKey = store.state.feedbackMessageKey {
-                Section {
-                    HStack(spacing: 10) {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(.tint)
-                        Text(LocalizedStringKey(feedbackKey))
-                            .font(.subheadline)
-                        Spacer()
-                        Button {
-                            store.send(.dismissFeedback)
-                        } label: {
-                            Image(systemName: "xmark")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-
             if store.state.files.isEmpty {
                 Section {
                     ContentUnavailableView {
@@ -39,69 +22,47 @@ struct LogsView: View {
             } else {
                 Section("logs.section.files") {
                     ForEach(store.state.files) { file in
-                        Button {
-                            onOpenFile(file.name)
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: "doc.text")
-                                    .foregroundStyle(.secondary)
-
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(file.name)
-                                        .font(.subheadline.monospaced())
-                                        .foregroundStyle(.primary)
-                                        .lineLimit(1)
-                                        .truncationMode(.middle)
-
-                                    HStack(spacing: 8) {
-                                        Text(file.formattedSize)
-                                        Text("·")
-                                        Text(file.modifiedAt, format: .dateTime.year().month().day().hour().minute().second())
-                                    }
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                }
-
-                                Spacer()
-
-                                Image(systemName: "chevron.right")
-                                    .font(.footnote.weight(.semibold))
-                                    .foregroundStyle(.tertiary)
-                            }
-                            .contentShape(Rectangle())
+                        NavigationLink(value: RootRoute.logDetail(fileName: file.name)) {
+                            LogFileRow(file: file)
                         }
-                        .buttonStyle(.plain)
                     }
                 }
             }
         }
+        #if os(iOS)
+        .listStyle(.insetGrouped)
+        .navigationBarTitleDisplayMode(.large)
+        #else
+        .listStyle(.inset)
+        #endif
+        .modifier(LogsSoftTopScrollEdgeModifier())
         .refreshable {
-            store.send(.refresh)
+            await store.refreshFiles()
         }
         .navigationTitle(Text("logs.title"))
         .toolbar {
-            ToolbarItemGroup(placement: trailingToolbarPlacement) {
-                Button {
-                    store.send(.writeDiagnosticLog)
-                } label: {
-                    Label("logs.action.write_diagnostic", systemImage: "doc.badge.plus")
-                }
+            ToolbarItem(placement: trailingToolbarPlacement) {
+                Menu {
+                    ShareLink(
+                        item: store.allLogsExportItem(),
+                        preview: SharePreview(
+                            String(localized: "logs.action.export_all"),
+                            image: Image(systemName: "doc.text")
+                        )
+                    ) {
+                        Label("logs.action.export_all", systemImage: "square.and.arrow.up")
+                    }
+                    .disabled(store.state.files.isEmpty)
 
-                ShareLink(
-                    item: store.allLogsExportItem(),
-                    preview: SharePreview(
-                        String(localized: "logs.action.export_all"),
-                        image: Image(systemName: "doc.text")
-                    )
-                ) {
-                    Label("logs.action.export_all", systemImage: "square.and.arrow.up")
-                }
-                .disabled(store.state.files.isEmpty)
-
-                Button(role: .destructive) {
-                    store.send(.requestClearLogs)
+                    Button(role: .destructive) {
+                        store.send(.requestClearLogs)
+                    } label: {
+                        Label("logs.action.clear", systemImage: "trash")
+                    }
+                    .disabled(store.state.files.isEmpty)
                 } label: {
-                    Label("logs.action.clear", systemImage: "trash")
+                    Image(systemName: "ellipsis")
+                        .accessibilityLabel(Text("chat.toolbar.more"))
                 }
                 .disabled(store.state.files.isEmpty)
             }
@@ -137,5 +98,44 @@ struct LogsView: View {
         #else
         .primaryAction
         #endif
+    }
+}
+
+private struct LogFileRow: View {
+    let file: LogFileItem
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "doc.text")
+                .foregroundStyle(.secondary)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(file.name)
+                    .font(.subheadline.monospaced())
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+
+                HStack(spacing: 8) {
+                    Text(file.formattedSize)
+                        .monospacedDigit()
+                    Text("·")
+                    Text(file.modifiedAt, format: .dateTime.year().month().day().hour().minute().second())
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+}
+
+private struct LogsSoftTopScrollEdgeModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, macOS 26.0, *) {
+            content.scrollEdgeEffectStyle(.soft, for: .top)
+        } else {
+            content
+        }
     }
 }

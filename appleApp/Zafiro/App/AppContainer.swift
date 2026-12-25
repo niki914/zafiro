@@ -52,12 +52,22 @@ final class AppContainer {
     private let runtimeBox: RuntimeBox
 
     let homeStore: HomeStore
+    let chatStore: ChatStore
+    let conversationsStore: ConversationsStore
     let settingsStore: SettingsStore
     let modelSettingsStore: ModelSettingsStore
     let logsStore: LogsStore
 
     var runtime: ZafiroAppleRuntime {
         runtimeBox.runtime
+    }
+
+    var dataDir: String {
+        runtime.paths.dataDir
+    }
+
+    var logsDir: String {
+        runtime.paths.logsDir
     }
 
     init() {
@@ -84,27 +94,54 @@ final class AppContainer {
             message: "Zafiro Apple runtime started (subsystem=\(subsystem), debug=\(isDebugBuild))"
         )
 
-        let homeStore = HomeStore(runtime: startedRuntime)
+        let homeStore = HomeStore()
         let settingsStore = SettingsStore(runtime: startedRuntime)
-        self.homeStore = homeStore
-        self.settingsStore = settingsStore
-        self.logsStore = LogsStore(logsFacade: startedRuntime.logs)
-        self.modelSettingsStore = ModelSettingsStore(
+        weak var modelSettingsStoreRef: ModelSettingsStore?
+        let chatStore = ChatStore(
             runtime: startedRuntime,
-            onConfigsChanged: {
-                homeStore.send(.refreshActiveModel)
-                settingsStore.send(.refresh)
+            onConfigsMutated: { [weak settingsStore] in
+                settingsStore?.send(.refresh)
+                modelSettingsStoreRef?.send(.refresh)
             }
         )
+        let conversationsStore = ConversationsStore(
+            runtime: startedRuntime,
+            onDeleteActiveConversation: { [weak chatStore] deletedId in
+                await chatStore?.deleteConversation(deletedId)
+            }
+        )
+        let modelSettingsStore = ModelSettingsStore(
+            runtime: startedRuntime,
+            onConfigsChanged: { [weak chatStore, weak settingsStore] in
+                chatStore?.send(.refreshConfigs)
+                settingsStore?.send(.refresh)
+            }
+        )
+        modelSettingsStoreRef = modelSettingsStore
+
+        self.homeStore = homeStore
+        self.chatStore = chatStore
+        self.conversationsStore = conversationsStore
+        self.settingsStore = settingsStore
+        self.logsStore = LogsStore(logsFacade: startedRuntime.logs)
+        self.modelSettingsStore = modelSettingsStore
     }
 
     func makeModelConfigDetailStore(
         mode: ModelConfigDetailMode,
         onComplete: @escaping (ModelConfigDetailStore.CompletionAction) -> Void
     ) -> ModelConfigDetailStore {
-        ModelConfigDetailStore(
+        let initialSummary: ModelConfigSummary?
+        switch mode {
+        case .edit(let configId):
+            initialSummary = modelSettingsStore.state.configs.first(where: { $0.id == configId })
+        case .create:
+            initialSummary = nil
+        }
+        return ModelConfigDetailStore(
             mode: mode,
             runtime: runtime,
+            initialSummary: initialSummary,
             onConfigsChanged: { [weak self] in
                 self?.notifyModelConfigsChanged()
             },
@@ -113,12 +150,14 @@ final class AppContainer {
     }
 
     func notifyModelConfigsChanged() {
-        homeStore.send(.refreshActiveModel)
+        chatStore.send(.refreshConfigs)
         settingsStore.send(.refresh)
         modelSettingsStore.send(.refresh)
     }
 
     func shutdown() {
+        conversationsStore.shutdown()
+        chatStore.shutdown()
         runtimeBox.close()
     }
 }

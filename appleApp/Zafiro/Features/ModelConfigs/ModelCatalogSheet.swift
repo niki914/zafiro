@@ -4,205 +4,179 @@ struct ModelCatalogSheet: View {
     let store: ModelConfigDetailStore
 
     var body: some View {
-        NavigationStack {
-            List {
-                statusSection
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("model_catalog.title")
+                    .font(.headline)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 16)
 
-                let models = store.state.filteredCatalogModels
-                if models.isEmpty {
-                    Section {
-                        ContentUnavailableView {
-                            Label("model_catalog.empty.title", systemImage: "sparkles.rectangle.stack")
-                        } description: {
-                            Text("model_catalog.empty.body")
-                        } actions: {
-                            HStack(spacing: 12) {
-                                Button("model_catalog.action.fetch_remote") {
-                                    store.send(.refreshModelCatalog)
-                                }
-                                .buttonStyle(.borderedProminent)
-                                .disabled(isLoading)
-
-                                Button("model_catalog.action.add_custom") {
-                                    store.send(.openAddCustomModelAlert)
-                                }
-                                .buttonStyle(.bordered)
-                            }
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 16)
-                    }
-                } else {
-                    Section("model_catalog.section.models") {
-                        ForEach(models) { item in
-                            modelRow(item)
-                        }
-                    }
-                }
-            }
-            .searchable(
-                text: Binding(
-                    get: { store.state.catalogSearchQuery },
-                    set: { store.send(.updateCatalogSearchQuery($0)) }
-                ),
-                prompt: Text("model_catalog.search.placeholder")
-            )
-            .navigationTitle(Text("model_catalog.title"))
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("common.close") {
-                        store.send(.dismissModelCatalogSheet)
-                    }
-                }
-
-                ToolbarItemGroup(placement: trailingToolbarPlacement) {
+                HStack(spacing: 8) {
                     Button {
                         store.send(.openAddCustomModelAlert)
                     } label: {
-                        Label("model_catalog.action.add_custom", systemImage: "plus")
+                        Image(systemName: "plus")
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(.primary)
+                            .frame(width: 36, height: 36)
+                            .contentShape(Circle())
                     }
+                    .buttonStyle(.plain)
+                    .background(.quaternary.opacity(0.6), in: Circle())
+                    .accessibilityLabel(Text("model_catalog.action.add_custom"))
 
                     Button {
                         store.send(.refreshModelCatalog)
                     } label: {
-                        if isLoading {
-                            ProgressView()
-                                .controlSize(.small)
-                        } else {
-                            Label("common.refresh", systemImage: "arrow.clockwise")
-                        }
+                        catalogStatusIcon
+                            .frame(width: 36, height: 36)
+                            .contentShape(Circle())
                     }
+                    .buttonStyle(.plain)
+                    .background(.quaternary.opacity(0.6), in: Circle())
                     .disabled(isLoading)
-                }
-            }
-            .alert(
-                Text("model_catalog.add_custom.title"),
-                isPresented: Binding(
-                    get: { store.state.isAddCustomModelAlertPresented },
-                    set: { presented in
-                        if !presented {
-                            store.send(.cancelAddCustomModelAlert)
+                    .accessibilityLabel(Text("common.refresh"))
+
+                    HStack(spacing: 6) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+
+                        TextField(
+                            "model_catalog.search.placeholder",
+                            text: Binding(
+                                get: { store.state.catalogSearchQuery },
+                                set: { store.send(.updateCatalogSearchQuery($0)) }
+                            )
+                        )
+                        .textFieldStyle(.plain)
+                        .autocorrectionDisabled()
+                        #if os(iOS)
+                        .textInputAutocapitalization(.never)
+                        #endif
+
+                        if !store.state.catalogSearchQuery.isEmpty {
+                            Button {
+                                store.send(.updateCatalogSearchQuery(""))
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
-                )
-            ) {
-                TextField(
-                    "model_catalog.add_custom.placeholder",
-                    text: Binding(
-                        get: { store.state.customModelIdDraft },
-                        set: { store.send(.updateCustomModelIdDraft($0)) }
-                    )
-                )
-                .autocorrectionDisabled()
-                #if os(iOS)
-                .textInputAutocapitalization(.never)
-                #endif
+                    .padding(.horizontal, 10)
+                    .frame(height: 36)
+                    .background(.quaternary.opacity(0.6), in: Capsule())
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 10)
+            }
 
-                Button("common.add") {
-                    store.send(.confirmAddCustomModel)
+            Divider()
+
+            let models = store.state.filteredCatalogModels
+            if models.isEmpty {
+                VStack {
+                    Spacer(minLength: 24)
+                    Text("model_catalog.empty_matching")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Spacer()
                 }
-                Button("common.cancel", role: .cancel) {
-                    store.send(.cancelAddCustomModelAlert)
+                .frame(maxWidth: .infinity)
+            } else {
+                List(models) { item in
+                    modelRow(item)
                 }
-            } message: {
-                Text("model_catalog.add_custom.message")
+                .listStyle(.plain)
             }
         }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
         #if os(macOS)
-        .frame(minWidth: 500, minHeight: 460)
+        .frame(minWidth: 420, minHeight: 360)
         #endif
+        .alert(
+            Text("model_catalog.add_custom.title"),
+            isPresented: Binding(
+                get: { store.state.isAddCustomModelAlertPresented },
+                set: { presented in
+                    if !presented {
+                        store.send(.cancelAddCustomModelAlert)
+                    }
+                }
+            )
+        ) {
+            TextField(
+                "model_catalog.add_custom.placeholder",
+                text: Binding(
+                    get: { store.state.customModelIdDraft },
+                    set: { store.send(.updateCustomModelIdDraft($0)) }
+                )
+            )
+            .autocorrectionDisabled()
+            #if os(iOS)
+            .textInputAutocapitalization(.never)
+            #endif
+
+            Button("common.add") {
+                store.send(.confirmAddCustomModel)
+            }
+            .disabled(store.state.customModelIdDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+            Button("common.cancel", role: .cancel) {
+                store.send(.cancelAddCustomModelAlert)
+            }
+        } message: {
+            Text("model_catalog.add_custom.message")
+        }
+        .task {
+            store.send(.autoFetchCatalogIfNeeded)
+        }
     }
 
     @ViewBuilder
-    private var statusSection: some View {
+    private var catalogStatusIcon: some View {
         switch store.state.catalogFetchStatus {
         case .idle:
-            EmptyView()
+            Image(systemName: "arrow.clockwise")
+                .font(.body.weight(.medium))
+                .foregroundStyle(.primary)
         case .loading:
-            Section {
-                HStack(spacing: 10) {
-                    ProgressView()
-                    Text("model_catalog.status.loading")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-            }
-        case .success(let count):
-            Section {
-                Label {
-                    Text("model_catalog.status.loaded \(count)")
-                        .font(.subheadline)
-                } icon: {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(.tint)
-                }
-            }
-        case .failure(let message):
-            Section {
-                HStack(spacing: 10) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("model_catalog.status.failed")
-                            .font(.subheadline.weight(.medium))
-                        Text(message)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button("common.retry") {
-                        store.send(.refreshModelCatalog)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                }
-            }
+            ProgressView()
+                .controlSize(.small)
+        case .success:
+            Image(systemName: "checkmark")
+                .font(.body.weight(.medium))
+                .foregroundStyle(.primary)
+        case .failure:
+            Image(systemName: "xmark")
+                .font(.body.weight(.medium))
+                .foregroundStyle(.primary)
         }
     }
 
     private func modelRow(_ item: AvailableModelEntry) -> some View {
         let isSelected = item.id == store.state.modelInput.trimmingCharacters(in: .whitespacesAndNewlines)
-        let facts = store.state.catalogFactsByModel[item.id]
 
         return Button {
             store.send(.selectCatalogModel(item.id))
         } label: {
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(item.id)
-                        .font(.subheadline.monospaced())
-                        .foregroundStyle(.primary)
-                        .lineLimit(2)
-
-                    HStack(spacing: 6) {
-                        Text(
-                            item.isRemote
-                                ? LocalizedStringKey("model_catalog.source.remote")
-                                : LocalizedStringKey("model_catalog.source.custom")
-                        )
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(.quaternary, in: Capsule())
-
-                        if let facts {
-                            Text(facts.badgeText)
-                                .font(.caption2.monospaced())
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
+            HStack(spacing: 12) {
+                Text(item.id)
+                    .font(.body)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
 
                 Spacer()
 
                 if isSelected {
                     Image(systemName: "checkmark")
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(.tint)
+                        .foregroundStyle(Color.accentColor)
                 }
             }
             .contentShape(Rectangle())
@@ -215,13 +189,5 @@ struct ModelCatalogSheet: View {
             return true
         }
         return false
-    }
-
-    private var trailingToolbarPlacement: ToolbarItemPlacement {
-        #if os(iOS)
-        .topBarTrailing
-        #else
-        .primaryAction
-        #endif
     }
 }

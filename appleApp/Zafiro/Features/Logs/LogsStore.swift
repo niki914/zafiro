@@ -66,25 +66,21 @@ final class LogsStore {
         var isLoadingDetail: Bool = false
         var isDetailTruncated: Bool = false
         var isClearConfirmationPresented: Bool = false
-        var feedbackMessageKey: String? = nil
-        var copiedBannerVisible: Bool = false
+        var isDetailCopied: Bool = false
     }
 
     enum Intent {
         case onAppear
         case refresh
-        case writeDiagnosticLog
         case requestClearLogs
         case cancelClearLogs
         case confirmClearLogs
-        case dismissFeedback
         case loadDetail(fileName: String)
         case clearDetail
         case copyDetailContent
     }
 
     private let facadeBox: LogsFacadeBox
-    private var diagnosticCounter = 0
     private var reloadFilesTask: Task<Void, Never>?
     private var loadDetailTask: Task<Void, Never>?
     private var clearCopiedTask: Task<Void, Never>?
@@ -98,16 +94,12 @@ final class LogsStore {
         switch intent {
         case .onAppear, .refresh:
             reloadFiles()
-        case .writeDiagnosticLog:
-            writeDiagnosticLog()
         case .requestClearLogs:
             state.isClearConfirmationPresented = true
         case .cancelClearLogs:
             state.isClearConfirmationPresented = false
         case .confirmClearLogs:
             confirmClearLogs()
-        case .dismissFeedback:
-            state.feedbackMessageKey = nil
         case .loadDetail(let fileName):
             loadDetail(fileName: fileName)
         case .clearDetail:
@@ -115,14 +107,24 @@ final class LogsStore {
         case .copyDetailContent:
             guard let text = state.selectedFileContent, !text.isEmpty else { return }
             copyToPasteboard(text)
-            state.copiedBannerVisible = true
+            state.isDetailCopied = true
             clearCopiedTask?.cancel()
             clearCopiedTask = Task { [weak self] in
-                try? await Task.sleep(for: .seconds(2))
+                try? await Task.sleep(for: .milliseconds(1500))
                 guard !Task.isCancelled else { return }
-                self?.state.copiedBannerVisible = false
+                self?.state.isDetailCopied = false
             }
         }
+    }
+
+    func refreshFiles() async {
+        let box = facadeBox
+        reloadFilesTask?.cancel()
+        let files = await Task.detached(priority: .userInitiated) {
+            Self.loadLogFilesSnapshot(from: box)
+        }.value
+        guard !Task.isCancelled else { return }
+        state.files = files
     }
 
     func allLogsExportItem() -> ExportedLogFile {
@@ -166,7 +168,7 @@ final class LogsStore {
         state.selectedFileContent = nil
         state.isDetailTruncated = false
         state.isLoadingDetail = true
-        state.copiedBannerVisible = false
+        state.isDetailCopied = false
 
         loadDetailTask = Task { [weak self] in
             let loaded = await Task.detached(priority: .userInitiated) {
@@ -188,7 +190,7 @@ final class LogsStore {
         state.selectedFileContent = nil
         state.isDetailTruncated = false
         state.isLoadingDetail = false
-        state.copiedBannerVisible = false
+        state.isDetailCopied = false
     }
 
     private func confirmClearLogs() {
@@ -203,37 +205,6 @@ final class LogsStore {
             }.value
             guard !Task.isCancelled, let self else { return }
             self.state.files = files
-            self.state.feedbackMessageKey = "logs.feedback.cleared"
-        }
-    }
-
-    private func writeDiagnosticLog() {
-        diagnosticCounter += 1
-        let platformName: String
-        #if os(iOS)
-        platformName = "iOS"
-        #elseif os(macOS)
-        platformName = "macOS"
-        #else
-        platformName = "Apple"
-        #endif
-
-        let marker = ISO8601DateFormatter().string(from: Date())
-        let message = "Diagnostic log #\(diagnosticCounter) platform=\(platformName) timestamp=\(marker)"
-        let box = facadeBox
-        reloadFilesTask?.cancel()
-        reloadFilesTask = Task { [weak self] in
-            let files = await Task.detached(priority: .userInitiated) {
-                box.facade.log(
-                    level: .info,
-                    tag: "niki914_zafiro_Diagnostic",
-                    message: message
-                )
-                return Self.loadLogFilesSnapshot(from: box)
-            }.value
-            guard !Task.isCancelled, let self else { return }
-            self.state.files = files
-            self.state.feedbackMessageKey = "logs.feedback.diagnostic_written"
         }
     }
 

@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 @preconcurrency import ZafiroCore
 
 enum ModelConfigDetailMode: Hashable, Sendable {
@@ -14,6 +15,66 @@ struct ProviderPresetItem: Identifiable, Equatable, Hashable, Sendable {
     let initialModelId: String?
     let allowsCustomEndpointInNewConfig: Bool
     let defaultProtocol: LlmProtocol
+
+    var iconAssetName: String {
+        "Provider_\(id)"
+    }
+
+    var tintIcon: Bool {
+        switch id {
+        case "anthropic", "openai", "openrouter", "deepseek", "siliconflow", "opencode", "command-code":
+            return true
+        default:
+            return false
+        }
+    }
+
+    func badgeColors(for colorScheme: ColorScheme) -> (background: Color, foreground: Color?) {
+        let isDark = colorScheme == .dark
+        switch id {
+        case "anthropic":
+            return (
+                background: Color(red: 0xD9 / 255.0, green: 0x77 / 255.0, blue: 0x57 / 255.0),
+                foreground: Color(red: 0xFA / 255.0, green: 0xF9 / 255.0, blue: 0xF5 / 255.0)
+            )
+        case "openai", "opencode", "command-code":
+            return (
+                background: isDark ? .white : .black,
+                foreground: isDark ? .black : .white
+            )
+        case "openrouter":
+            return (
+                background: isDark ? .white : .black,
+                foreground: isDark
+                    ? Color(red: 0x76 / 255.0, green: 0x24 / 255.0, blue: 0xF4 / 255.0)
+                    : Color(red: 0xC8 / 255.0, green: 0xFF / 255.0, blue: 0x01 / 255.0)
+            )
+        case "deepseek":
+            return (
+                background: Color(red: 0x39 / 255.0, green: 0x64 / 255.0, blue: 0xFE / 255.0),
+                foreground: .white
+            )
+        case "siliconflow":
+            return (
+                background: Color(red: 0x6E / 255.0, green: 0x29 / 255.0, blue: 0xF6 / 255.0),
+                foreground: .white
+            )
+        default:
+            return (
+                background: Color.primary.opacity(0.06),
+                foreground: nil
+            )
+        }
+    }
+
+    var summaryLocalizationKey: String? {
+        switch id {
+        case "anthropic", "openai":
+            return "provider_picker.official_and_relay_summary"
+        default:
+            return nil
+        }
+    }
 
     init(preset: LlmProviderPreset) {
         self.id = preset.id
@@ -49,14 +110,18 @@ struct ProviderPresetItem: Identifiable, Equatable, Hashable, Sendable {
 }
 
 extension LlmProtocol {
-    static var orderedCases: [LlmProtocol] {
+    // DeepSeek shares openai-chat-completions; excluded from new selections while kept valid for legacy stored configs.
+    static var selectableCases: [LlmProtocol] {
         [
-            .openAiResponses,
             .openAiChatCompletions,
-            .anthropicMessages,
             .googleOpenAi,
-            .deepSeek,
+            .openAiResponses,
+            .anthropicMessages,
         ]
+    }
+
+    static var orderedCases: [LlmProtocol] {
+        selectableCases
     }
 
     var displayName: String {
@@ -105,18 +170,6 @@ struct ThinkingLevelOption: Identifiable, Equatable, Hashable, Sendable {
         default:
             return ""
         }
-    }
-}
-
-struct HeaderDraftRow: Identifiable, Equatable, Hashable, Sendable {
-    let id: UUID
-    var key: String
-    var value: String
-
-    init(id: UUID = UUID(), key: String = "", value: String = "") {
-        self.id = id
-        self.key = key
-        self.value = value
     }
 }
 
@@ -206,13 +259,9 @@ struct ModelConfigFormSnapshot: Equatable, Sendable {
     let maxTokensText: String
     let contextWindowText: String
     let proxy: String
-    let headers: [NormalizedHeaderPair]
+    let headers: [String: String]
+    let headersInputFallback: String
     let prompt: String
-}
-
-struct NormalizedHeaderPair: Equatable, Sendable {
-    let key: String
-    let value: String
 }
 
 enum TokenCountValidator {
@@ -295,45 +344,82 @@ enum ProxyUrlValidator {
     }
 }
 
-enum HeaderDraftValidator {
-    enum ValidationResult: Equatable, Sendable {
+enum HeadersJsonCodec {
+    enum ParseResult: Equatable, Sendable {
         case valid([String: String])
         case invalid(String)
     }
 
-    static func validate(_ rows: [HeaderDraftRow]) -> ValidationResult {
-        var sanitized: [String: String] = [:]
-        var seenLowerKeys: Set<String> = []
-
-        for row in rows {
-            let trimmedKey = row.key
-                .replacingOccurrences(of: "\r", with: "")
-                .replacingOccurrences(of: "\n", with: "")
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            let trimmedValue = row.value
-                .replacingOccurrences(of: "\r", with: "")
-                .replacingOccurrences(of: "\n", with: "")
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-
-            if trimmedKey.isEmpty && trimmedValue.isEmpty {
-                continue
-            }
-            if trimmedKey.isEmpty {
-                return .invalid(String(localized: "model_detail.error.header_key_required"))
-            }
-            if !LlmConfigSanitizer.shared.isValidHeaderName(name: trimmedKey) {
-                return .invalid(String(localized: "model_detail.error.header_key_invalid"))
-            }
-            if !LlmConfigSanitizer.shared.isValidHeaderValue(value: trimmedValue) {
-                return .invalid(String(localized: "model_detail.error.header_value_invalid"))
-            }
-            let lower = trimmedKey.lowercased()
-            if !seenLowerKeys.insert(lower).inserted {
-                return .invalid(String(localized: "model_detail.error.header_duplicate"))
-            }
-            sanitized[trimmedKey] = trimmedValue
+    static func parse(_ input: String) -> ParseResult {
+        if input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return .valid([:])
+        }
+        guard let data = input.data(using: .utf8),
+              let rawObject = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
+        else {
+            return .invalid(String(localized: "model_detail.error.headers_invalid_json"))
+        }
+        guard let dictionary = rawObject as? [String: Any] else {
+            return .invalid(String(localized: "model_detail.error.headers_not_object"))
         }
 
-        return .valid(LlmConfigSanitizer.shared.sanitizeHeaders(raw: sanitized))
+        var headers: [String: String] = [:]
+        for (rawKey, rawValue) in dictionary {
+            let trimmedKey = rawKey.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmedKey.isEmpty {
+                return .invalid(String(localized: "model_detail.error.headers_empty_key"))
+            }
+            guard let stringValue = rawValue as? String else {
+                return .invalid(String(localized: "model_detail.error.headers_non_string"))
+            }
+            let trimmedValue = stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !LlmConfigSanitizer.shared.isValidHeaderName(name: trimmedKey) ||
+                !LlmConfigSanitizer.shared.isValidHeaderValue(value: trimmedValue)
+            {
+                return .invalid(String(localized: "model_detail.error.headers_invalid_chars"))
+            }
+            headers[trimmedKey] = trimmedValue
+        }
+
+        return .valid(LlmConfigSanitizer.shared.sanitizeHeaders(raw: headers))
+    }
+
+    static func format(_ headers: [String: String]) -> String {
+        guard !headers.isEmpty else { return "" }
+        let sortedEntries = headers.sorted { $0.key < $1.key }
+        var lines: [String] = ["{"]
+        for (index, entry) in sortedEntries.enumerated() {
+            let suffix = index < sortedEntries.count - 1 ? "," : ""
+            lines.append("  \(encodeJSONString(entry.key)): \(encodeJSONString(entry.value))\(suffix)")
+        }
+        lines.append("}")
+        return lines.joined(separator: "\n")
+    }
+
+    private static func encodeJSONString(_ value: String) -> String {
+        if let data = try? JSONSerialization.data(withJSONObject: [value], options: [.withoutEscapingSlashes]),
+           let arrayString = String(data: data, encoding: .utf8),
+           arrayString.count >= 2
+        {
+            return String(arrayString.dropFirst().dropLast())
+        }
+        let escaped = value
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "\n", with: "\\n")
+            .replacingOccurrences(of: "\r", with: "\\r")
+            .replacingOccurrences(of: "\t", with: "\\t")
+        return "\"\(escaped)\""
+    }
+}
+
+extension View {
+    @ViewBuilder
+    func modelConfigSoftTopScrollEdge() -> some View {
+        if #available(iOS 26.0, macOS 26.0, *) {
+            self.scrollEdgeEffectStyle(.soft, for: .top)
+        } else {
+            self
+        }
     }
 }

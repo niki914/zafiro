@@ -1,157 +1,153 @@
 import SwiftUI
 
 struct HomeView: View {
-    let store: HomeStore
+    let homeStore: HomeStore
+    let chatStore: ChatStore
+
+    @FocusState private var isComposerFocused: Bool
+    @State private var isComposerExpanded = false
+    @State private var liveComposerHeight: CGFloat = 82
+    @State private var restingComposerHeight: CGFloat = 82
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 20) {
-                headerSection
-                activeModelCard
-                chatSlotCard
-                quickActionsSection
+        ZStack(alignment: .bottom) {
+            HomeChatContentContainer(
+                chatStore: chatStore,
+                liveComposerHeight: liveComposerHeight,
+                restingComposerHeight: restingComposerHeight,
+                onContentTap: { isComposerFocused = false }
+            )
+
+            HomeComposerContainer(
+                chatStore: chatStore,
+                isFocused: $isComposerFocused,
+                isExpanded: $isComposerExpanded
+            )
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                round(proxy.size.height)
+            } action: { _, newHeight in
+                guard newHeight > 0 else { return }
+                if liveComposerHeight != newHeight {
+                    liveComposerHeight = newHeight
+                }
+                if !isComposerExpanded && restingComposerHeight != newHeight {
+                    restingComposerHeight = newHeight
+                }
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 24)
-            .frame(maxWidth: 640)
-            .frame(maxWidth: .infinity)
         }
-        .navigationTitle(Text("app.name"))
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .toolbar {
             ToolbarItem(placement: leadingToolbarPlacement) {
                 Button {
-                    store.send(.openConversationsDrawer)
+                    isComposerFocused = false
+                    homeStore.send(.openConversationsDrawer)
                 } label: {
-                    Image(systemName: "sidebar.left")
+                    Image(systemName: "clock.arrow.circlepath")
                 }
                 .accessibilityLabel(Text("home.toolbar.conversations"))
             }
 
+            ToolbarItem(placement: .principal) {
+                HomeTitleChipContainer(
+                    chatStore: chatStore,
+                    onTap: {
+                        isComposerFocused = false
+                        chatStore.send(.openModelSwitchSheet)
+                    }
+                )
+            }
+
             ToolbarItem(placement: trailingToolbarPlacement) {
-                Button {
-                    store.send(.navigate(.settings))
+                Menu {
+                    Button {
+                        isComposerFocused = false
+                        chatStore.send(.newConversation)
+                    } label: {
+                        Label("chat.menu.new_conversation", systemImage: "square.and.pencil")
+                    }
+
+                    Button {
+                        isComposerFocused = false
+                        homeStore.send(.navigate(.settings))
+                    } label: {
+                        Label("home.toolbar.settings", systemImage: "gearshape")
+                    }
                 } label: {
-                    Image(systemName: "gearshape")
+                    Image(systemName: "ellipsis")
                 }
-                .accessibilityLabel(Text("home.toolbar.settings"))
+                .accessibilityLabel(Text("chat.toolbar.more"))
+            }
+        }
+        .sheet(
+            isPresented: Binding(
+                get: { chatStore.isModelSwitchSheetPresented },
+                set: { presented in
+                    if !presented {
+                        chatStore.send(.dismissModelSwitchSheet)
+                    }
+                }
+            )
+        ) {
+            ModelSwitchSheet(
+                savedConfigs: chatStore.savedConfigs,
+                activeConfig: chatStore.displayConfig,
+                onSelectConfig: { configId in
+                    chatStore.send(.selectConfig(configId))
+                },
+                onSelectModel: { configId, modelId in
+                    chatStore.send(.selectModel(configId: configId, modelId: modelId))
+                },
+                onUpdateThinkingLevel: { configId, wire in
+                    chatStore.send(.updateThinkingLevel(configId: configId, wireValue: wire))
+                }
+            )
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
+        .sheet(
+            item: Binding(
+                get: { chatStore.previewTarget },
+                set: { target in
+                    if target == nil {
+                        chatStore.send(.dismissPreview)
+                    }
+                }
+            )
+        ) { target in
+            TextPreviewSheet(
+                target: target,
+                onCopy: { text in chatStore.send(.copyText(text)) },
+                onClose: { chatStore.send(.dismissPreview) }
+            )
+        }
+        .alert(
+            Text("chat.alert.no_compactable_history.title"),
+            isPresented: Binding(
+                get: { chatStore.alertMessageKey != nil },
+                set: { presented in
+                    if !presented {
+                        chatStore.send(.dismissAlert)
+                    }
+                }
+            )
+        ) {
+            Button("common.ok", role: .cancel) {
+                chatStore.send(.dismissAlert)
+            }
+        } message: {
+            if let key = chatStore.alertMessageKey {
+                Text(LocalizedStringKey(key))
+            }
+        }
+        .onChange(of: isComposerFocused) { _, focused in
+            if focused {
+                chatStore.send(.warmup)
             }
         }
         .task {
-            store.send(.onAppear)
-        }
-    }
-
-    private var headerSection: some View {
-        VStack(spacing: 10) {
-            Image(systemName: "sparkles")
-                .font(.system(size: 36, weight: .semibold))
-                .foregroundStyle(.tint)
-
-            Text("app.name")
-                .font(.title2.weight(.semibold))
-
-            Label("home.runtime.ready_badge", systemImage: "checkmark.circle.fill")
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .zafiroGlassCapsule()
-        }
-        .padding(.top, 8)
-    }
-
-    private var activeModelCard: some View {
-        Button {
-            store.send(.navigate(.modelConfigs))
-        } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Label("home.active_model.section_title", systemImage: "cpu")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.secondary)
-
-                    Spacer()
-
-                    if store.state.isLoadingModelSummary {
-                        ProgressView()
-                            .controlSize(.small)
-                    } else {
-                        Image(systemName: "chevron.right")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.tertiary)
-                    }
-                }
-
-                if let activeModel = store.state.activeModel {
-                    Text(activeModel.displayName)
-                        .font(.headline)
-                        .foregroundStyle(.primary)
-
-                    if !activeModel.subtitle.isEmpty {
-                        Text(activeModel.subtitle)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                    }
-                } else {
-                    Text("home.active_model.empty_subtitle")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(16)
-            .zafiroGlassCard()
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var chatSlotCard: some View {
-        VStack(spacing: 10) {
-            Image(systemName: "bubble.left.and.text.bubble.right")
-                .font(.system(size: 28))
-                .foregroundStyle(.secondary)
-
-            Text("home.chat_slot.title")
-                .font(.headline)
-
-            Text("home.chat_slot.body")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, 20)
-        .padding(.vertical, 28)
-        .zafiroGlassCard()
-    }
-
-    private var quickActionsSection: some View {
-        HStack(spacing: 12) {
-            Button {
-                store.send(.navigate(.settings))
-            } label: {
-                Label("home.quick_actions.settings", systemImage: "gearshape")
-                    .font(.subheadline.weight(.medium))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .zafiroGlassCard(cornerRadius: 14)
-            }
-            .buttonStyle(.plain)
-
-            Button {
-                store.send(.navigate(.logs))
-            } label: {
-                Label("home.quick_actions.logs", systemImage: "doc.text.magnifyingglass")
-                    .font(.subheadline.weight(.medium))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .zafiroGlassCard(cornerRadius: 14)
-            }
-            .buttonStyle(.plain)
+            chatStore.send(.onAppear)
         }
     }
 
@@ -169,5 +165,105 @@ struct HomeView: View {
         #else
         .primaryAction
         #endif
+    }
+}
+
+private struct HomeChatContentContainer: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    let chatStore: ChatStore
+    let liveComposerHeight: CGFloat
+    let restingComposerHeight: CGFloat
+    let onContentTap: () -> Void
+
+    @State private var containerSize: CGSize = .zero
+
+    private var composerExpansionAnimation: Animation? {
+        ComposerMotion.expansionAnimation(reduceMotion: reduceMotion)
+    }
+
+    var body: some View {
+        if chatStore.isLoadingConversation {
+            ProgressView()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.bottom, liveComposerHeight)
+                .animation(composerExpansionAnimation, value: liveComposerHeight)
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onContentTap)
+        } else if chatStore.turnSlots.isEmpty {
+            HomeEmptyStateView(
+                bottomComposerPadding: liveComposerHeight,
+                onContentTap: onContentTap
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .animation(composerExpansionAnimation, value: liveComposerHeight)
+        } else {
+            ChatListView(
+                chatStore: chatStore,
+                containerSize: containerSize,
+                restingComposerHeight: restingComposerHeight,
+                liveComposerHeight: liveComposerHeight,
+                onContentTap: onContentTap
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onGeometryChange(for: CGSize.self) { proxy in
+                CGSize(width: round(proxy.size.width), height: round(proxy.size.height))
+            } action: { _, newSize in
+                guard newSize != containerSize else { return }
+                containerSize = newSize
+            }
+            .ignoresSafeArea(.keyboard)
+        }
+    }
+}
+
+private struct HomeTitleChipContainer: View {
+    let chatStore: ChatStore
+    let onTap: () -> Void
+
+    var body: some View {
+        let titleText = chatStore.displayConfig?.displayName ?? String(localized: "app.name")
+        let hasConfigs = !chatStore.savedConfigs.isEmpty
+        HomeTitleConfigChip(
+            titleText: titleText,
+            hasConfigs: hasConfigs,
+            onTap: onTap
+        )
+    }
+}
+
+private struct HomeComposerContainer: View {
+    let chatStore: ChatStore
+    let isFocused: FocusState<Bool>.Binding
+    let isExpanded: Binding<Bool>
+
+    var body: some View {
+        ChatComposerView(
+            text: Binding(
+                get: { chatStore.input },
+                set: { chatStore.send(.inputChanged($0)) }
+            ),
+            isExpanded: isExpanded,
+            sendMode: chatStore.sendButtonMode,
+            contextProgress: chatStore.contextProgress,
+            isDisabled: chatStore.isLoadingConversation,
+            isFocused: isFocused,
+            onAttachTap: {},
+            onSendTap: {
+                let hasText = !chatStore.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                if hasText {
+                    isFocused.wrappedValue = false
+                }
+                chatStore.send(.send)
+            },
+            onStopTap: {
+                chatStore.send(.stopGenerating)
+            }
+        )
+        .padding(.horizontal, 16)
+        .padding(.top, 6)
+        .padding(.bottom, 10)
+        .frame(maxWidth: 720)
+        .frame(maxWidth: .infinity)
     }
 }
