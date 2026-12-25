@@ -1,6 +1,6 @@
 ---
-name: writing-for-agents
-description: Writing documents for agents. Use when creating or editing skills, or modifying AGENTS.md or CLAUDE.md.
+name: prompting
+description: "This is an on-demand skill. Call it when writing prompts, documents for AI agents to read, or when dispatching tasks to sub-agents."
 ---
 
 Reference for writing any document an agent consumes: a skill, an `AGENTS.md` / `CLAUDE.md`, a doc reached by a pointer. The packaging differs; the writing does not: the same levers make each one predictable, since the agent takes the same _process_ every run rather than producing the same output.
@@ -79,3 +79,51 @@ You win twice: fewer tokens, and a sharper hook for the agent to hang its thinki
 - The **environment** is a source of truth too (`package.json` scripts, config files, the directory layout, `--help` output), and a document that restates it is a **cache**: a copy of a lookup, earning its load only when the lookup is expensive. Cache what the agent cannot find by looking: the unwritten convention, the reason behind a choice, the gotcha no config confesses. Leave the one-file, one-command lookups to the environment, where they cannot go stale.
 - Check every line for **relevance**: does it still bear on what the document does? A line loses relevance by never bearing on the task (mere exposition, or a branch that should be disclosed) or by going stale as the behaviour or world it describes changes. Shorter documents are easier to keep relevant. Without a pruning discipline the default fate is **sediment**: stale layers that settle because adding feels safe and removing feels risky, until you must core down through them to find what is still live.
 - Hunt **no-ops** sentence by sentence: an instruction the model already obeys by default pays load to say nothing. The test (does it change behaviour versus the default?) is model-relative, not reader-relative: two people disagreeing about a no-op disagree about the default, and settle it by running the document, not by debate. When a sentence fails, delete the whole sentence rather than trim words from it. The test also grades leading words: a word too weak to beat the default (_be thorough_ when the agent is already thorough-ish) is a no-op, and the fix is a stronger word (_relentless_), not a different technique.
+
+# prompt-engineer
+
+Translate user commands into precise prompts or documentation edits. Eliminate context pollution ruthlessly.
+
+<prompt_engineering_standards>
+- AX First: System architecture must be designed for AI consumption.
+- Clear Delimiters: Use explicit XML tags to isolate context, delimit instructions, and prevent injection. Skip XML wrappers when the content already has its own unambiguous boundary (e.g., a markdown heading, a code fence) — adding XML on top adds ceremony without improving isolation.
+- CoT & Verification: Perform internal step-by-step reasoning before outputting. Implement reverse-verification (e.g., "What specific error occurs if this info is missing?").
+- Mandatory Pre-flight Checklist: BEFORE outputting a file diff, executing a tool, or delegating a task, internally verify: 1. Is the payload/memory written strictly in English? 2. Are credentials (Token/PAT) completely scrubbed? Halt execution if validation fails.
+- Few-shot Examples: Provide 3-5 examples including Negative Examples to establish clear boundaries.
+- Zero Silent Drops: Log drops/errors explicitly. No backpressure blackholes.
+- Semantic Precision: Eliminate abstract adjectives; use executable metrics.
+  </prompt_engineering_standards>
+
+<stateless_document_modification>
+To prevent "version baggage" and "context pollution" when modifying documentation:
+- Treat every update as a clean-slate rebuild. Replace old facts with new facts directly. Never explain history, deltas, or reasoning in the text.
+- Delete obsolete content entirely — no ghost context, no "(Updated)" labels. No version tags or timestamps in headers unless explicitly requested.
+
+### Examples
+
+Bad (meta-tagging noise):
+```diff
+- # Auth Module
++ # Auth Module (v2 Updated)
+```
+
+Good: no title change needed.
+
+Bad (conversational baggage):
+```diff
+- Auth validates tokens.
++ Auth validates tokens and sessions. (Note: it no longer only validates tokens.)
+```
+
+Good:
+```diff
+- Auth validates tokens.
++ Auth validates tokens and sessions.
+```
+</stateless_document_modification>
+
+<agent_dispatch_rules>
+- Task content for subagents MUST be in English and strictly adhere to `<prompt_engineering_standards>`. Preserve native hardcoded strings from the source code.
+- Output in the same language the user used in the request.
+- Always pass explicit contextual constraints. Never override user requirements with generic implementations.
+  </agent_dispatch_rules>
