@@ -30,6 +30,23 @@
 ### 6
 > fastprompts里面有个getready你不用写一个plan但我要你把我的原话补进你刚刚这个roadmap
 
+### 7
+> A lot of things should have been updated now. Talk to me in Chinese. I'm thinking about how can we update this thing?
+>
+> We have the chat screen in Platement totally. No tool, no markdown. And in the settings page most of the feature is not ready memories not ready, context injection not ready, run control not ready. Language, back of general setting, tools, skills, MCP, hooks, Quick prompts, actions, MCP service, takeover rules execution rules, data masking, about. All of them are not ready. Only model configuration and storage is ready. However, storage is not fully ready yet as well.
+>
+> And the UI is not perfectly fine. There is some slightly glitch for everything, but I think it's not very difficult to fix all of them.
+>
+> Let's talk. Talk to me in Chinese. I want to know where we are right now, actually.
+>
+> Model selector page is ready model added configuration edit page is ready. Chat history page is ready. Custom prompts page is ready.
+>
+> The Add button on the main chart screen is not ready, which means taking photos and adding photos is not ready. And compact version of Model Chooser is not ready Currently, only the detailed version, a bottom sheet.
+
+### 8
+> I suggest we could rewrite the part that is incorrect and upload update the future tasks based on what we have right now.
+>   What do you think? Update a PRD if you want. I don't know how to do it.
+
 ---
 
 ## 一、既定架构与技术选型基线
@@ -87,7 +104,16 @@ flowchart TD
     P3_7 --> P3_8
     P3_8 --> P4_9
     P4_9 --> P4_10
-    P4_10 --> M1
+    P4_10 --> P4_19["PR-19: Markdown"]
+    P4_10 --> P4_20["PR-20: 附件"]
+    P4_10 --> P4_21["PR-21: 紧凑模型选择器"]
+    P4_10 --> P4_22["PR-22: 存储补全"]
+    P4_10 --> P4_23["PR-23: UI glitch 清单"]
+    P4_19 --> M1
+    P4_20 --> M1
+    P4_21 --> M1
+    P4_22 --> M1
+    P4_23 --> M1
     M1 --> P5_11
     M1 --> P5_12
     M1 --> P5_13
@@ -184,25 +210,66 @@ flowchart TD
 
 ### Phase 4：Apple 端 V1 闭环（iOS + macOS 可装机、可聊天、可持久化、有日志）
 
-- [ ] **PR-09** `feat/apple-app-shell` — **SwiftUI Multiplatform 工程骨架 + 日志 & 模型配置**（代码与自动化回归已完成；注：macOS 专属桌面 UI 暂缓、保持基础可编译运行，待 iPhone 真机自签实测最终勾选）
-  - **内容**：新建 `appleApp/`（Xcode Multiplatform App 覆盖 iOS + macOS，Deployment Target iOS 18.0+ / macOS 15.0+），接入 `ZafiroCore.xcframework`；初始化 `OSLog + File` 双写日志并提供设置页日志查看/导出；实现完整 Provider / API Key / 模型参数配置页与远端模型目录拉取并接通 `PR-05` 持久化。（注：macOS 暂缓专属桌面 UI，保留基础可编译运行。）
+- [x] **PR-09** `feat/apple-app-shell` — **SwiftUI Multiplatform 工程骨架 + 日志 & 模型配置**（iOS 真机自签装机、冷重启持久化与日志已验证；macOS 专属桌面 UI 暂缓、保持共享工程可编译）
+  - **内容**：新建 `appleApp/`（Xcode Multiplatform App 覆盖 iOS + macOS，Deployment Target iOS 18.0+ / macOS 15.0+），接入 `ZafiroCore.xcframework`；初始化 `OSLog + File` 双写日志并提供日志查看/导出；实现完整 Provider / API Key / 模型参数配置页与远端模型目录拉取并接通 `PR-05` 持久化。
   - **大致工作量**：2～3 天
   - **验收标准**：
-    - [ ] iOS 真机与 macOS 均可成功安装启动（已完成 iOS Simulator & macOS `xcodebuild` 0 告警构建；macOS 专属桌面 UI 暂缓；待 iPhone 真机自签装机实测）
-    - [x] 配置 API Key 并冷重启 App 后配置完整保留（已完成完整 SwiftUI 模型配置页接通 `AppleSettingsFacade` 持久化，且 `ZafiroCoreSwiftTests` 实盘冷重启测试全绿；待真机手测复验）
-    - [x] 日志同时输出到 Xcode Console 且落盘至沙箱，可在 App 内查看并导出文件（已完成 `OSLog + File` 双写日志页、诊断日志写入、正文阅读与 `ShareLink` 导出，且 `ZafiroCoreSwiftTests` 验证通过；待真机手测复验）
+    - [x] iOS 真机可成功安装启动，macOS 共享目标保持 `xcodebuild` 编译通过
+    - [x] 配置 API Key 并冷重启 App 后配置完整保留
+    - [x] 日志同时输出到 Xcode Console 且落盘至沙箱，可在 App 内查看并导出文件
 
-- [ ] **PR-10** `feat/apple-chat-ui` — **SwiftUI 聊天主界面与对话列表**
-  - **内容**：原生 SwiftUI 实现聊天页与对话列表（iOS 26 / macOS 26 原生 Liquid Glass；iOS 移动端布局 + macOS 侧边栏多窗口/快捷键），接入 `PR-06` Room KMP 持久化与 `PR-07` Agent 状态流。
-  - **大致工作量**：3～5 天
+- [ ] **PR-10** `feat/apple-chat-ui` — **SwiftUI 聊天主界面、对话列表与设置页对齐**（2026-12-26 状态修正：主体已落地在 `feat/apple-app-shell` 分支，提交 `c7c849b1`、`42344cfe`、`a116e64a`、`51d86810`，经 `92b93476` 合并 `fix/apple-settings-history`；尚未拆独立分支提 PR、尚未合入 `feat/kmp`。下列验收按子项逐条勾，不再整包计未完成）
+  - **内容**：以 iOS 原生体验优先（macOS 共享视图保持可编译）实现与 Android 结构同构的 SwiftUI 聊天页。现状为 **Plain Text 全量渲染**（Markdown 已单独立项 `PR-19`）；底部双层展开输入栏已落地；模型快速切换已落地**详细版** Sheet（紧凑版单独立项 `PR-21`）；全屏对话列表已落地；设置/模型配置仅**模型配置全流程**对齐完成，设置页其余项仅有置灰入口（裁决见第五节），存储半成品（单独立项 `PR-22`）。工具卡片 UI 已有（`ChatTurnBlock.tool` → `ActionCardViews`），但 Apple 运行时未注册内置工具，真实对话不出工具卡（归 `PR-11`）。加号附件按钮是空回调（单独立项 `PR-20`）。接入 `PR-06` Room KMP 持久化与 `PR-07` Agent 状态流。详细视觉与例外契约见 `docs/tmp/kmp/UI_SPEC.md`。
+  - **大致工作量**：3～5 天（主体已投入，剩余为子项补齐与验收复验）
   - **验收标准**：
-    - [ ] iOS 真机与 macOS 均可完成多轮流式聊天、Thinking 折叠与 Markdown 渲染
-    - [ ] 支持新建、切换、重命名、删除对话；冷重启后历史记录与消息完整恢复
-    - [ ] 中断生成、错误提示、网络重连等基础异常路径可用
+    - [x] iOS 多轮流式聊天、Thinking 折叠、Safe Zone 顶置滚动、Plain Text 展示（代码落地：`ChatStore` 接 Agent 状态流）
+    - [ ] macOS 共享目标编译通过复验（真机完整复验时一并确认）
+    - [x] 新建、切换、搜索、多选、重命名、删除对话（代码落地：`ConversationsView` / `ConversationsStore`）
+    - [ ] 置顶对话（未见实现）
+    - [ ] 冷重启后历史记录、分支与草稿完整恢复复验
+    - [ ] 中断生成、Steering 插队、错误提示、网络重试等异常路径真机复验
+    - [ ] UI glitch 逐项清理（单独立项 `PR-23` 建清单，不混进本 PR 验收）
+
+### Phase 4 补遗：聊天页与设置页缺口（2026-12-26 按代码实测新增，M1 验收前完成）
+
+- [ ] **PR-19** `feat/apple-markdown` — **Markdown 渲染**
+  - **内容**：聊天正文与文本预览从纯 `Text` 改为 Markdown 渲染（流式增量渲染需防抖、未闭合语法兜底）；代码块、链接、列表、表格按 Claude 原生样式呈现。`TextPreviewSheet` 同步。
+  - **大致工作量**：1～2 天
+  - **验收标准**：
+    - [ ] 流式输出中 Markdown 实时成形、无整段跳闪
+    - [ ] 代码块可横向滚动或换行，长链接不撑破气泡
+
+- [ ] **PR-20** `feat/apple-attachments` — **加号附件（拍照、选图、发文件）**
+  - **内容**：Composer 加号接入系统相册/相机/文件选择，附件草稿预览与删除，发送时写入会话并持久化；历史消息展示真实图片而非仅数量标签（现仅 `imageCount/fileCount` 小标签）。`HomeView.swift:251` 的空回调 `onAttachTap: {}` 需接线到 `ChatStore`。
+  - **大致工作量**：2～3 天
+  - **验收标准**：
+    - [ ] 拍照、从相册选图、选文件三条路径都可发消息
+    - [ ] 冷重启后历史附件仍可查看
+
+- [ ] **PR-21** `feat/apple-compact-model-chooser` — **紧凑版模型选择器**
+  - **内容**：对齐安卓 `ModelChooserStyle.Compact` 与 `HomeConfigPopover`：标题 Chip 点击弹锚点小弹层快速切配置；选择器样式（详细/紧凑）入设置持久化。现 Apple 只有详细版 `ModelSwitchSheet`，标题 `HomeTitleConfigChip` 点击直开详细 Sheet。
+  - **大致工作量**：0.5～1 天
+  - **验收标准**：
+    - [ ] 紧凑模式点击标题弹出快速切换弹层，选中即关
+    - [ ] 样式偏好持久化，冷重启保留
+
+- [ ] **PR-22** `feat/apple-storage-complete` — **存储页补全**
+  - **内容**：现仅日志目录真实计量；工具输出、图片缓存、下载、其他缓存四行写死 `-1`，无清理动作，`dataDir` 未被使用。补真实大小统计与逐项清理（清理前确认弹窗）。
+  - **大致工作量**：0.5～1 天
+  - **验收标准**：
+    - [ ] 五类目录大小均真实计量
+    - [ ] 可逐项清理，清理后数字刷新
+
+- [ ] **PR-23** `fix/apple-ui-glitch-list` — **UI glitch 清单清理**
+  - **内容**：聊天页、设置页、模型配置页、对话列表的小毛病逐项登记（复现步骤、截图、所在页面），修一条勾一条。用户判断每项都不难修，难点在无清单导致反复发现。
+  - **大致工作量**：1～2 天（滚动）
+  - **验收标准**：
+    - [ ] 清单建立且每条有复现与归属页面
+    - [ ] 清单项逐条关闭，不留「顺手再看看」式条目
 
 > [!IMPORTANT]
 > **🎯 里程碑 M1（Apple V1 完整闭环）**
-> 完成 `PR-01` ~ `PR-10` 后，iOS 与 macOS 均已具备“装机可用、流畅聊天、全量持久化、完整日志落盘导出”的核心体验，且 Android 主线零退化。此时可选择先验收合入 `main` 发版，或继续留在 `feat/kmp` 上按需推进 Phase 5 / Phase 6。
+> 完成 `PR-01` ~ `PR-10` 及 Phase 4 补遗 `PR-19` ~ `PR-23` 后，iOS 与 macOS 均已具备“装机可用、流畅聊天、全量持久化、完整日志落盘导出”的核心体验，且 Android 主线零退化。此时可选择先验收合入 `main` 发版，或继续留在 `feat/kmp` 上按需推进 Phase 5 / Phase 6。**2026-12-26 状态：M1 未达成**——PR-10 尚有置顶、冷重启恢复、异常路径复验、macOS 编译复验四项未勾，PR-19 ~ PR-23 尚未完工，PR-10 代码尚未按约定拆分支合入 `feat/kmp`。
 
 ---
 
@@ -211,7 +278,7 @@ flowchart TD
 > 本阶段各 PR 彼此松耦合，按兴趣与 ROI 逐个推进，难做或不适用的端直接不做。
 
 - [ ] **PR-11** `feat/kmp-builtin-tools` — **通用 Built-in Tools 与 Skill 体系同构**
-  - **内容**：同构沙箱文件读写、Web Search / Web Read、记忆、规则与快捷提示词，以及 `SkillFrontmatterParser` / `SkillFileRepository`；SwiftUI 补齐 Tool 卡片与审批弹窗。
+  - **内容**：同构沙箱文件读写、Web Search / Web Read、记忆、规则与快捷提示词，以及 `SkillFrontmatterParser` / `SkillFileRepository`。入口条件（2026-12-26 修正）：工具卡片 UI 已在聊天页落地（tool block → `ActionCardViews`，含 Demo 流式样例），真实缺口是 Apple 运行时注册内置工具——现 `AppleRuntimeSettingsGateway` 的 `listBuiltinToolSettings()` 返回空列表并报「Builtin tools are not registered yet on Apple」；先注册工具让真实对话产生 tool block，再补审批弹窗。
   - **大致工作量**：3～5 天
   - **验收标准**：
     - [ ] iOS 与 macOS 可正常调用通用 Built-in Tools 并展示执行状态与结果
@@ -272,9 +339,37 @@ flowchart TD
 
 ---
 
-## 四、起点建议
+## 四、当前起点（2026-12-26 修正，取代原「起点建议」）
 
-从 **`PR-01` → `PR-02`** 起步：
-1. 先同步 `feat/kmp` 并统一现有 KMP 模块的 Gradle 配置基线；
-2. 紧接着拿最轻、最干净的 `libs:logging`（`PR-02`）跑通第一个真正支持 Apple targets 的 PR；
-3. 全程在本机 macOS + Xcode 环境下开发与验证，每条 PR 完成后直接本地执行 Android/JVM 与 Apple targets 的编译及单测。
+PR-01 ~ PR-09 已完成，PR-10 主体已落地在 `feat/apple-app-shell` 上。当前起点是 Phase 4 补遗（PR-19 ~ PR-23）与 Phase 5 入口裁决，全程在本机 macOS + Xcode 环境下开发与验证，编译及单测本地同步执行，不用后台任务。
+
+动工前三个待确认决策（未定前不要替它们预设答案）：
+1. **置灰设置行去留**：未做前隐藏行（页面不假装完整）还是保留置灰占位对齐安卓全量菜单。
+2. **PR-10 收尾方式**：拆独立分支 `feat/apple-chat-ui` 提 PR 合入 `feat/kmp`（符合本文约定），还是继续叠在 `feat/apple-app-shell` 一次合入。
+3. **下一步顺序**：先补聊天页缺口（PR-19/20/21 + PR-23 清理），还是先做 Phase 5 PR-11 注册工具，或先裁决设置页去留。
+
+## 五、设置页 19 项裁决表
+
+> 实测依据：`SettingsSpec.swift` 中仅模型配置、存储两行 `isEnabled: true` 并有目标页；其余 17 行在 `SettingsView` 中渲染为禁用态（透明度 0.45、无点击）。每项裁决为「做（挂哪个 PR）／延后／Apple 不做（隐藏行）」，下表未标建议的均为**待确认**。
+
+| 分组 | 项 | 当前状态 | 归属 / 裁决 |
+| :--- | :--- | :--- | :--- |
+| 模型 | 模型配置 | 已落地 | PR-09/10 完成 |
+| 模型 | 记忆 | 置灰 | 待裁决（候选挂 PR-11「记忆」同构） |
+| 模型 | 上下文注入 | 置灰 | 待裁决 |
+| 模型 | 运行控制 | 置灰 | 待裁决 |
+| 通用 | 外观 | 置灰 | 待裁决；Apple 现无独立「语言」行，语言归外观还是通用设置待定 |
+| 通用 | 备份 | 置灰 | 待裁决 |
+| 通用 | 通用设置 | 置灰 | 待裁决 |
+| 能力 | 工具 | 置灰 | 待裁决（候选挂 PR-11，运行时工具注册） |
+| 能力 | 技能 | 置灰 | 待裁决（候选挂 PR-11，Skill 同构） |
+| 能力 | MCP | 置灰 | 待裁决（候选挂 PR-12，MCP Client 同构） |
+| 能力 | Hooks | 置灰 | 待裁决 |
+| 扩展 | 快捷提示词 | 置灰 | 待裁决；注意与已落地的「自定义提示词（系统提示词编辑，`PromptEditorView`）」不是一回事 |
+| 扩展 | 动作 | 置灰 | 待裁决 |
+| 扩展 | MCP 服务 | 置灰 | 待裁决；先确认其在 Apple 端的定位（客户端调用之外的服务端能力） |
+| 规则 | 接管规则 | 置灰 | 待裁决；先确认与 Apple 能力的关系，PRD 此前未定义 |
+| 规则 | 执行规则 | 置灰 | 待裁决 |
+| 规则 | 数据脱敏 | 置灰 | 待裁决；内核 `masking` 已在 PR-07 同构范围内，缺的是设置入口 |
+| 应用 | 存储 | 可进、半成品 | PR-22 补全 |
+| 应用 | 关于 | 置灰 | 待裁决 |
