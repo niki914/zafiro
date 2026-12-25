@@ -97,6 +97,37 @@ class AppleSettingsFacadeTest {
         }
     }
 
+    @Test
+    fun updateConfigModelAndThinkingLevelPersistAndIgnoreUnknownTarget() = runTest {
+        val facade = AppleSettingsFacade(ConfigStore(platformFileSystem(tempDir)))
+        facade.upsertLlmConfig(sampleConfig(id = "first", provider = "openai", model = "gpt-5", apiKey = "k1"), activate = true)
+
+        facade.updateConfigModel(configId = "missing", modelId = "gpt-5-mini", nowMs = 10L)
+        facade.updateConfigModel(configId = "first", modelId = "  ", nowMs = 10L)
+        val afterModel = facade.updateConfigModel(configId = "first", modelId = "gpt-5.4", nowMs = 100L)
+        val afterThinking = facade.updateThinkingLevel(configId = "first", wireValue = "high", nowMs = 200L)
+
+        assertEquals("gpt-5.4", afterModel.activeConfig()?.model)
+        assertEquals("high", afterThinking.activeConfig()?.thinkingLevel)
+        val reloaded = AppleSettingsFacade(ConfigStore(platformFileSystem(tempDir))).loadLlmConfigs()
+        assertEquals("gpt-5.4", reloaded.activeConfig()?.model)
+        assertEquals("high", reloaded.activeConfig()?.thinkingLevel)
+    }
+
+    @Test
+    fun setConversationPinnedDeduplicatesAndRemovesOnUnpin() = runTest {
+        val facade = AppleSettingsFacade(ConfigStore(platformFileSystem(tempDir)))
+        facade.setConversationPinned(conversationId = "conv-1", pinned = true, nowMs = 100L)
+        facade.setConversationPinned(conversationId = "conv-2", pinned = true, nowMs = 200L)
+        val repinned = facade.setConversationPinned(conversationId = "conv-1", pinned = true, nowMs = 300L)
+
+        assertEquals(listOf("conv-2", "conv-1"), repinned.pinnedConversations.map { it.id })
+        assertEquals(300L, repinned.pinnedConversations.last().pinnedAt)
+
+        val unpinned = facade.setConversationPinned(conversationId = "conv-1", pinned = false)
+        assertEquals(listOf("conv-2"), unpinned.pinnedConversations.map { it.id })
+    }
+
     private fun sampleConfig(
         id: String,
         provider: String,
