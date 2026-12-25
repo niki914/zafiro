@@ -21,7 +21,7 @@ struct RootShellView: View {
                 set: { homeStore.send(.setNavigationPath($0)) }
             )
         ) {
-            HomeView(store: homeStore)
+            HomeView(homeStore: homeStore, chatStore: container.chatStore)
                 .navigationDestination(for: RootRoute.self) { route in
                     switch route {
                     case .settings:

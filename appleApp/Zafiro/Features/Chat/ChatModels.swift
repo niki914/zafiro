@@ -1,0 +1,395 @@
+import Foundation
+@preconcurrency import ZafiroCore
+
+struct ChatConfigOption: Identifiable, Equatable, Hashable, Sendable {
+    let id: String
+    let name: String
+    let provider: String
+    let model: String
+    let protocolId: String
+    let thinkingLevel: String
+    let availableModels: [AvailableModelEntry]
+
+    var displayName: String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { return trimmed }
+        let providerName = ProviderPresetItem.displayName(for: provider)
+        if !providerName.isEmpty { return providerName }
+        return String(localized: "home.active_model.unnamed")
+    }
+
+    var selectableModels: [AvailableModelEntry] {
+        var result: [AvailableModelEntry] = []
+        var seen: Set<String> = []
+        let trimmedCurrent = model.trimmingCharacters(in: .whitespacesAndNewlines)
+        for entry in availableModels {
+            let trimmed = entry.id.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, seen.insert(trimmed).inserted else { continue }
+            result.append(AvailableModelEntry(id: trimmed, isRemote: entry.isRemote))
+        }
+        if !trimmedCurrent.isEmpty && seen.insert(trimmedCurrent).inserted {
+            result.insert(AvailableModelEntry(id: trimmedCurrent, isRemote: false), at: 0)
+        }
+        return result
+    }
+
+    init(config: SavedLlmConfig) {
+        self.id = config.id
+        self.name = config.name
+        self.provider = config.provider
+        self.model = config.model
+        self.protocolId = config.protocol
+        self.thinkingLevel = config.thinkingLevel
+        self.availableModels = config.availableModels.map(AvailableModelEntry.init(item:))
+    }
+
+    init(
+        id: String,
+        name: String,
+        provider: String,
+        model: String,
+        protocolId: String,
+        thinkingLevel: String,
+        availableModels: [AvailableModelEntry]
+    ) {
+        self.id = id
+        self.name = name
+        self.provider = provider
+        self.model = model
+        self.protocolId = protocolId
+        self.thinkingLevel = thinkingLevel
+        self.availableModels = availableModels
+    }
+}
+
+enum ChatActionSource: Equatable, Hashable, Sendable {
+    case user
+    case agent
+}
+
+enum ChatComposerSendMode: Equatable, Hashable, Sendable {
+    case send
+    case stop
+    case steer
+}
+
+enum ChatToolState: Equatable, Hashable, Sendable {
+    case running
+    case succeeded
+    case failed
+}
+
+struct ChatTurnBranch: Equatable, Hashable, Sendable {
+    let current: Int
+    let total: Int
+    let variantConversationIds: [String]
+}
+
+struct ChatPendingSteering: Equatable, Hashable, Sendable {
+    let text: String
+    let imageCount: Int
+    let fileCount: Int
+
+    var isEmpty: Bool {
+        text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && imageCount == 0 && fileCount == 0
+    }
+}
+
+struct ChatErrorDisplay: Equatable, Hashable, Sendable {
+    let titleKey: String
+    let bodyKey: String?
+    let rawDetail: String?
+    let isMonospace: Bool
+}
+
+enum ChatTurnBlock: Identifiable, Equatable, Hashable, Sendable {
+    case text(id: String, text: String)
+    case thinking(id: String, text: String, isComplete: Bool)
+    case tool(
+        id: String,
+        name: String,
+        label: String,
+        state: ChatToolState,
+        argumentsJson: String?,
+        resultText: String?,
+        failedReason: String?
+    )
+    case error(id: String, display: ChatErrorDisplay)
+    case retrying(id: String, attempt: Int, maxAttempts: Int, reason: String)
+
+    var id: String {
+        switch self {
+        case .text(let id, _),
+             .thinking(let id, _, _),
+             .tool(let id, _, _, _, _, _, _),
+             .error(let id, _),
+             .retrying(let id, _, _, _):
+            return id
+        }
+    }
+
+    var isVisible: Bool {
+        switch self {
+        case .text(_, let text):
+            return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .thinking, .tool, .error, .retrying:
+            return true
+        }
+    }
+}
+
+struct ChatTurn: Identifiable, Equatable, Hashable, Sendable {
+    let id: Int
+    let turnKey: String
+    let userText: String
+    let imageCount: Int
+    let fileCount: Int
+    let blocks: [ChatTurnBlock]
+    let isCompactedDivider: Bool
+    let isCompacting: Bool
+
+    var allAssistantText: String {
+        blocks.compactMap { block in
+            if case .text(_, let text) = block, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return text
+            }
+            return nil
+        }.joined(separator: "\n\n")
+    }
+}
+
+struct ChatTextPreviewTarget: Identifiable, Equatable, Sendable {
+    let id = UUID()
+    let titleKey: String
+    let content: String
+}
+
+enum ChatUserBubblePosition: Equatable, Hashable, Sendable {
+    case single
+    case groupFirst
+    case groupMid
+    case groupLast
+}
+
+enum ChatTurnGrouping {
+    private static func isUserOnly(_ turn: ChatTurn) -> Bool {
+        !turn.isCompactedDivider && turn.blocks.isEmpty && !turn.userText.isEmpty
+    }
+
+    static func bubblePosition(in turns: [ChatTurn], at index: Int) -> ChatUserBubblePosition {
+        guard turns.indices.contains(index), !turns[index].isCompactedDivider else {
+            return .single
+        }
+        let prevJoins = index > 0 && isUserOnly(turns[index - 1])
+        let nextJoins = isUserOnly(turns[index]) &&
+            index + 1 < turns.count &&
+            !turns[index + 1].isCompactedDivider &&
+            !turns[index + 1].userText.isEmpty
+        switch (prevJoins, nextJoins) {
+        case (false, false):
+            return .single
+        case (false, true):
+            return .groupFirst
+        case (true, true):
+            return .groupMid
+        case (true, false):
+            return .groupLast
+        }
+    }
+
+    static func userGroupTailIndex(in turns: [ChatTurn], at index: Int) -> Int {
+        var cursor = index
+        while cursor + 1 < turns.count &&
+                isUserOnly(turns[cursor]) &&
+                !turns[cursor + 1].isCompactedDivider &&
+                !turns[cursor + 1].userText.isEmpty {
+            cursor += 1
+        }
+        return cursor
+    }
+
+    static func userGroupText(in turns: [ChatTurn], at index: Int) -> String {
+        var start = index
+        while start > 0 && isUserOnly(turns[start - 1]) {
+            start -= 1
+        }
+        let end = userGroupTailIndex(in: turns, at: index)
+        return turns[start...end]
+            .map(\.userText)
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n")
+    }
+}
+
+enum ChatConversationMapper {
+    static func mapTurns(from conversation: Conversation, chatHelper: AppleChatHelper) -> [ChatTurn] {
+        conversation.turns.enumerated().map { index, turn in
+            let rawTurnKey = chatHelper.turnId(turn: turn)
+            let turnKey = rawTurnKey.isEmpty ? "t\(index)" : rawTurnKey
+            let mappedBlocks: [ChatTurnBlock] = turn.blocks.enumerated().map { blockIndex, block in
+                let fallbackId = "\(turnKey):\(blockIndex)"
+                switch onEnum(of: block) {
+                case .text(let textBlock):
+                    return .text(id: textBlock.id.isEmpty ? fallbackId : textBlock.id, text: textBlock.text)
+                case .thinking(let thinkingBlock):
+                    return .thinking(
+                        id: thinkingBlock.id.isEmpty ? fallbackId : thinkingBlock.id,
+                        text: thinkingBlock.text,
+                        isComplete: thinkingBlock.isComplete
+                    )
+                case .tool(let toolBlock):
+                    let invocation = toolBlock.invocation
+                    let state: ChatToolState
+                    let resultText: String?
+                    let failedReason: String?
+                    if let outcome = toolBlock.outcome {
+                        switch onEnum(of: outcome) {
+                        case .succeeded(let succeeded):
+                            state = .succeeded
+                            resultText = succeeded.resultText
+                            failedReason = nil
+                        case .failed(let failed):
+                            state = .failed
+                            resultText = failed.resultText
+                            failedReason = failed.message
+                        }
+                    } else {
+                        state = .running
+                        resultText = nil
+                        failedReason = nil
+                    }
+                    let displayLabel = invocation.label.trimmingCharacters(in: .whitespacesAndNewlines)
+                    return .tool(
+                        id: toolBlock.id.isEmpty ? fallbackId : toolBlock.id,
+                        name: invocation.name,
+                        label: displayLabel.isEmpty ? invocation.name : displayLabel,
+                        state: state,
+                        argumentsJson: invocation.argumentsJson,
+                        resultText: resultText,
+                        failedReason: failedReason
+                    )
+                case .failure(let failureBlock):
+                    let display = mapError(
+                        code: failureBlock.code,
+                        message: failureBlock.message,
+                        attempts: failureBlock.attempts?.intValue
+                    )
+                    return .error(
+                        id: failureBlock.id.isEmpty ? fallbackId : failureBlock.id,
+                        display: display
+                    )
+                case .retrying(let retryingBlock):
+                    return .retrying(
+                        id: retryingBlock.id.isEmpty ? fallbackId : retryingBlock.id,
+                        attempt: Int(retryingBlock.attempt),
+                        maxAttempts: Int(retryingBlock.maxAttempts),
+                        reason: retryingBlock.reason
+                    )
+                }
+            }
+
+            return ChatTurn(
+                id: index,
+                turnKey: turnKey,
+                userText: turn.userText,
+                imageCount: turn.images.count,
+                fileCount: turn.files.count,
+                blocks: mappedBlocks,
+                isCompactedDivider: turn.isCompactedDivider,
+                isCompacting: turn.isCompacting
+            )
+        }
+    }
+
+    static func mapError(
+        code: TurnFailureCode?,
+        message: String?,
+        attempts: Int?
+    ) -> ChatErrorDisplay {
+        let trimmedMessage = message?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let formattedDetail = prettyPrintIfJson(trimmedMessage)
+        let isMonospace = formattedDetail.map {
+            $0.contains("\n") || $0.hasPrefix("{") || $0.hasPrefix("[")
+        } ?? false
+
+        switch code {
+        case .configRequired:
+            return ChatErrorDisplay(
+                titleKey: "chat.error.config_required.title",
+                bodyKey: "chat.error.config_required.body",
+                rawDetail: nil,
+                isMonospace: false
+            )
+        case .retryExhausted where attempts != nil:
+            return ChatErrorDisplay(
+                titleKey: "chat.error.retry_exhausted.title",
+                bodyKey: formattedDetail == nil ? "chat.error.retry_body" : nil,
+                rawDetail: formattedDetail,
+                isMonospace: isMonospace
+            )
+        case .auth, .quota, .rateLimit, .overloaded, .transport, .parse, .retryExhausted:
+            return ChatErrorDisplay(
+                titleKey: "chat.error.network.title",
+                bodyKey: formattedDetail == nil ? "chat.error.retry_body" : nil,
+                rawDetail: formattedDetail,
+                isMonospace: isMonospace
+            )
+        case .idleTimeout:
+            return ChatErrorDisplay(
+                titleKey: "chat.error.idle_timeout.title",
+                bodyKey: formattedDetail == nil ? "chat.error.retry_body" : nil,
+                rawDetail: formattedDetail,
+                isMonospace: isMonospace
+            )
+        case .outputTruncated:
+            return ChatErrorDisplay(
+                titleKey: "chat.error.output_truncated.title",
+                bodyKey: "chat.error.output_truncated.body",
+                rawDetail: nil,
+                isMonospace: false
+            )
+        case .repetition:
+            return ChatErrorDisplay(
+                titleKey: "chat.error.repetition.title",
+                bodyKey: "chat.error.repetition.body",
+                rawDetail: nil,
+                isMonospace: false
+            )
+        case .hookFailed, .toolExecutionFailed, .none:
+            return ChatErrorDisplay(
+                titleKey: "chat.error.internal.title",
+                bodyKey: formattedDetail == nil ? "chat.error.retry_body" : nil,
+                rawDetail: formattedDetail,
+                isMonospace: isMonospace
+            )
+        }
+    }
+
+    static func thinkingPreview(of text: String, maxLength: Int = 60) -> String? {
+        let collapsed = text
+            .replacingOccurrences(of: "\r\n", with: " ")
+            .replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !collapsed.isEmpty else { return nil }
+        if collapsed.count <= maxLength {
+            return collapsed
+        }
+        return String(collapsed.prefix(maxLength)) + "…"
+    }
+
+    private static func prettyPrintIfJson(_ raw: String?) -> String? {
+        guard let raw, !raw.isEmpty else { return nil }
+        guard raw.hasPrefix("{") || raw.hasPrefix("["),
+              let data = raw.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data),
+              let prettyData = try? JSONSerialization.data(
+                  withJSONObject: object,
+                  options: [.prettyPrinted, .sortedKeys]
+              ),
+              let pretty = String(data: prettyData, encoding: .utf8)
+        else {
+            return raw
+        }
+        return pretty
+    }
+}

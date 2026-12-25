@@ -52,6 +52,7 @@ final class AppContainer {
     private let runtimeBox: RuntimeBox
 
     let homeStore: HomeStore
+    let chatStore: ChatStore
     let settingsStore: SettingsStore
     let modelSettingsStore: ModelSettingsStore
     let logsStore: LogsStore
@@ -84,18 +85,30 @@ final class AppContainer {
             message: "Zafiro Apple runtime started (subsystem=\(subsystem), debug=\(isDebugBuild))"
         )
 
-        let homeStore = HomeStore(runtime: startedRuntime)
+        let homeStore = HomeStore()
         let settingsStore = SettingsStore(runtime: startedRuntime)
-        self.homeStore = homeStore
-        self.settingsStore = settingsStore
-        self.logsStore = LogsStore(logsFacade: startedRuntime.logs)
-        self.modelSettingsStore = ModelSettingsStore(
+        weak var modelSettingsStoreRef: ModelSettingsStore?
+        let chatStore = ChatStore(
             runtime: startedRuntime,
-            onConfigsChanged: {
-                homeStore.send(.refreshActiveModel)
-                settingsStore.send(.refresh)
+            onConfigsMutated: { [weak settingsStore] in
+                settingsStore?.send(.refresh)
+                modelSettingsStoreRef?.send(.refresh)
             }
         )
+        let modelSettingsStore = ModelSettingsStore(
+            runtime: startedRuntime,
+            onConfigsChanged: { [weak chatStore, weak settingsStore] in
+                chatStore?.send(.refreshConfigs)
+                settingsStore?.send(.refresh)
+            }
+        )
+        modelSettingsStoreRef = modelSettingsStore
+
+        self.homeStore = homeStore
+        self.chatStore = chatStore
+        self.settingsStore = settingsStore
+        self.logsStore = LogsStore(logsFacade: startedRuntime.logs)
+        self.modelSettingsStore = modelSettingsStore
     }
 
     func makeModelConfigDetailStore(
@@ -113,12 +126,13 @@ final class AppContainer {
     }
 
     func notifyModelConfigsChanged() {
-        homeStore.send(.refreshActiveModel)
+        chatStore.send(.refreshConfigs)
         settingsStore.send(.refresh)
         modelSettingsStore.send(.refresh)
     }
 
     func shutdown() {
+        chatStore.shutdown()
         runtimeBox.close()
     }
 }
