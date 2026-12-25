@@ -17,7 +17,7 @@ enum TurnLayoutDimensions {
     static let blockContainerPadY: CGFloat = 12
     static let blockIconDot: CGFloat = 24
     static let blockRowGap: CGFloat = 8
-    static let blockRowIcon: CGFloat = 12
+    static let blockRowIcon: CGFloat = 13
     static let blockContentInset: CGFloat = blockHeaderInsetExpanded + blockIconDot / 2
     static let commandPanelPadX: CGFloat = 12
     static let commandRowPadOuter: CGFloat = 6
@@ -118,59 +118,55 @@ struct UserMessageBubbleView: View {
     var body: some View {
         let shape = UnevenRoundedRectangle(cornerRadii: cornerRadii, style: .continuous)
 
-        HStack(spacing: 0) {
-            Spacer(minLength: 0)
-
-            Text(text)
-                .font(.body)
-                .foregroundStyle(.white)
-                .multilineTextAlignment(.leading)
-                .lineLimit(maxLines)
-                .truncationMode(.tail)
-                .textSelection(.enabled)
-                .onGeometryChange(for: CGFloat.self) { proxy in
-                    round(proxy.size.height)
-                } action: { _, newHeight in
-                    visibleTextHeight = newHeight
+        Text(text)
+            .font(.body)
+            .foregroundStyle(.white)
+            .multilineTextAlignment(.leading)
+            .lineLimit(maxLines)
+            .truncationMode(.tail)
+            .textSelection(.enabled)
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                round(proxy.size.height)
+            } action: { _, newHeight in
+                visibleTextHeight = newHeight
+            }
+            .background {
+                if isHeightCapped {
+                    Text(text)
+                        .font(.body)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .hidden()
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                        .onGeometryChange(for: CGFloat.self) { proxy in
+                            round(proxy.size.height)
+                        } action: { _, newHeight in
+                            fullTextHeight = newHeight
+                        }
                 }
-                .background {
-                    if isHeightCapped {
-                        Text(text)
-                            .font(.body)
-                            .multilineTextAlignment(.leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .hidden()
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                            .onGeometryChange(for: CGFloat.self) { proxy in
-                                round(proxy.size.height)
-                            } action: { _, newHeight in
-                                fullTextHeight = newHeight
-                            }
-                    }
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 12)
+            .overlay(alignment: .bottomTrailing) {
+                if hasVisualOverflow {
+                    overflowFadeAndViewButton
                 }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 12)
-                .overlay(alignment: .bottomTrailing) {
-                    if hasVisualOverflow {
-                        overflowFadeAndViewButton
-                    }
+            }
+            .background(bubbleColor, in: shape)
+            .clipShape(shape)
+            .background(alignment: .bottomTrailing) {
+                if hasTail {
+                    UserBubbleTailShape()
+                        .fill(bubbleColor)
+                        .frame(width: 5, height: 8)
+                        .offset(x: 4.5)
                 }
-                .frame(maxWidth: maxWidth > 0 ? maxWidth : nil, alignment: .trailing)
-                .background(bubbleColor, in: shape)
-                .clipShape(shape)
-                .background(alignment: .bottomTrailing) {
-                    if hasTail {
-                        UserBubbleTailShape()
-                            .fill(bubbleColor)
-                            .frame(width: 5, height: 8)
-                            .offset(x: 4.5)
-                    }
-                }
-                .contentShape(shape)
-                .onTapGesture(perform: onTap)
-        }
-        .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .contentShape(shape)
+            .onTapGesture(perform: onTap)
+            .frame(maxWidth: maxWidth > 0 ? maxWidth : nil, alignment: .trailing)
+            .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     private var overflowFadeAndViewButton: some View {

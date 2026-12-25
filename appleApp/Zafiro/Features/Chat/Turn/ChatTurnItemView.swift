@@ -142,8 +142,12 @@ struct ChatTurnItemView: View {
                         onTap: {
                             onContentTap()
                             if !slot.alwaysShowActions && slot.userGroupTappable {
-                                withAnimation(.snappy(duration: 0.2)) {
+                                if reduceMotion {
                                     onToggleActionRow(slot.userGroupTailTurnId, .user)
+                                } else {
+                                    withAnimation(.snappy(duration: 0.22)) {
+                                        onToggleActionRow(slot.userGroupTailTurnId, .user)
+                                    }
                                 }
                             }
                         },
@@ -171,10 +175,11 @@ struct ChatTurnItemView: View {
                         onSwitchBranch: { _ in }
                     )
                 }
-                .transition(.opacity)
+                .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: showUserRow)
     }
 
     @ViewBuilder
@@ -214,10 +219,11 @@ struct ChatTurnItemView: View {
                         onSwitchBranch: { delta in onSwitchBranch(turn.id, delta) }
                     )
                 }
-                .transition(.opacity)
+                .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: showAgentRow)
     }
 
     @ViewBuilder
@@ -235,14 +241,20 @@ struct ChatTurnItemView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .textSelection(.enabled)
                 .contentShape(Rectangle())
-                .onTapGesture {
-                    onContentTap()
-                    if !slot.alwaysShowActions && canToggleAgentAction {
-                        withAnimation(.snappy(duration: 0.2)) {
-                            onToggleActionRow(turnId, .agent)
+                .simultaneousGesture(
+                    TapGesture().onEnded {
+                        onContentTap()
+                        if !slot.alwaysShowActions && canToggleAgentAction {
+                            if reduceMotion {
+                                onToggleActionRow(turnId, .agent)
+                            } else {
+                                withAnimation(.snappy(duration: 0.22)) {
+                                    onToggleActionRow(turnId, .agent)
+                                }
+                            }
                         }
                     }
-                }
+                )
 
         case .step(_, let action):
             StandaloneActionCardView(

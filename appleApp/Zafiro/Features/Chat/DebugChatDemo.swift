@@ -149,7 +149,7 @@ enum DebugChatDemo {
                     ),
                     .text(
                         id: "demo_t5_text",
-                        text: "Tap any user bubble or assistant message to reveal its action row (`alwaysShowMessageActions` defaults to `false`). Tap any copy icon to verify the in-place checkmark + haptic feedback with zero Android-style Toast."
+                        text: "Message action rows default to always visible (`alwaysShowMessageActions = true`), and when toggled off in settings, tapping any user bubble or assistant message reveals its action row cleanly. Tapping any copy icon triggers haptic feedback with a static copy icon."
                     ),
                 ],
                 isCompactedDivider: false,
@@ -187,7 +187,7 @@ enum DebugChatDemo {
         "Additional streaming lines to verify overflow follow-bottom behavior across all iPhone and iPad viewport heights:\n",
         "1. Historical turns are backed by per-turn `@Observable` `ChatTurnSlot` instances, so streaming tokens into this turn never triggers body re-evaluation on previous turns.\n",
         "2. User bubbles render in iOS deep blue (`#007AFF` light / `#0A84FF` dark) with crisp white text, 82% max width, grouped corner radii, and a 35% height cap.\n",
-        "3. Every copy control provides native in-place checkmark + haptic feedback — zero Android-style floating Toast anywhere in the app.\n\n",
+        "3. Every copy control triggers crisp haptic feedback with a static copy icon.\n\n",
         "Streaming demo complete."
     ]
 }
@@ -228,7 +228,7 @@ private struct StaticChatPreviewHost: View {
                 pendingSteering: nil,
                 isGeneratingThisTurn: false,
                 isGeneratingAny: false,
-                alwaysShowActions: false,
+                alwaysShowActions: true,
                 alwaysShowDetailed: false,
                 showUserActionRow: expandedTurnId == turn.id && expandedSource == .user,
                 showAgentActionRow: expandedTurnId == turn.id && expandedSource == .agent,

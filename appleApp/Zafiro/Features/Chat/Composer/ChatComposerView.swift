@@ -1,9 +1,16 @@
 import SwiftUI
 
+enum ComposerMotion {
+    static func expansionAnimation(reduceMotion: Bool) -> Animation? {
+        reduceMotion ? nil : .spring(duration: 0.28, bounce: 0.0)
+    }
+}
+
 struct ChatComposerView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @Binding var text: String
+    @Binding var isExpanded: Bool
     let sendMode: ChatComposerSendMode
     let contextProgress: Double?
     let isDisabled: Bool
@@ -15,15 +22,15 @@ struct ChatComposerView: View {
     @State private var expandedLatch = false
     @State private var composerContentWidth: CGFloat = 0
     @State private var measuredSingleLineWidth: CGFloat = 0
-    @State private var measuredFieldHeight: CGFloat = 0
-    @State private var singleLineTextHeight: CGFloat = 0
 
-    private let buttonDiameter: CGFloat = 38
-    private let horizontalSpacing: CGFloat = 8
+    private let buttonDiameter: CGFloat = 44
+    private let horizontalSpacing: CGFloat = 10
+    private let verticalSpacing: CGFloat = 10
+    private let expandedTopPadding: CGFloat = 4
     private let textFieldInsetAllowance: CGFloat = 12
     private let collapseHysteresis: CGFloat = 16
 
-    private var isExpanded: Bool {
+    private var resolvedExpanded: Bool {
         text.contains("\n") || expandedLatch
     }
 
@@ -37,16 +44,47 @@ struct ChatComposerView: View {
 
     private var singleLineSample: String {
         guard !text.isEmpty else { return "" }
-        let capped = text.count > 200 ? String(text.prefix(200)) : text
+        let capped = text.count > 240 ? String(text.prefix(240)) : text
         return capped.replacingOccurrences(of: "\n", with: " ")
     }
 
     private var expansionAnimation: Animation? {
-        reduceMotion ? nil : .spring(duration: 0.28, bounce: 0.0)
+        ComposerMotion.expansionAnimation(reduceMotion: reduceMotion)
+    }
+
+    private var textFieldBinding: Binding<String> {
+        Binding(
+            get: { text },
+            set: { newValue in
+                let oldNewlines = Self.newlineCount(text)
+                let newNewlines = Self.newlineCount(newValue)
+                if newValue.isEmpty {
+                    measuredSingleLineWidth = 0
+                    applyExpansionTransition(
+                        nextLatch: false,
+                        textAfterChange: newValue,
+                        animate: true
+                    ) {
+                        text = newValue
+                    }
+                } else if oldNewlines != newNewlines {
+                    applyExpansionTransition(
+                        nextLatch: expandedLatch,
+                        textAfterChange: newValue,
+                        animate: true
+                    ) {
+                        text = newValue
+                    }
+                } else {
+                    text = newValue
+                }
+            }
+        )
     }
 
     init(
         text: Binding<String>,
+        isExpanded: Binding<Bool> = .constant(false),
         sendMode: ChatComposerSendMode,
         contextProgress: Double?,
         isDisabled: Bool,
@@ -56,6 +94,7 @@ struct ChatComposerView: View {
         onStopTap: @escaping () -> Void
     ) {
         self._text = text
+        self._isExpanded = isExpanded
         self.sendMode = sendMode
         self.contextProgress = contextProgress
         self.isDisabled = isDisabled
@@ -67,24 +106,38 @@ struct ChatComposerView: View {
 
     var body: some View {
         composerSurface
-            .animation(expansionAnimation, value: isExpanded)
+            .animation(expansionAnimation, value: resolvedExpanded)
             .background(textWidthMeasurementProbe)
             .onChange(of: text) { _, newValue in
                 if newValue.isEmpty {
-                    measuredSingleLineWidth = 0
+                    if measuredSingleLineWidth != 0 {
+                        measuredSingleLineWidth = 0
+                    }
+                    applyExpansionTransition(
+                        nextLatch: false,
+                        textAfterChange: newValue,
+                        animate: true
+                    )
+                } else {
+                    evaluateExpansionLatch(for: newValue)
                 }
-                evaluateExpansionLatch()
+            }
+            .onAppear {
+                let initialExpanded = resolvedExpanded
+                if isExpanded != initialExpanded {
+                    isExpanded = initialExpanded
+                }
             }
     }
 
     @ViewBuilder
     private var composerSurface: some View {
-        let cornerRadius: CGFloat = isExpanded ? 24 : 28
+        let cornerRadius: CGFloat = resolvedExpanded ? 26 : 32
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
 
         let paddedContent = composerContent
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
 
         if #available(iOS 26.0, macOS 26.0, *) {
             paddedContent
@@ -98,10 +151,10 @@ struct ChatComposerView: View {
 
     private var composerContent: some View {
         ComposerExpandingLayout(
-            isExpanded: isExpanded,
+            isExpanded: resolvedExpanded,
             horizontalSpacing: horizontalSpacing,
-            verticalSpacing: 8,
-            expandedTopPadding: 4,
+            verticalSpacing: verticalSpacing,
+            expandedTopPadding: expandedTopPadding,
             compactMinHeight: buttonDiameter
         ) {
             ComposerAttachButton(
@@ -121,16 +174,17 @@ struct ChatComposerView: View {
             )
         }
         .onGeometryChange(for: CGFloat.self) { proxy in
-            proxy.size.width
+            round(proxy.size.width)
         } action: { newWidth in
+            guard newWidth != composerContentWidth else { return }
             composerContentWidth = newWidth
-            evaluateExpansionLatch()
+            evaluateExpansionLatch(for: text)
         }
     }
 
     private var inputField: some View {
         TextField(
-            text: $text,
+            text: textFieldBinding,
             prompt: Text("chat.composer.placeholder"),
             axis: .vertical
         ) {
@@ -141,14 +195,8 @@ struct ChatComposerView: View {
         .font(.body)
         .focused(isFocused)
         .padding(.vertical, 6)
-        .padding(.horizontal, isExpanded ? 4 : 2)
+        .padding(.horizontal, resolvedExpanded ? 4 : 2)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onGeometryChange(for: CGFloat.self) { proxy in
-            proxy.size.height
-        } action: { newHeight in
-            measuredFieldHeight = newHeight
-            evaluateExpansionLatch()
-        }
         #if os(macOS)
         .onSubmit {
             if sendMode != .stop && !isSendButtonDisabled {
@@ -161,76 +209,107 @@ struct ChatComposerView: View {
     private var textWidthMeasurementProbe: some View {
         Color.clear
             .overlay(alignment: .topLeading) {
-                ZStack(alignment: .topLeading) {
-                    Text("Ag")
-                        .font(.body)
-                        .lineLimit(1)
-                        .fixedSize()
-                        .hidden()
-                        .onGeometryChange(for: CGFloat.self) { proxy in
-                            proxy.size.height
-                        } action: { newHeight in
-                            singleLineTextHeight = newHeight
-                        }
-
-                    Text(singleLineSample)
-                        .font(.body)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .hidden()
-                        .onGeometryChange(for: CGFloat.self) { proxy in
-                            proxy.size.width
-                        } action: { newWidth in
-                            measuredSingleLineWidth = newWidth
-                            evaluateExpansionLatch()
-                        }
-                }
+                Text(singleLineSample)
+                    .font(.body)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .hidden()
+                    .onGeometryChange(for: CGFloat.self) { proxy in
+                        round(proxy.size.width)
+                    } action: { newWidth in
+                        guard newWidth != measuredSingleLineWidth else { return }
+                        measuredSingleLineWidth = newWidth
+                        evaluateExpansionLatch(for: text)
+                    }
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
             .clipped()
     }
 
-    private func evaluateExpansionLatch() {
-        if text.isEmpty {
-            setExpandedLatch(false)
+    private func evaluateExpansionLatch(for currentText: String) {
+        if currentText.isEmpty {
+            applyExpansionTransition(
+                nextLatch: false,
+                textAfterChange: currentText,
+                animate: true
+            )
             return
         }
 
-        let effectiveCompactWidth = max(0, compactInputWidth - textFieldInsetAllowance)
-        guard effectiveCompactWidth > 0 else { return }
+        let expandThreshold = max(0, compactInputWidth - textFieldInsetAllowance)
+        guard expandThreshold > 0 else {
+            syncExternalExpandedState(for: currentText)
+            return
+        }
 
+        let collapseThreshold = max(0, expandThreshold - collapseHysteresis)
+        let nextLatch: Bool
         if !expandedLatch {
-            let exceedsCompactWidth = measuredSingleLineWidth > effectiveCompactWidth
-            let wrappedMultipleLines = !text.contains("\n")
-                && singleLineTextHeight > 0
-                && measuredFieldHeight > singleLineTextHeight * 1.45 + 12
-            if exceedsCompactWidth || wrappedMultipleLines {
-                setExpandedLatch(true)
+            nextLatch = measuredSingleLineWidth > expandThreshold
+        } else if measuredSingleLineWidth > 0 && measuredSingleLineWidth <= collapseThreshold {
+            nextLatch = false
+        } else {
+            nextLatch = true
+        }
+
+        applyExpansionTransition(
+            nextLatch: nextLatch,
+            textAfterChange: currentText,
+            animate: true
+        )
+    }
+
+    private func syncExternalExpandedState(for currentText: String) {
+        let nextExpanded = currentText.contains("\n") || expandedLatch
+        guard isExpanded != nextExpanded else { return }
+        applyExpansionTransition(
+            nextLatch: expandedLatch,
+            textAfterChange: currentText,
+            animate: true
+        )
+    }
+
+    private func applyExpansionTransition(
+        nextLatch: Bool,
+        textAfterChange: String,
+        animate: Bool,
+        additionalMutation: (() -> Void)? = nil
+    ) {
+        let nextExpanded = textAfterChange.contains("\n") || nextLatch
+        let hasStateChange = expandedLatch != nextLatch || isExpanded != nextExpanded
+        guard hasStateChange || additionalMutation != nil else { return }
+
+        let perform = {
+            additionalMutation?()
+            if expandedLatch != nextLatch {
+                expandedLatch = nextLatch
             }
-        } else if !text.contains("\n") {
-            let fitsWithHysteresis = measuredSingleLineWidth > 0
-                && measuredSingleLineWidth <= effectiveCompactWidth - collapseHysteresis
-            if fitsWithHysteresis {
-                setExpandedLatch(false)
+            if isExpanded != nextExpanded {
+                isExpanded = nextExpanded
             }
+        }
+        if animate, let expansionAnimation {
+            withAnimation(expansionAnimation) {
+                perform()
+            }
+        } else {
+            perform()
         }
     }
 
-    private func setExpandedLatch(_ nextValue: Bool) {
-        guard expandedLatch != nextValue else { return }
-        if let expansionAnimation {
-            withAnimation(expansionAnimation) {
-                expandedLatch = nextValue
-            }
-        } else {
-            expandedLatch = nextValue
+    private static func newlineCount(_ value: String) -> Int {
+        var count = 0
+        for byte in value.utf8 where byte == UInt8(ascii: "\n") {
+            count += 1
         }
+        return count
     }
 }
 
 private struct ChatComposerPreviewHost: View {
     @State var text: String
+    @State private var isExpanded = false
     let sendMode: ChatComposerSendMode
     let contextProgress: Double?
     let isDisabled: Bool
@@ -241,6 +320,7 @@ private struct ChatComposerPreviewHost: View {
             Spacer()
             ChatComposerView(
                 text: $text,
+                isExpanded: $isExpanded,
                 sendMode: sendMode,
                 contextProgress: contextProgress,
                 isDisabled: isDisabled,

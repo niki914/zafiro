@@ -1,5 +1,10 @@
 import Foundation
 
+enum ChatActionIcon: Equatable, Hashable, Sendable {
+    case system(String)
+    case asset(String)
+}
+
 enum ChatActionContainerTone: Equatable, Hashable, Sendable {
     case standard
     case tertiary
@@ -17,7 +22,7 @@ enum ChatActionBody: Equatable, Hashable, Sendable {
 
 struct ChatActionModel: Identifiable, Equatable, Hashable, Sendable {
     let key: String
-    let iconSystemName: String
+    let icon: ChatActionIcon
     let title: String?
     let titleKey: String?
     let subtitlePreview: String?
@@ -35,7 +40,7 @@ struct ChatActionModel: Identifiable, Equatable, Hashable, Sendable {
     func withExpanded(_ expanded: Bool) -> ChatActionModel {
         ChatActionModel(
             key: key,
-            iconSystemName: iconSystemName,
+            icon: icon,
             title: title,
             titleKey: titleKey,
             subtitlePreview: subtitlePreview,
@@ -98,6 +103,19 @@ enum TurnSectionMapper {
         "ssh",
         "execute_python",
         "codemode",
+    ]
+
+    private static let phoneUseTools: Set<String> = [
+        "screen_operation",
+        "screens",
+        "screen_operation_accessibility",
+        "screen_operation_shell",
+    ]
+
+    private static let openTools: Set<String> = [
+        "open",
+        "launch_app",
+        "open_uri",
     ]
 
     static func map(
@@ -180,7 +198,7 @@ enum TurnSectionMapper {
                 currentSteps.append(
                     ChatActionModel(
                         key: actionKey,
-                        iconSystemName: iconSystemName(forTool: name),
+                        icon: icon(forTool: name),
                         title: label.isEmpty ? name : label,
                         titleKey: nil,
                         subtitlePreview: subtitle,
@@ -206,7 +224,7 @@ enum TurnSectionMapper {
                 currentSteps.append(
                     ChatActionModel(
                         key: actionKey,
-                        iconSystemName: "brain.head.profile",
+                        icon: .asset("ThinkingIcon"),
                         title: nil,
                         titleKey: "chat.thinking.title",
                         subtitlePreview: ChatConversationMapper.thinkingPreview(of: text),
@@ -246,7 +264,7 @@ enum TurnSectionMapper {
                         key: actionKey,
                         action: ChatActionModel(
                             key: actionKey,
-                            iconSystemName: "exclamationmark.circle.fill",
+                            icon: .system("exclamationmark.circle"),
                             title: nil,
                             titleKey: display.titleKey,
                             subtitlePreview: nil,
@@ -275,7 +293,7 @@ enum TurnSectionMapper {
                         key: actionKey,
                         action: ChatActionModel(
                             key: actionKey,
-                            iconSystemName: "arrow.clockwise",
+                            icon: .system("arrow.clockwise"),
                             title: nil,
                             titleKey: "chat.retrying.title",
                             subtitlePreview: nil,
@@ -409,20 +427,30 @@ enum TurnSectionMapper {
         return nil
     }
 
-    private static func iconSystemName(forTool name: String) -> String {
-        switch name {
-        case "shell", "ssh":
-            return "terminal"
-        case "execute_python", "codemode", "py_meta_tools":
-            return "chevron.left.forwardslash.chevron.right"
-        case "load_skill":
-            return "book.closed"
-        case "read_file", "write_file", "list_dir", "read_session":
-            return "doc.text"
-        case "web_search", "fetch_url":
-            return "globe"
-        default:
-            return "wrench.and.screwdriver"
+    private static func icon(forTool name: String) -> ChatActionIcon {
+        if phoneUseTools.contains(name) || name == "screenshot" {
+            return .system("iphone")
         }
+        if openTools.contains(name) {
+            return .system("arrow.up.right.square")
+        }
+        if name.localizedCaseInsensitiveContains("python") {
+            return .asset("PythonLogo")
+        }
+        if name == "codemode"
+            || name.localizedCaseInsensitiveContains("shell")
+            || name.localizedCaseInsensitiveContains("ssh") {
+            return .system("terminal")
+        }
+        if name == "view_image" {
+            return .system("photo")
+        }
+        if name == "write" || name == "edit" {
+            return .system("pencil")
+        }
+        if name.localizedCaseInsensitiveContains("skill") {
+            return .system("book")
+        }
+        return .system("wrench.fill")
     }
 }

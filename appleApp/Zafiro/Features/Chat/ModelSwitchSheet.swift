@@ -41,12 +41,12 @@ struct ModelSwitchSheet: View {
             Text("chat.model_sheet.title")
                 .font(.headline.weight(.semibold))
                 .foregroundStyle(.primary)
-                .padding(.horizontal, 20)
-                .padding(.top, 20)
-                .padding(.bottom, 12)
+                .padding(.horizontal, 24)
+                .padding(.top, 32)
+                .padding(.bottom, 14)
 
             headerControls
-                .padding(.bottom, 10)
+                .padding(.bottom, 12)
 
             Divider()
 
@@ -57,8 +57,6 @@ struct ModelSwitchSheet: View {
             searchQuery = ""
         }
         .sensoryFeedback(.selection, trigger: selectionFeedbackCount)
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
         #if os(macOS)
         .frame(minWidth: 420, minHeight: 460)
         #endif
@@ -77,7 +75,7 @@ struct ModelSwitchSheet: View {
             Text("chat.model_sheet.section_config")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 24)
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -93,7 +91,7 @@ struct ModelSwitchSheet: View {
                         }
                     }
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 24)
             }
         }
     }
@@ -105,7 +103,7 @@ struct ModelSwitchSheet: View {
             Text("chat.model_sheet.section_thinking")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 24)
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -123,7 +121,7 @@ struct ModelSwitchSheet: View {
                         .disabled(activeConfig == nil)
                     }
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 24)
             }
         }
     }
@@ -133,7 +131,7 @@ struct ModelSwitchSheet: View {
             Text("chat.model_sheet.section_model")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 24)
 
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
@@ -171,7 +169,7 @@ struct ModelSwitchSheet: View {
                 Color.secondary.opacity(0.12),
                 in: RoundedRectangle(cornerRadius: 12, style: .continuous)
             )
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 24)
         }
     }
 
@@ -185,7 +183,7 @@ struct ModelSwitchSheet: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 24)
                 .padding(.vertical, 16)
             Spacer(minLength: 0)
         } else {
@@ -300,7 +298,7 @@ private struct ModelOptionRow: View {
                         .foregroundStyle(Color.accentColor)
                 }
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 12)
             .padding(.vertical, 12)
             .frame(minHeight: 48)
             .background(

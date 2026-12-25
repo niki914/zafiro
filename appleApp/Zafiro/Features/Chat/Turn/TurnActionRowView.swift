@@ -18,14 +18,12 @@ struct TurnActionRowView: View {
                 actionIconButton(
                     systemName: "arrow.clockwise",
                     labelKey: "chat.action.regenerate",
-                    isDisabled: isGenerating,
                     action: onRegenerate
                 )
 
                 actionIconButton(
                     systemName: "arrow.triangle.branch",
                     labelKey: "chat.action.fork",
-                    isDisabled: isGenerating,
                     action: onFork
                 )
 
@@ -36,14 +34,12 @@ struct TurnActionRowView: View {
                 actionIconButton(
                     systemName: "arrow.clockwise",
                     labelKey: "chat.action.regenerate",
-                    isDisabled: isGenerating,
                     action: onRegenerate
                 )
 
                 actionIconButton(
                     systemName: "arrow.uturn.backward",
                     labelKey: "chat.action.rewind",
-                    isDisabled: isGenerating,
                     action: onRewind
                 )
             }
@@ -52,8 +48,8 @@ struct TurnActionRowView: View {
     }
 
     private func branchPager(branch: ChatTurnBranch) -> some View {
-        let canGoPrevious = !isGenerating && branch.current > 1
-        let canGoNext = !isGenerating && branch.current < branch.total
+        let canGoPrevious = branch.current > 1
+        let canGoNext = branch.current < branch.total
 
         return HStack(spacing: 2) {
             Button {
@@ -93,18 +89,16 @@ struct TurnActionRowView: View {
     private func actionIconButton(
         systemName: String,
         labelKey: String,
-        isDisabled: Bool,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             Image(systemName: systemName)
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(isDisabled ? Color.secondary.opacity(0.32) : Color.secondary)
+                .foregroundStyle(Color.secondary)
                 .frame(width: 28, height: 28)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(isDisabled)
         .accessibilityLabel(Text(LocalizedStringKey(labelKey)))
     }
 }

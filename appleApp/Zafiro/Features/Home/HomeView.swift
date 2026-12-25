@@ -5,17 +5,35 @@ struct HomeView: View {
     let chatStore: ChatStore
 
     @FocusState private var isComposerFocused: Bool
+    @State private var isComposerExpanded = false
+    @State private var liveComposerHeight: CGFloat = 82
+    @State private var restingComposerHeight: CGFloat = 82
 
     var body: some View {
-        HomeChatContentContainer(
-            chatStore: chatStore,
-            onContentTap: { isComposerFocused = false }
-        )
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        ZStack(alignment: .bottom) {
+            HomeChatContentContainer(
+                chatStore: chatStore,
+                liveComposerHeight: liveComposerHeight,
+                restingComposerHeight: restingComposerHeight,
+                onContentTap: { isComposerFocused = false }
+            )
+
             HomeComposerContainer(
                 chatStore: chatStore,
-                isFocused: $isComposerFocused
+                isFocused: $isComposerFocused,
+                isExpanded: $isComposerExpanded
             )
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                round(proxy.size.height)
+            } action: { _, newHeight in
+                guard newHeight > 0 else { return }
+                if liveComposerHeight != newHeight {
+                    liveComposerHeight = newHeight
+                }
+                if !isComposerExpanded && restingComposerHeight != newHeight {
+                    restingComposerHeight = newHeight
+                }
+            }
         }
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -151,33 +169,50 @@ struct HomeView: View {
 }
 
 private struct HomeChatContentContainer: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     let chatStore: ChatStore
+    let liveComposerHeight: CGFloat
+    let restingComposerHeight: CGFloat
     let onContentTap: () -> Void
 
     @State private var containerSize: CGSize = .zero
 
+    private var composerExpansionAnimation: Animation? {
+        ComposerMotion.expansionAnimation(reduceMotion: reduceMotion)
+    }
+
     var body: some View {
-        Group {
-            if chatStore.isLoadingConversation {
-                ProgressView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .contentShape(Rectangle())
-                    .onTapGesture(perform: onContentTap)
-            } else if chatStore.turnSlots.isEmpty {
-                HomeEmptyStateView(onContentTap: onContentTap)
-            } else {
-                ChatListView(
-                    chatStore: chatStore,
-                    containerSize: containerSize,
-                    onContentTap: onContentTap
-                )
+        if chatStore.isLoadingConversation {
+            ProgressView()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.bottom, liveComposerHeight)
+                .animation(composerExpansionAnimation, value: liveComposerHeight)
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onContentTap)
+        } else if chatStore.turnSlots.isEmpty {
+            HomeEmptyStateView(
+                bottomComposerPadding: liveComposerHeight,
+                onContentTap: onContentTap
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .animation(composerExpansionAnimation, value: liveComposerHeight)
+        } else {
+            ChatListView(
+                chatStore: chatStore,
+                containerSize: containerSize,
+                restingComposerHeight: restingComposerHeight,
+                liveComposerHeight: liveComposerHeight,
+                onContentTap: onContentTap
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onGeometryChange(for: CGSize.self) { proxy in
+                CGSize(width: round(proxy.size.width), height: round(proxy.size.height))
+            } action: { _, newSize in
+                guard newSize != containerSize else { return }
+                containerSize = newSize
             }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onGeometryChange(for: CGSize.self) { proxy in
-            CGSize(width: round(proxy.size.width), height: round(proxy.size.height))
-        } action: { _, newSize in
-            containerSize = newSize
+            .ignoresSafeArea(.keyboard)
         }
     }
 }
@@ -200,6 +235,7 @@ private struct HomeTitleChipContainer: View {
 private struct HomeComposerContainer: View {
     let chatStore: ChatStore
     let isFocused: FocusState<Bool>.Binding
+    let isExpanded: Binding<Bool>
 
     var body: some View {
         ChatComposerView(
@@ -207,6 +243,7 @@ private struct HomeComposerContainer: View {
                 get: { chatStore.input },
                 set: { chatStore.send(.inputChanged($0)) }
             ),
+            isExpanded: isExpanded,
             sendMode: chatStore.sendButtonMode,
             contextProgress: chatStore.contextProgress,
             isDisabled: chatStore.isLoadingConversation,

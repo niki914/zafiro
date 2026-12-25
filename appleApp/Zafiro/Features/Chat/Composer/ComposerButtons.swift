@@ -5,7 +5,7 @@ struct ComposerAttachButton: View {
     let onTap: () -> Void
 
     init(
-        diameter: CGFloat = 38,
+        diameter: CGFloat = 44,
         onTap: @escaping () -> Void
     ) {
         self.diameter = diameter
@@ -15,7 +15,7 @@ struct ComposerAttachButton: View {
     var body: some View {
         Button(action: onTap) {
             Image(systemName: "plus")
-                .font(.system(size: 18, weight: .medium))
+                .font(.system(size: 21, weight: .medium))
                 .foregroundStyle(Color.accentColor)
                 .frame(width: diameter, height: diameter)
                 .background(Color.accentColor.opacity(0.12), in: Circle())
@@ -40,7 +40,7 @@ struct ComposerActionButton: View {
         mode: ChatComposerSendMode,
         contextProgress: Double?,
         isDisabled: Bool,
-        diameter: CGFloat = 38,
+        diameter: CGFloat = 44,
         onSendTap: @escaping () -> Void,
         onStopTap: @escaping () -> Void
     ) {
@@ -100,11 +100,11 @@ struct ComposerActionButton: View {
     private var symbolFont: Font {
         switch mode {
         case .send:
-            return .system(size: 16, weight: .semibold)
+            return .system(size: 20, weight: .semibold)
         case .stop:
-            return .system(size: 13, weight: .semibold)
+            return .system(size: 17, weight: .semibold)
         case .steer:
-            return .system(size: 15, weight: .semibold)
+            return .system(size: 20, weight: .semibold)
         }
     }
 
@@ -132,14 +132,14 @@ struct ContextProgressRing: View {
     var body: some View {
         ZStack {
             Circle()
-                .stroke(Color.accentColor.opacity(0.22), lineWidth: 2)
+                .stroke(Color.accentColor.opacity(0.22), lineWidth: 2.5)
 
             if clamped > 0 {
                 Circle()
                     .trim(from: 0, to: clamped)
                     .stroke(
                         Color.accentColor,
-                        style: StrokeStyle(lineWidth: 2, lineCap: .round)
+                        style: StrokeStyle(lineWidth: 2.5, lineCap: .round)
                     )
                     .rotationEffect(.degrees(-90))
                     .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: clamped)

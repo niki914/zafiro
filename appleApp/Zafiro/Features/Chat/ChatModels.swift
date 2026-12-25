@@ -182,11 +182,6 @@ struct ChatViewportAnchor: Equatable, Hashable, Sendable {
     let followOnGeneration: Bool
 }
 
-enum ChatScrollTarget: Hashable, Sendable {
-    case turn(Int)
-    case bottomAnchor
-}
-
 @MainActor
 @Observable
 final class ChatTurnSlot: Identifiable {

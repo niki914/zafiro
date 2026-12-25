@@ -24,7 +24,7 @@ final class ChatStore {
         var expandedActionSource: ChatActionSource? = nil
         var activeThinkingKey: String? = nil
         var lastPromotedSteeringTurnId: Int? = nil
-        var alwaysShowMessageActions: Bool = false
+        var alwaysShowMessageActions: Bool = true
         var alwaysShowDetailedToolOutput: Bool = false
         var savedConfigs: [ChatConfigOption] = []
         var globalActiveConfigId: String = ""
@@ -104,7 +104,7 @@ final class ChatStore {
     private(set) var expandedActionSource: ChatActionSource? = nil
     private(set) var activeThinkingKey: String? = nil
     private(set) var lastPromotedSteeringTurnId: Int? = nil
-    private(set) var alwaysShowMessageActions: Bool = false
+    private(set) var alwaysShowMessageActions: Bool = true
     private(set) var alwaysShowDetailedToolOutput: Bool = false
     private(set) var savedConfigs: [ChatConfigOption] = []
     private(set) var globalActiveConfigId: String = ""
@@ -323,7 +323,11 @@ final class ChatStore {
         }
         Task { [weak self] in
             await self?.refreshSavedConfigs()
-            await self?.restoreStartupStateIfNeeded()
+            if self?.startupRestoreAttempted == true {
+                await self?.refreshDisplayPreferences()
+            } else {
+                await self?.restoreStartupStateIfNeeded()
+            }
         }
     }
 
@@ -435,6 +439,10 @@ final class ChatStore {
         startupRestoreAttempted = true
         do {
             let appState = try await runtime.settings.loadAppState()
+            applyDisplayPreferences(
+                alwaysShowMessageActions: appState.alwaysShowMessageActions,
+                alwaysShowDetailedToolOutput: appState.alwaysShowDetailedToolOutput
+            )
             if !appState.draftText.isEmpty && input.isEmpty {
                 input = appState.draftText
                 runtime.chat.setDraftText(agent: activeAgent, text: appState.draftText)
@@ -446,6 +454,30 @@ final class ChatStore {
         } catch {
             logWarn("restoreStartupState failed: \(error.localizedDescription)")
         }
+    }
+
+    private func refreshDisplayPreferences() async {
+        do {
+            let appState = try await runtime.settings.loadAppState()
+            applyDisplayPreferences(
+                alwaysShowMessageActions: appState.alwaysShowMessageActions,
+                alwaysShowDetailedToolOutput: appState.alwaysShowDetailedToolOutput
+            )
+        } catch {
+            logWarn("refreshDisplayPreferences failed: \(error.localizedDescription)")
+        }
+    }
+
+    private func applyDisplayPreferences(
+        alwaysShowMessageActions nextAlwaysShowMessageActions: Bool,
+        alwaysShowDetailedToolOutput nextAlwaysShowDetailedToolOutput: Bool
+    ) {
+        let changed = alwaysShowMessageActions != nextAlwaysShowMessageActions ||
+            alwaysShowDetailedToolOutput != nextAlwaysShowDetailedToolOutput
+        guard changed else { return }
+        alwaysShowMessageActions = nextAlwaysShowMessageActions
+        alwaysShowDetailedToolOutput = nextAlwaysShowDetailedToolOutput
+        syncTurnSlots(reset: false)
     }
 
     private func refreshSavedConfigs() async {
@@ -1093,7 +1125,10 @@ final class ChatStore {
     }
 
     private func regenerateAt(turnId: Int) async {
-        guard !isGenerating else { return }
+        if isGenerating {
+            ChatHaptics.impactLight()
+            return
+        }
         #if DEBUG
         if isDemoMode { return }
         #endif
@@ -1130,7 +1165,10 @@ final class ChatStore {
     }
 
     private func forkAt(turnId: Int) async {
-        guard !isGenerating else { return }
+        if isGenerating {
+            ChatHaptics.impactLight()
+            return
+        }
         #if DEBUG
         if isDemoMode { return }
         #endif
@@ -1159,7 +1197,10 @@ final class ChatStore {
     }
 
     private func rewindAt(turnId: Int) async {
-        guard !isGenerating else { return }
+        if isGenerating {
+            ChatHaptics.impactLight()
+            return
+        }
         #if DEBUG
         if isDemoMode { return }
         #endif
@@ -1196,8 +1237,11 @@ final class ChatStore {
     }
 
     private func switchTurnBranch(turnId: Int, delta: Int) async {
-        guard !isGenerating,
-              let branch = turnBranches[turnId],
+        if isGenerating {
+            ChatHaptics.impactLight()
+            return
+        }
+        guard let branch = turnBranches[turnId],
               branch.total > 1
         else {
             return

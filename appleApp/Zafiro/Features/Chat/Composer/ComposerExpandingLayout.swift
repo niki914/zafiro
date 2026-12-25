@@ -9,10 +9,10 @@ struct ComposerExpandingLayout: Layout {
 
     init(
         isExpanded: Bool,
-        horizontalSpacing: CGFloat = 8,
-        verticalSpacing: CGFloat = 8,
+        horizontalSpacing: CGFloat = 10,
+        verticalSpacing: CGFloat = 10,
         expandedTopPadding: CGFloat = 4,
-        compactMinHeight: CGFloat = 40
+        compactMinHeight: CGFloat = 44
     ) {
         self.isExpanded = isExpanded
         self.horizontalSpacing = horizontalSpacing

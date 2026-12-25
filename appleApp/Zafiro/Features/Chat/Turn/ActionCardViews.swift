@@ -2,51 +2,43 @@ import SwiftUI
 
 struct CopyFeedbackButton: View {
     let size: CGFloat
+    let hitTargetSize: CGFloat
     let iconSize: CGFloat
     let tint: Color
     let onCopy: () -> Void
 
-    @State private var showCheckmark: Bool = false
-    @State private var resetTrigger: Int = 0
+    @State private var feedbackTrigger: Int = 0
 
     init(
         size: CGFloat = 28,
+        hitTargetSize: CGFloat? = nil,
         iconSize: CGFloat = 13,
         tint: Color = .secondary,
         onCopy: @escaping () -> Void
     ) {
         self.size = size
+        self.hitTargetSize = hitTargetSize ?? size
         self.iconSize = iconSize
         self.tint = tint
         self.onCopy = onCopy
     }
 
     var body: some View {
+        let effectiveHitSize = max(size, hitTargetSize)
         Button {
             onCopy()
-            ChatHaptics.impactLight()
-            withAnimation(.snappy(duration: 0.2)) {
-                showCheckmark = true
-            }
-            resetTrigger += 1
+            feedbackTrigger += 1
         } label: {
-            Image(systemName: showCheckmark ? "checkmark" : "doc.on.doc")
+            Image(systemName: "doc.on.doc")
                 .font(.system(size: iconSize, weight: .medium))
-                .foregroundStyle(showCheckmark ? Color.accentColor : tint)
-                .contentTransition(.symbolEffect(.replace))
-                .frame(width: size, height: size)
+                .foregroundStyle(tint)
+                .frame(width: effectiveHitSize, height: effectiveHitSize)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(showCheckmark ? "common.copied" : "common.copy"))
-        .task(id: resetTrigger) {
-            guard resetTrigger > 0 else { return }
-            try? await Task.sleep(for: .milliseconds(1500))
-            guard !Task.isCancelled else { return }
-            withAnimation(.snappy(duration: 0.2)) {
-                showCheckmark = false
-            }
-        }
+        .frame(width: size, height: size)
+        .accessibilityLabel(Text("common.copy"))
+        .sensoryFeedback(.success, trigger: feedbackTrigger)
     }
 }
 
@@ -55,28 +47,15 @@ struct ActionHeaderView: View {
     let onCopyText: (String) -> Void
 
     private var titleColor: Color {
-        if action.containerTone == .tertiary {
-            return .primary
-        }
-        return action.isExpanded ? Color.secondary : Color.secondary.opacity(0.72)
+        action.isExpanded ? Color.secondary : Color.secondary.opacity(0.72)
     }
 
     private var iconDotFill: Color {
-        switch action.containerTone {
-        case .standard:
-            return Color.accentColor.opacity(0.12)
-        case .tertiary:
-            return Color.orange.opacity(0.18)
-        }
+        Color.accentColor.opacity(0.12)
     }
 
     private var iconTint: Color {
-        switch action.containerTone {
-        case .standard:
-            return titleColor
-        case .tertiary:
-            return .orange
-        }
+        titleColor
     }
 
     private var copyableErrorText: String? {
@@ -111,9 +90,7 @@ struct ActionHeaderView: View {
                         width: TurnLayoutDimensions.blockIconDot,
                         height: TurnLayoutDimensions.blockIconDot
                     )
-                Image(systemName: action.iconSystemName)
-                    .font(.system(size: TurnLayoutDimensions.blockRowIcon, weight: .semibold))
-                    .foregroundStyle(iconTint)
+                actionIconView
             }
 
             Text(resolvedTitle)
@@ -128,23 +105,37 @@ struct ActionHeaderView: View {
     }
 
     @ViewBuilder
+    private var actionIconView: some View {
+        switch action.icon {
+        case .system(let name):
+            Image(systemName: name)
+                .font(.system(size: TurnLayoutDimensions.blockRowIcon, weight: .semibold))
+                .foregroundStyle(iconTint)
+        case .asset(let name):
+            Image(name)
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFit()
+                .frame(
+                    width: TurnLayoutDimensions.blockRowIcon,
+                    height: TurnLayoutDimensions.blockRowIcon
+                )
+                .foregroundStyle(iconTint)
+        }
+    }
+
+    @ViewBuilder
     private var trailingAccessory: some View {
         if action.nonCollapsible {
             if let copyableErrorText {
                 CopyFeedbackButton(
                     size: TurnLayoutDimensions.blockIconDot,
-                    iconSize: 12,
-                    tint: .secondary
+                    hitTargetSize: 44,
+                    iconSize: 13,
+                    tint: titleColor
                 ) {
                     onCopyText(copyableErrorText)
                 }
-            } else if action.isRunning {
-                ProgressView()
-                    .controlSize(.mini)
-                    .frame(
-                        width: TurnLayoutDimensions.blockIconDot,
-                        height: TurnLayoutDimensions.blockIconDot
-                    )
             } else {
                 Spacer()
                     .frame(
@@ -305,7 +296,7 @@ struct WrappedStepsContainerView: View {
         if !steps.isEmpty {
             let outerAction = ChatActionModel(
                 key: wrapKey,
-                iconSystemName: "square.stack.3d.up",
+                icon: .system("square.stack.3d.up"),
                 title: headerTitle,
                 titleKey: nil,
                 subtitlePreview: nil,
