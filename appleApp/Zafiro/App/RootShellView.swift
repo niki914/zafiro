@@ -3,6 +3,8 @@ import SwiftUI
 enum RootRoute: Hashable {
     case settings
     case modelConfigs
+    case providerPicker
+    case modelConfigDetail(ModelConfigDetailMode)
     case logs
     case logDetail(fileName: String)
 }
@@ -28,7 +30,37 @@ struct RootShellView: View {
                             onNavigate: { homeStore.send(.navigate($0)) }
                         )
                     case .modelConfigs:
-                        ModelConfigsPlaceholderView(store: container.settingsStore)
+                        ModelConfigsView(
+                            store: container.modelSettingsStore,
+                            onAddConfig: { homeStore.send(.navigate(.providerPicker)) },
+                            onEditConfig: { configId in
+                                homeStore.send(.navigate(.modelConfigDetail(.edit(configId: configId))))
+                            }
+                        )
+                    case .providerPicker:
+                        ProviderPickerView(
+                            onSelectProvider: { presetId in
+                                homeStore.send(.navigate(.modelConfigDetail(.create(presetId: presetId))))
+                            }
+                        )
+                    case .modelConfigDetail(let mode):
+                        ModelConfigDetailView(
+                            mode: mode,
+                            container: container,
+                            onComplete: { action in
+                                switch action {
+                                case .saved(let createdNew):
+                                    if createdNew {
+                                        homeStore.send(.popToModelConfigs)
+                                    } else {
+                                        homeStore.send(.popLast)
+                                    }
+                                case .deleted, .discarded:
+                                    homeStore.send(.popLast)
+                                }
+                            }
+                        )
+                        .id(mode)
                     case .logs:
                         LogsView(
                             store: container.logsStore,

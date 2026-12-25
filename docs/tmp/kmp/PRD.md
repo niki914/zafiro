@@ -184,13 +184,13 @@ flowchart TD
 
 ### Phase 4：Apple 端 V1 闭环（iOS + macOS 可装机、可聊天、可持久化、有日志）
 
-- [ ] **PR-09** `feat/apple-app-shell` — **SwiftUI Multiplatform 工程骨架 + 日志 & 模型配置**
-  - **内容**：新建 `appleApp/`（Xcode Multiplatform App 覆盖 iOS + macOS），接入 `ZafiroCore.xcframework`；初始化 `OSLog + File` 双写日志并提供设置页日志查看/导出；实现 Provider / API Key / 模型参数配置页并接通 `PR-05` 持久化。
+- [ ] **PR-09** `feat/apple-app-shell` — **SwiftUI Multiplatform 工程骨架 + 日志 & 模型配置**（代码与自动化回归已完成；注：macOS 专属桌面 UI 暂缓、保持基础可编译运行，待 iPhone 真机自签实测最终勾选）
+  - **内容**：新建 `appleApp/`（Xcode Multiplatform App 覆盖 iOS + macOS，Deployment Target iOS 18.0+ / macOS 15.0+），接入 `ZafiroCore.xcframework`；初始化 `OSLog + File` 双写日志并提供设置页日志查看/导出；实现完整 Provider / API Key / 模型参数配置页与远端模型目录拉取并接通 `PR-05` 持久化。（注：macOS 暂缓专属桌面 UI，保留基础可编译运行。）
   - **大致工作量**：2～3 天
   - **验收标准**：
-    - [ ] iOS 真机与 macOS 均可成功安装启动
-    - [ ] 配置 API Key 并冷重启 App 后配置完整保留
-    - [ ] 日志同时输出到 Xcode Console 且落盘至沙箱，可在 App 内查看并导出文件
+    - [ ] iOS 真机与 macOS 均可成功安装启动（已完成 iOS Simulator & macOS `xcodebuild` 0 告警构建；macOS 专属桌面 UI 暂缓；待 iPhone 真机自签装机实测）
+    - [x] 配置 API Key 并冷重启 App 后配置完整保留（已完成完整 SwiftUI 模型配置页接通 `AppleSettingsFacade` 持久化，且 `ZafiroCoreSwiftTests` 实盘冷重启测试全绿；待真机手测复验）
+    - [x] 日志同时输出到 Xcode Console 且落盘至沙箱，可在 App 内查看并导出文件（已完成 `OSLog + File` 双写日志页、诊断日志写入、正文阅读与 `ShareLink` 导出，且 `ZafiroCoreSwiftTests` 验证通过；待真机手测复验）
 
 - [ ] **PR-10** `feat/apple-chat-ui` — **SwiftUI 聊天主界面与对话列表**
   - **内容**：原生 SwiftUI 实现聊天页与对话列表（iOS 26 / macOS 26 原生 Liquid Glass；iOS 移动端布局 + macOS 侧边栏多窗口/快捷键），接入 `PR-06` Room KMP 持久化与 `PR-07` Agent 状态流。

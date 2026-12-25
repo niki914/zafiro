@@ -20,6 +20,8 @@ final class HomeStore {
         case dismissConversationsDrawer
         case navigate(RootRoute)
         case setNavigationPath([RootRoute])
+        case popLast
+        case popToModelConfigs
     }
 
     private let runtime: ZafiroAppleRuntime
@@ -43,6 +45,16 @@ final class HomeStore {
             state.navigationPath.append(route)
         case .setNavigationPath(let path):
             state.navigationPath = path
+        case .popLast:
+            if !state.navigationPath.isEmpty {
+                state.navigationPath.removeLast()
+            }
+        case .popToModelConfigs:
+            if let index = state.navigationPath.lastIndex(of: .modelConfigs) {
+                state.navigationPath = Array(state.navigationPath.prefix(through: index))
+            } else if !state.navigationPath.isEmpty {
+                state.navigationPath.removeLast()
+            }
         }
     }
 

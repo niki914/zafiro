@@ -29,12 +29,17 @@ struct ModelConfigSummary: Identifiable, Equatable, Hashable, Sendable {
     var displayName: String {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty { return trimmed }
-        if !provider.isEmpty { return provider }
+        let providerName = ProviderPresetItem.displayName(for: provider)
+        if !providerName.isEmpty { return providerName }
         return String(localized: "home.active_model.unnamed")
     }
 
     var subtitle: String {
-        [provider, model, protocolId]
+        let providerLabel = ProviderPresetItem.displayName(for: provider)
+        let protocolLabel = protocolId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? ""
+            : LlmProtocol.companion.fromWire(value: protocolId).displayName
+        return [providerLabel, model, protocolLabel]
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
             .joined(separator: " · ")
@@ -48,6 +53,7 @@ final class AppContainer {
 
     let homeStore: HomeStore
     let settingsStore: SettingsStore
+    let modelSettingsStore: ModelSettingsStore
     let logsStore: LogsStore
 
     var runtime: ZafiroAppleRuntime {
@@ -78,9 +84,38 @@ final class AppContainer {
             message: "Zafiro Apple runtime started (subsystem=\(subsystem), debug=\(isDebugBuild))"
         )
 
-        self.homeStore = HomeStore(runtime: startedRuntime)
-        self.settingsStore = SettingsStore(runtime: startedRuntime)
+        let homeStore = HomeStore(runtime: startedRuntime)
+        let settingsStore = SettingsStore(runtime: startedRuntime)
+        self.homeStore = homeStore
+        self.settingsStore = settingsStore
         self.logsStore = LogsStore(logsFacade: startedRuntime.logs)
+        self.modelSettingsStore = ModelSettingsStore(
+            runtime: startedRuntime,
+            onConfigsChanged: {
+                homeStore.send(.refreshActiveModel)
+                settingsStore.send(.refresh)
+            }
+        )
+    }
+
+    func makeModelConfigDetailStore(
+        mode: ModelConfigDetailMode,
+        onComplete: @escaping (ModelConfigDetailStore.CompletionAction) -> Void
+    ) -> ModelConfigDetailStore {
+        ModelConfigDetailStore(
+            mode: mode,
+            runtime: runtime,
+            onConfigsChanged: { [weak self] in
+                self?.notifyModelConfigsChanged()
+            },
+            onComplete: onComplete
+        )
+    }
+
+    func notifyModelConfigsChanged() {
+        homeStore.send(.refreshActiveModel)
+        settingsStore.send(.refresh)
+        modelSettingsStore.send(.refresh)
     }
 
     func shutdown() {
