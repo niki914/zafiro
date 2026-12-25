@@ -1,13 +1,18 @@
 package com.niki914.zafiro.apple
 
+import com.niki914.okia.transport.AppleHttpEngine
 import com.niki914.store.ConfigStore
 import com.niki914.store.StoreDescriptorRegistry
 import com.niki914.zafiro.repo.AgentSettingsCodec
 import com.niki914.zafiro.repo.AppStateSettings
 import com.niki914.zafiro.repo.AppStateSettingsCodec
+import com.niki914.zafiro.repo.EndpointInference
 import com.niki914.zafiro.repo.LlmConfigsDocument
 import com.niki914.zafiro.repo.LlmConfigsSettingsCodec
+import com.niki914.zafiro.repo.ModelCatalog
+import com.niki914.zafiro.repo.ModelCatalogClient
 import com.niki914.zafiro.repo.SavedLlmConfig
+import com.niki914.zafiro.settings.model.LlmProtocol
 import com.niki914.zafiro.settings.model.RuntimeAgentProfile
 
 class AppleSettingsFacade internal constructor(
@@ -105,5 +110,29 @@ class AppleSettingsFacade internal constructor(
         val encoded = AgentSettingsCodec.encodeRegistry(profiles)
         configStore.writeJson(StoreDescriptorRegistry.AGENT_REGISTRY_ID, encoded)
         return AgentSettingsCodec.parseRegistry(encoded)
+    }
+
+    @Throws(Exception::class)
+    suspend fun fetchModelCatalog(
+        endpoint: String,
+        apiKey: String,
+        protocol: LlmProtocol,
+        headers: Map<String, String> = emptyMap(),
+        proxy: String = "",
+    ): ModelCatalog {
+        val modelsUrl = EndpointInference.modelsUrl(endpoint, protocol)
+            ?: error("Unable to infer models URL from endpoint")
+        val engine = AppleHttpEngine(proxyUrl = proxy)
+        return try {
+            ModelCatalogClient.fetch(
+                httpEngine = engine,
+                modelsUrl = modelsUrl,
+                apiKey = apiKey,
+                protocol = protocol,
+                headers = headers,
+            )
+        } finally {
+            engine.close()
+        }
     }
 }

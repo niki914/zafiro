@@ -1,8 +1,8 @@
-package com.niki914.zafiro.app.ui.model
+package com.niki914.zafiro.repo
 
 import com.niki914.zafiro.settings.model.LlmProtocol
 
-internal object EndpointInference {
+object EndpointInference {
 
     private val KNOWN_API_TAILS = listOf("/chat/completions", "/responses", "/messages")
 
@@ -29,7 +29,7 @@ internal object EndpointInference {
     }
 
     fun endpointMatchesProtocol(endpoint: String, protocol: LlmProtocol): Boolean {
-        val e = endpoint.trim().trimEnd('/')
+        val e = LlmConfigSanitizer.sanitizeEndpoint(endpoint)
         if (e.isBlank()) return false
         if (isDeepSeekHost(e)) {
             return when (protocol) {
@@ -51,7 +51,7 @@ internal object EndpointInference {
 
     // WHY: Anthropic wire format requires /v1 (DeepSeek uses /anthropic/v1/messages); version segments are preserved while replacing only the API tail.
     fun replaceSuffix(currentEndpoint: String, protocol: LlmProtocol): String {
-        val e = currentEndpoint.trim().trimEnd('/')
+        val e = LlmConfigSanitizer.sanitizeEndpoint(currentEndpoint)
         if (e.isBlank()) return e
         if (isDeepSeekHost(e)) {
             val base = deepSeekBaseOf(e)
@@ -75,7 +75,7 @@ internal object EndpointInference {
     }
 
     fun modelsUrl(currentEndpoint: String, protocol: LlmProtocol): String? {
-        val e = currentEndpoint.trim().trimEnd('/')
+        val e = LlmConfigSanitizer.sanitizeEndpoint(currentEndpoint)
         if (e.isBlank()) return null
         if (isDeepSeekHost(e)) {
             return "${deepSeekBaseOf(e)}/models"
@@ -95,9 +95,9 @@ internal object EndpointInference {
 
     // WHY: prefix matching (host + brand path) ensures preset endpoints remain recognized after protocol suffix rewrites.
     fun isPresetEndpoint(endpoint: String): Boolean {
-        val e = endpoint.trim().trimEnd('/')
+        val e = LlmConfigSanitizer.sanitizeEndpoint(endpoint)
         if (e.isBlank()) return false
-        return ProviderSpecs.all.any { spec ->
+        return LlmProviderPresets.all.any { spec ->
             val prefix = presetPrefixOf(spec.officialEndpoint)
             prefix != null && e.startsWith(prefix)
         }

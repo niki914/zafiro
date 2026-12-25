@@ -128,4 +128,40 @@ struct ZafiroCoreSwiftTests {
         let exported = runtime.logs.exportAllLogsText()
         #expect(exported.contains("swift-log-smoke-marker"))
     }
+
+    @Test
+    func swiftConsumesProviderPresetsEndpointInferenceAndCatalogErrorBridge() async throws {
+        let deepseek = LlmProviderPresets.shared.find(providerId: "deepseek")
+        let rewritten = EndpointInference.shared.replaceSuffix(
+            currentEndpoint: deepseek.officialEndpoint,
+            protocol: .anthropicMessages
+        )
+        #expect(rewritten == "https://api.deepseek.com/anthropic/v1/messages")
+        #expect(EndpointInference.shared.isPresetEndpoint(endpoint: rewritten))
+        #expect(
+            EndpointInference.shared.modelsUrl(
+                currentEndpoint: deepseek.officialEndpoint,
+                protocol: deepseek.defaultLlmProtocol
+            ) == "https://api.deepseek.com/models"
+        )
+
+        let root = try makeTempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let runtime = makeRuntime(root: root)
+        defer { runtime.close() }
+
+        var caughtError = false
+        do {
+            _ = try await runtime.settings.fetchModelCatalog(
+                endpoint: "   ",
+                apiKey: "",
+                protocol: .openAiResponses,
+                headers: [:],
+                proxy: ""
+            )
+        } catch {
+            caughtError = true
+        }
+        #expect(caughtError)
+    }
 }

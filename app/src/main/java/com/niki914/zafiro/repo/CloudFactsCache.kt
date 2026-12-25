@@ -10,11 +10,6 @@ import kotlinx.serialization.json.JsonPrimitive
 
 private const val LOG_TAG = "niki914_zafiro_CloudFactsCache"
 
-data class CloudModelFacts(
-    val windowTokens: Long? = null,
-    val maxOutputTokens: Long? = null,
-)
-
 // WHY: keyed by endpoint|model so unsaved config edits do not pollute cached provider facts.
 data class ModelFactsDocument(val facts: Map<String, CloudModelFacts> = emptyMap())
 
