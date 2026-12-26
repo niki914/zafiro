@@ -4,6 +4,7 @@ import androidx.annotation.ColorRes
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import com.niki914.zafiro.app.R
+import com.niki914.zafiro.settings.model.ChatGptPlan
 
 sealed interface ProviderSpec {
     val id: String
@@ -42,6 +43,7 @@ object ProviderSpecs {
     val all: List<ProviderSpec> = listOf(
         AnthropicSpec,
         OpenAiSpec,
+        ChatGptSpec,
         OpenRouterSpec,
         DeepSeekSpec,
         GoogleSpec,
@@ -98,6 +100,14 @@ private data object DeepSeekSpec : ProviderSpec {
             lightContentColorRes = R.color.provider_deepseek_button_light_content,
         ),
     )
+}
+
+private data object ChatGptSpec : ProviderSpec by OpenAiSpec {
+    override val id = ChatGptPlan.PROVIDER
+    override val brandName = "ChatGPT"
+    override val officialEndpoint = ChatGptPlan.ENDPOINT
+    override val allowsCustomEndpointInNewConfig = false
+    override val summaryRes = R.string.chatgpt_plan_description
 }
 
 private data object OpenAiSpec : ProviderSpec {

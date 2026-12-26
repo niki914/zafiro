@@ -1,0 +1,12 @@
+<resources>
+    <string name="chatgpt_plan_description">Подходящий план ChatGPT без ключа API.</string>
+    <string name="chatgpt_sign_in">Продолжить с ChatGPT</string>
+    <string name="chatgpt_sign_out">Выйти из ChatGPT</string>
+    <string name="chatgpt_cancel">Отменить вход</string>
+    <string name="chatgpt_return">Вернитесь в Zafiro, чтобы проверить результат входа.</string>
+    <string name="chatgpt_failed">Ошибка входа или срок сеанса истёк. Войдите снова.</string>
+    <string name="chatgpt_permission">Проверьте доступность плана ChatGPT и разрешите Zafiro его использовать.</string>
+    <string name="chatgpt_catalog_failed">Не удалось загрузить модели. Обновите список или введите имя вручную.</string>
+    <string name="chatgpt_usage">Управление расходом</string>
+    <string name="chatgpt_using_plan">Используется план ChatGPT</string>
+</resources>

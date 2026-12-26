@@ -1,0 +1,12 @@
+<resources>
+    <string name="chatgpt_plan_description">対象の ChatGPT プランを API キーなしで利用できます。</string>
+    <string name="chatgpt_sign_in">ChatGPT で続ける</string>
+    <string name="chatgpt_sign_out">ChatGPT からログアウト</string>
+    <string name="chatgpt_cancel">ログインをキャンセル</string>
+    <string name="chatgpt_return">Zafiro に戻ってログイン結果を確認してください。</string>
+    <string name="chatgpt_failed">ログインに失敗したか期限が切れました。再度ログインしてください。</string>
+    <string name="chatgpt_permission">対象のプランか確認し、Zafiro に利用を許可してください。</string>
+    <string name="chatgpt_catalog_failed">モデルを取得できません。リストを更新するか手動で入力してください。</string>
+    <string name="chatgpt_usage">使用量を管理</string>
+    <string name="chatgpt_using_plan">ChatGPT プランを使用中</string>
+</resources>

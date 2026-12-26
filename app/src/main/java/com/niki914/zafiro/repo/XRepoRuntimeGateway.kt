@@ -1,12 +1,19 @@
 package com.niki914.zafiro.repo
 
 import com.niki914.logging.Logger
+import com.niki914.okia.error.RequestAuthException
 import com.niki914.zafiro.api.AppPatchService
+import com.niki914.zafiro.app.R
+import com.niki914.zafiro.repo.chatgpt.ChatGptAccounts
+import com.niki914.zafiro.repo.chatgpt.PlanPermissionMissing
+import com.niki914.zafiro.repo.chatgpt.SignInRequired
 import com.niki914.zafiro.service.findService
 import com.niki914.zafiro.settings.MemoryMutationResult
 import com.niki914.zafiro.settings.RuntimeSettingsGateway
+import com.niki914.zafiro.settings.model.ChatGptPlan
 import com.niki914.zafiro.settings.model.DEFAULT_CONTEXT_WINDOW_TOKENS
 import com.niki914.zafiro.settings.model.DEFAULT_MAX_TOKENS
+import com.niki914.zafiro.settings.model.LlmProtocol
 import com.niki914.zafiro.settings.model.RuntimeBuiltinToolSetting
 import com.niki914.zafiro.settings.model.RuntimeCustomPyTool
 import com.niki914.zafiro.settings.model.RuntimeExecutionRule
@@ -71,12 +78,24 @@ class XRepoRuntimeGateway(
                     "maxTokens=$maxTokens(${maxTokensLimit.second}) " +
                     "contextWindow=${contextWindowLimit.first}(${contextWindowLimit.second})"
         )
+        val plan = active?.takeIf { it.provider == ChatGptPlan.PROVIDER }?.let { config ->
+            ChatGptPlan(config.id) {
+                try {
+                    ChatGptAccounts.accessToken(config.id)
+                } catch (_: SignInRequired) {
+                    throw RequestAuthException(repo.context().getString(R.string.chatgpt_failed))
+                } catch (_: PlanPermissionMissing) {
+                    throw RequestAuthException(repo.context().getString(R.string.chatgpt_permission))
+                }
+            }
+        }
         return RuntimeLlmConfig(
+            chatGptPlan = plan,
             provider = active?.provider.orEmpty(),
-            endpoint = LlmConfigSanitizer.sanitizeEndpoint(active?.endpoint.orEmpty()),
-            apiKey = LlmConfigSanitizer.sanitizeApiKey(active?.apiKey.orEmpty()),
+            endpoint = if (plan != null) ChatGptPlan.ENDPOINT else LlmConfigSanitizer.sanitizeEndpoint(active?.endpoint.orEmpty()),
+            apiKey = if (plan != null) "" else LlmConfigSanitizer.sanitizeApiKey(active?.apiKey.orEmpty()),
             model = active?.model.orEmpty(),
-            protocol = active?.protocol.orEmpty(),
+            protocol = if (plan != null) LlmProtocol.OpenAiResponses.wireId else active?.protocol.orEmpty(),
             supportsImages = active?.supportsImages ?: false,
             proxy = active?.proxy.orEmpty(),
             thinkingLevel = active?.thinkingLevel.orEmpty(),
@@ -91,7 +110,7 @@ class XRepoRuntimeGateway(
             maxTokens = maxTokens,
             contextWindowTokens = contextWindowLimit.first,
             envContext = doc.envContext,
-            headers = active?.headers.orEmpty(),
+            headers = if (plan != null) emptyMap() else active?.headers.orEmpty(),
         )
     }
 
