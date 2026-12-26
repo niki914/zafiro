@@ -29,6 +29,7 @@ import java.security.SecureRandom
 import java.util.Base64
 import java.util.concurrent.TimeUnit
 
+private const val CALLBACK_HOST = "127.0.0.1"
 private const val RESOURCE = "https://api.openai.com/v1"
 internal const val ISSUER = "https://auth.openai.com"
 private const val DYNAMIC_CLIENT = "dynamic_agent_client"
@@ -48,7 +49,7 @@ internal class AuthorizationAttempt(
     private val state = random()
     val nonce = random()
     val verifier = random()
-    val redirect = "http://127.0.0.1:$port/auth/callback"
+    val redirect = "http://$CALLBACK_HOST:$port/auth/callback"
     val url = "$ISSUER/api/accounts/authorize".toHttpUrl().newBuilder().apply {
         addQueryParameter("client_id", previous?.clientId ?: DYNAMIC_CLIENT)
         if (previous == null) addQueryParameter("agent_name_hint", "Zafiro")
@@ -97,13 +98,20 @@ internal object ChatGptOAuth {
             .retryOnConnectionFailure(false).callTimeout(20, TimeUnit.SECONDS).build()
     }
 
+    // WHY: RFC 8252 loopback redirects carry a one-time PKCE code. Tokens only travel over HTTPS.
+    internal fun openCallbackServer(): ServerSocket {
+        val address = InetAddress.getByName(CALLBACK_HOST)
+        check(address.isLoopbackAddress)
+        return ServerSocket(0, 4, address)
+    }
+
     suspend fun authorize(
         hostId: String,
         previous: Registration?,
         returnMessage: String,
         openBrowser: (String) -> Unit,
     ): Registration = withContext(Dispatchers.IO) {
-        val (attempt, form) = ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).use { server ->
+        val (attempt, form) = openCallbackServer().use { server ->
             val pending = AuthorizationAttempt(hostId, previous, server.localPort)
             withContext(Dispatchers.Main) { openBrowser(pending.url.toString()) }
             val result = withTimeoutOrNull(300_000) { awaitCallback(server, pending, returnMessage) }
@@ -120,7 +128,7 @@ internal object ChatGptOAuth {
         Registration(clientId, identity.subject, identity.email, credentials(tokens))
     }
 
-    private suspend fun awaitCallback(
+    internal suspend fun awaitCallback(
         server: ServerSocket,
         pending: AuthorizationAttempt,
         message: String,
@@ -144,9 +152,12 @@ internal object ChatGptOAuth {
                         if (header.isEmpty()) break
                         remaining -= header.length + 2
                         if (remaining <= 0) return@use
-                        if (header.startsWith("Host:", true)) host = header.substringAfter(':').trim()
+                        if (header.startsWith("Host:", true)) {
+                            if (host != null) return@use
+                            host = header.substringAfter(':').trim()
+                        }
                     }
-                    if (host != "127.0.0.1:" + server.localPort) return@use
+                    if (host != "$CALLBACK_HOST:" + server.localPort) return@use
                     val status = if (callback == null) "400 Bad Request" else "200 OK"
                     val body = if (callback == null) "" else message
                     socket.getOutputStream().write(

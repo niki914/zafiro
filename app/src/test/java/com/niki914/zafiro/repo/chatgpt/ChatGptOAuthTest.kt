@@ -1,19 +1,66 @@
 // WHY: 保护：错误回调、无订阅权限的凭据或伪造身份不得被接受，刷新后使用轮换的令牌。
 package com.niki914.zafiro.repo.chatgpt
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.Socket
 import java.security.KeyPairGenerator
 import java.security.Signature
 import java.security.interfaces.RSAPublicKey
 import java.util.Base64
+import javax.crypto.AEADBadTagException
+import javax.crypto.KeyGenerator
 
 class ChatGptOAuthTest {
     private fun json(value: String) = Json.parseToJsonElement(value).jsonObject
+
+    @Test
+    fun encryptedSessionUsesFreshIvAndRejectsTampering() {
+        val key = KeyGenerator.getInstance("AES").generateKey()
+        val plaintext = "session".toByteArray()
+        val first = SessionCipher.encrypt(key, plaintext)
+        val second = SessionCipher.encrypt(key, plaintext)
+        assertFalse(first.copyOf(12).contentEquals(second.copyOf(12)))
+        assertArrayEquals(plaintext, SessionCipher.decrypt(key, first))
+        second[second.lastIndex] = second.last().inc()
+        assertThrows(AEADBadTagException::class.java) { SessionCipher.decrypt(key, second) }
+        assertThrows(IllegalArgumentException::class.java) { SessionCipher.decrypt(key, first.copyOf(10)) }
+    }
+
+    @Test
+    fun loopbackRejectsAmbiguousHostThenAcceptsValidCallback() = runBlocking {
+        ChatGptOAuth.openCallbackServer().use { server ->
+            assertTrue(server.inetAddress.isLoopbackAddress)
+            val attempt = AuthorizationAttempt("host", null, server.localPort)
+            val state = attempt.url.queryParameter("state")
+            val host = "Host: 127.0.0.1:" + server.localPort
+            fun send(code: String, headers: String) {
+                Socket(server.inetAddress, server.localPort).use { socket ->
+                    socket.soTimeout = 3000
+                    val request = "GET /auth/callback?state=$state&code=$code HTTP/1.1\r\n$headers\r\n\r\n"
+                    socket.getOutputStream().write(request.toByteArray())
+                    if (code == "valid") assertTrue(socket.getInputStream().bufferedReader().readLine().contains("200 OK"))
+                }
+            }
+            val response = async(Dispatchers.IO) {
+                withTimeout(5000) { ChatGptOAuth.awaitCallback(server, attempt, "done") }
+            }
+            send("invalid", "Host: example.org\r\n$host")
+            send("valid", host)
+            assertEquals("valid", response.await().queryParameter("code"))
+        }
+    }
 
     @Test
     fun callbackMustMatchAttemptAndNotReplaceExistingRegistration() {

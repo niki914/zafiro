@@ -3,6 +3,7 @@ package com.niki914.zafiro.repo.chatgpt
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
+import androidx.core.util.writeBytes
 import com.niki914.zafiro.api.util.runCatchingCancellable
 import com.niki914.zafiro.repo.XRepo
 import kotlinx.coroutines.Dispatchers
@@ -37,30 +38,17 @@ internal object ChatGptAccounts {
         val spec = KeyGenParameterSpec.Builder(KEY, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true)
             .setKeySize(256).build()
         return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
             .apply { init(spec) }.generateKey()
     }
 
-    private fun read(file: AtomicFile): Accounts {
-        val bytes = file.readFully()
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, 12))
-        return Json.decodeFromString(cipher.doFinal(bytes, 12, bytes.size - 12).decodeToString())
-    }
+    private fun read(file: AtomicFile): Accounts =
+        Json.decodeFromString(SessionCipher.decrypt(key(), file.readFully()).decodeToString())
 
     private fun write(file: AtomicFile, accounts: Accounts) {
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, key())
-        val bytes = cipher.iv + cipher.doFinal(Json.encodeToString(accounts).toByteArray())
-        val stream = file.startWrite()
-        try {
-            stream.write(bytes)
-            file.finishWrite(stream)
-        } catch (failure: Exception) { // githooks:ignore bare-catch
-            file.failWrite(stream)
-            throw failure
-        }
+        file.writeBytes(SessionCipher.encrypt(key(), Json.encodeToString(accounts).toByteArray()))
     }
 
     private suspend fun <T> locked(block: (Accounts, AtomicFile) -> T): T = withContext(Dispatchers.IO) {
@@ -114,5 +102,26 @@ internal object ChatGptAccounts {
             saved
         } ?: return
         withContext(Dispatchers.IO) { runCatchingCancellable { ChatGptOAuth.revoke(registration) } }
+    }
+}
+
+// WHY: Android Keystore generates a fresh IV for every write. Only decryption accepts a stored IV.
+internal object SessionCipher {
+    private const val IV_BYTES = 12
+    private const val TAG_BITS = 128
+
+    fun encrypt(key: SecretKey, plaintext: ByteArray): ByteArray {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key)
+        val iv = cipher.iv
+        check(iv.size == IV_BYTES)
+        return iv + cipher.doFinal(plaintext)
+    }
+
+    fun decrypt(key: SecretKey, bytes: ByteArray): ByteArray {
+        require(bytes.size >= IV_BYTES + TAG_BITS / 8)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, bytes, 0, IV_BYTES))
+        return cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES)
     }
 }
