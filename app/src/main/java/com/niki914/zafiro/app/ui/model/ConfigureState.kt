@@ -7,6 +7,10 @@ import androidx.lifecycle.viewModelScope
 import com.niki914.logging.Logger
 import com.niki914.okia.message.ThinkingLevel
 import com.niki914.uikit.base.ComposeMVIViewModel
+import com.niki914.zafiro.api.util.Debouncer
+import com.niki914.zafiro.api.util.debouncer
+import com.niki914.zafiro.api.util.runCatchingCancellable
+import com.niki914.zafiro.api.util.tryIgnore
 import com.niki914.zafiro.app.R
 import com.niki914.zafiro.app.ui.settings.form.buildFormSpec
 import com.niki914.zafiro.repo.AvailableModelItem
@@ -19,14 +23,19 @@ import com.niki914.zafiro.repo.ModelCatalogApi
 import com.niki914.zafiro.repo.SavedLlmConfig
 import com.niki914.zafiro.repo.TokenCountText
 import com.niki914.zafiro.repo.XRepo
-import com.niki914.zafiro.api.util.Debouncer
-import com.niki914.zafiro.api.util.debouncer
-import com.niki914.zafiro.api.util.runCatchingCancellable
-import com.niki914.zafiro.api.util.tryIgnore
+import com.niki914.zafiro.repo.chatgpt.ChatGptAccounts
+import com.niki914.zafiro.repo.chatgpt.ChatGptOAuth
+import com.niki914.zafiro.repo.chatgpt.PlanPermissionMissing
+import com.niki914.zafiro.repo.chatgpt.Registration
+import com.niki914.zafiro.repo.chatgpt.SignInRequired
+import com.niki914.zafiro.settings.model.ChatGptPlan
 import com.niki914.zafiro.settings.model.LlmProtocol
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.net.URI
 import java.util.UUID
 
@@ -91,6 +100,10 @@ data class ConfigureUiState(
     val modelInput: String = "",
     val apiKeyInput: String = "",
     val apiKeyVisible: Boolean = false,
+    val chatGptSignedIn: Boolean = false,
+    val chatGptBusy: Boolean = false,
+    val chatGptEmail: String? = null,
+    val chatGptModels: Map<String, String> = emptyMap(),
     val protocolWireId: String = LlmProtocol.Default.wireId,
     val thinkingLevelWire: String = "",
     val supportsImages: Boolean = true,
@@ -119,6 +132,8 @@ data class ConfigureUiState(
     val showModelCatalogSheet: Boolean = false,
     val showAddModelDialog: Boolean = false,
 )
+
+val ConfigureUiState.usesChatGpt get() = providerSpec.id == ChatGptPlan.PROVIDER
 
 enum class ModelCatalogFetchStatus {
     Idle,
@@ -202,6 +217,8 @@ sealed interface ConfigureIntent {
     data class UpdateMaxTokens(val value: String) : ConfigureIntent
     data class UpdateContextWindow(val value: String) : ConfigureIntent
     data object ToggleApiKeyVisibility : ConfigureIntent
+    data object ChatGptAction : ConfigureIntent
+    data object BrowserUnavailable : ConfigureIntent
     data class ActivateConfig(val configId: String) : ConfigureIntent
     data class DeleteConfig(val configId: String) : ConfigureIntent
     data object Save : ConfigureIntent
@@ -217,6 +234,7 @@ sealed interface ConfigureIntent {
 }
 
 sealed interface ConfigureEffect {
+    class OpenChatGpt(val url: String) : ConfigureEffect
     data object OnboardingSaveSucceeded : ConfigureEffect
     data object SettingsSaveSucceeded : ConfigureEffect
     data class SaveFailed(val reason: ConfigureErrorReason) : ConfigureEffect
@@ -308,6 +326,9 @@ class ConfigureViewModel internal constructor(
     private var initializedKey: Triple<ConfigureScene, String?, String?>? = null
     private val catalogDebouncer: Debouncer = viewModelScope.debouncer(CATALOG_DEBOUNCE_MS)
     private var lastCatalogKey: CatalogKey? = null
+    private var chatGptJob: Job? = null
+    private var draftAccount: Registration? = null
+    private var draftConfigId = newConfigId()
 
     override suspend fun handleIntent(intent: ConfigureIntent) {
         when (intent) {
@@ -366,6 +387,11 @@ class ConfigureViewModel internal constructor(
                 )
             }
 
+            ConfigureIntent.ChatGptAction -> chatGptAction()
+            ConfigureIntent.BrowserUnavailable -> {
+                chatGptJob?.cancel()
+                updateState { copy(chatGptBusy = false, apiKeyErrorResId = R.string.chatgpt_failed) }
+            }
             ConfigureIntent.ToggleApiKeyVisibility -> updateState {
                 copy(apiKeyVisible = !apiKeyVisible)
             }
@@ -440,7 +466,9 @@ class ConfigureViewModel internal constructor(
                 }
             }
 
-            ConfigureIntent.RefreshModelCatalog -> refreshModelCatalog()
+            ConfigureIntent.RefreshModelCatalog -> {
+                if (currentState.usesChatGpt) loadChatGptModels() else refreshModelCatalog()
+            }
         }
     }
 
@@ -452,6 +480,10 @@ class ConfigureViewModel internal constructor(
         val key = Triple(scene, initialProviderId, configId)
         if (key == initializedKey) return
         lastCatalogKey = null
+        chatGptJob?.cancel()
+        draftAccount = null
+        draftConfigId = newConfigId()
+        updateState { copy(chatGptBusy = false, chatGptSignedIn = false, chatGptEmail = null, chatGptModels = emptyMap()) }
         catalogDebouncer.cancel()
         runCatchingCancellable {
             val document = dependencies.loadDocument()
@@ -468,7 +500,13 @@ class ConfigureViewModel internal constructor(
             }
             // WHY: record initializedKey only after load succeeds so failed loads can retry on re-entry.
             initializedKey = key
-            scheduleCatalogFetch(immediate = true)
+            if (currentState.usesChatGpt) {
+                currentState.editingConfigId?.let { id ->
+                    val account = ChatGptAccounts.get(id)
+                    updateState { copy(chatGptEmail = account?.email, chatGptSignedIn = account?.credentials != null) }
+                    if (account?.credentials != null) loadChatGptModels()
+                }
+            } else scheduleCatalogFetch(immediate = true)
         }.onFailure { throwable ->
             val message = throwable.message ?: throwable::class.java.simpleName
             Logger.w(LOG_TAG, "initialize failed scene=$scene reason=$message")
@@ -596,6 +634,7 @@ class ConfigureViewModel internal constructor(
             return
         }
         val providerSpec = ProviderSpecs.find(target.provider)
+        val plan = target.provider == ChatGptPlan.PROVIDER
         updateState {
             val next = copy(
                 scene = ConfigureScene.SettingsEdit,
@@ -603,23 +642,23 @@ class ConfigureViewModel internal constructor(
                 editingConfigId = target.id,
                 configNameInput = target.name,
                 endpointOverrideEnabled = true,
-                endpointInput = target.endpoint.trim().ifBlank { providerSpec.officialEndpoint },
+                endpointInput = if (plan) ChatGptPlan.ENDPOINT else target.endpoint.trim().ifBlank { providerSpec.officialEndpoint },
                 modelInput = target.model,
-                apiKeyInput = target.apiKey,
+                apiKeyInput = if (plan) "" else target.apiKey,
                 apiKeyVisible = false,
-                protocolWireId = LlmProtocol.fromWire(target.protocol).wireId,
+                protocolWireId = if (plan) providerSpec.defaultProtocol else LlmProtocol.fromWire(target.protocol).wireId,
                 thinkingLevelWire = target.thinkingLevel,
                 supportsImages = target.supportsImages,
                 nameErrorResId = null,
                 endpointErrorResId = null,
                 modelErrorResId = null,
                 apiKeyErrorResId = null,
-                headersInput = HeadersJsonCodec.format(target.headers),
+                headersInput = if (plan) "" else HeadersJsonCodec.format(target.headers),
                 headersErrorResId = null,
                 promptInput = target.prompt,
                 proxyInput = target.proxy,
                 proxyErrorResId = null,
-                maxTokensInput = target.maxTokensText,
+                maxTokensInput = if (plan) "" else target.maxTokensText,
                 maxTokensErrorResId = null,
                 contextWindowInput = target.contextWindowText,
                 contextWindowErrorResId = null,
@@ -639,8 +678,105 @@ class ConfigureViewModel internal constructor(
         }
     }
 
+    private fun chatGptAction() {
+        if (!currentState.usesChatGpt || currentState.isSaving) return
+        if (currentState.chatGptBusy) {
+            if (currentState.chatGptSignedIn) return
+            chatGptJob?.cancel()
+            updateState { copy(chatGptBusy = false) }
+            return
+        }
+        chatGptJob?.cancel()
+        val id = currentState.editingConfigId
+        val signOut = currentState.chatGptSignedIn
+        updateState { copy(chatGptBusy = true, apiKeyErrorResId = null) }
+        chatGptJob = viewModelScope.launch {
+            runCatchingCancellable {
+                if (signOut) {
+                    if (id != null) {
+                        ChatGptAccounts.signOut(id)
+                    } else {
+                        draftAccount?.let { account ->
+                            draftAccount = account.copy(credentials = null)
+                            withContext(Dispatchers.IO) { runCatchingCancellable { ChatGptOAuth.revoke(account) } }
+                        }
+                    }
+                    updateState {
+                        copy(
+                            chatGptSignedIn = false,
+                            chatGptBusy = false,
+                            chatGptModels = emptyMap(),
+                            modelCatalog = emptyList(),
+                            availableModels = availableModels.filter { it.source == AvailableModelSource.Custom },
+                            catalogFetchStatus = ModelCatalogFetchStatus.Idle,
+                        )
+                    }
+                } else {
+                    val previous = if (id == null) draftAccount else ChatGptAccounts.get(id)
+                    val account = ChatGptOAuth.authorize(
+                        ChatGptAccounts.hostId(), previous, XRepo.context().getString(R.string.chatgpt_return),
+                    ) { sendEffect(ConfigureEffect.OpenChatGpt(it)) }
+                    if (id == null) draftAccount = account else ChatGptAccounts.save(id, account)
+                    updateState {
+                        copy(chatGptSignedIn = true, chatGptBusy = false, chatGptEmail = account.email,
+                            apiKeyErrorResId = null)
+                    }
+                    fetchChatGptModels()
+                }
+            }.onFailure { failure ->
+                updateState {
+                    copy(chatGptBusy = false, apiKeyErrorResId = if (failure is PlanPermissionMissing) {
+                        R.string.chatgpt_permission
+                    } else R.string.chatgpt_failed)
+                }
+            }
+        }
+    }
+
+    private fun loadChatGptModels() {
+        if (!currentState.chatGptSignedIn || currentState.chatGptBusy) return
+        chatGptJob?.cancel()
+        chatGptJob = viewModelScope.launch { fetchChatGptModels() }
+    }
+
+    private suspend fun fetchChatGptModels() {
+        updateState { copy(catalogFetchStatus = ModelCatalogFetchStatus.Loading) }
+        runCatchingCancellable {
+            val token = currentState.editingConfigId?.let { ChatGptAccounts.accessToken(it) }
+                ?: draftAccount?.credentials?.accessToken ?: throw SignInRequired()
+            val models = withContext(Dispatchers.IO) { ChatGptOAuth.models(token) }
+            check(models.isNotEmpty())
+            val ids = models.keys.toList()
+            updateState {
+                copy(
+                    modelInput = modelInput.ifBlank { ids.first() },
+                    modelErrorResId = null,
+                    modelCatalog = ids,
+                    chatGptModels = models,
+                    apiKeyErrorResId = null,
+                    availableModels = mergeAvailableModelsWithRemote(availableModels, ids),
+                    catalogFetchStatus = ModelCatalogFetchStatus.Success,
+                )
+            }
+        }.onFailure { failure ->
+            updateState {
+                val expired = failure is SignInRequired || failure is PlanPermissionMissing
+                copy(
+                    chatGptSignedIn = !expired,
+                    apiKeyErrorResId = when (failure) {
+                        is PlanPermissionMissing -> R.string.chatgpt_permission
+                        is SignInRequired -> R.string.chatgpt_failed
+                        else -> R.string.chatgpt_catalog_failed
+                    },
+                    catalogFetchStatus = ModelCatalogFetchStatus.Failure,
+                )
+            }
+        }
+    }
+
     // WHY: debounces catalog fetch by 50ms, deduplicates by endpoint/key/protocol, and backfills modelInput only when blank.
     private fun scheduleCatalogFetch(immediate: Boolean = false) {
+        if (currentState.usesChatGpt) return
         val delayMs = if (immediate) 0L else CATALOG_DEBOUNCE_MS
         catalogDebouncer.debounce(delayMs) {
             val state = currentState
@@ -932,6 +1068,10 @@ class ConfigureViewModel internal constructor(
         if (currentState.isSaving) {
             return false
         }
+        if (currentState.usesChatGpt && (!currentState.chatGptSignedIn || currentState.chatGptBusy)) {
+            updateState { copy(apiKeyErrorResId = R.string.chatgpt_sign_in) }
+            return false
+        }
         val trimmedName = currentState.configNameInput.trim()
         val duplicateExists = dependencies.loadDocument().configs.any {
             it.id != currentState.editingConfigId && it.name.trim() == trimmedName
@@ -1012,10 +1152,15 @@ class ConfigureViewModel internal constructor(
         }
         runCatchingCancellable {
             val current = currentState
-            val targetConfigId = current.editingConfigId ?: newConfigId()
-            dependencies.upsertConfig(
-                current.toSavedLlmConfig().copy(id = targetConfigId)
-            )
+            val targetConfigId = current.editingConfigId ?: draftConfigId
+            val draft = draftAccount.takeIf { current.usesChatGpt && current.editingConfigId == null }
+            if (draft != null) ChatGptAccounts.save(targetConfigId, draft)
+            runCatchingCancellable {
+                dependencies.upsertConfig(current.toSavedLlmConfig().copy(id = targetConfigId))
+            }.onFailure {
+                if (draft != null) ChatGptAccounts.discardDraft(targetConfigId)
+            }.getOrThrow()
+            draftAccount = null
             val refreshed = dependencies.loadDocument()
             updateState {
                 val next = copy(
@@ -1114,7 +1259,7 @@ private enum class ConfigureFieldTarget {
 
 private fun ConfigureUiState.firstInvalidField(): ConfigureFieldTarget? {
     return when {
-        apiKeyInput.trim().isBlank() -> ConfigureFieldTarget.ApiKey
+        !usesChatGpt && apiKeyInput.trim().isBlank() -> ConfigureFieldTarget.ApiKey
         modelInput.trim().isBlank() -> ConfigureFieldTarget.Model
         endpointOverrideEnabled && endpointInput.trim().isBlank() -> ConfigureFieldTarget.Endpoint
         isValidProxy(proxyInput).not() -> ConfigureFieldTarget.Proxy

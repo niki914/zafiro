@@ -1,5 +1,7 @@
+// WHY: 保护：订阅与 API Key 共用 Responses 时的请求参数、授权边界与流式事件处理。
 package com.niki914.okia.protocol
 
+import com.niki914.okia.util.runCatchingCancellable
 import com.niki914.okia.ImageLoader
 import com.niki914.okia.message.AssistantMessage
 import com.niki914.okia.message.ContentBlock
@@ -105,6 +107,31 @@ class OpenAIResponsesProtocolTest {
             """{"type":"response.completed","response":{"id":"r1","status":"completed","model":"deepseek-v4-flash","output":[{"type":"message","content":[{"type":"output_text","text":"$text"}]}],"usage":{"input_tokens":10,"output_tokens":5,"total_tokens":15}}}"""
         )
     )
+
+    @Test
+    fun subscriptionUsesFreshCredentialsAndStatelessStreamingAfterCodecReplacement() = runTest {
+        var counter = 0
+        val plan = OpenAIResponsesProtocol(chatGptToken = { "token-" + ++counter }).withCodec(Json)
+        val config = snapshot(endpoint = "https://api.openai.com/v1/responses", apiKey = "")
+        val first = body(plan.buildRequest(config, listOf(user("hello"))))
+        assertEquals("false", first["store"]?.toString())
+        assertTrue(first["stream"].toString() == "true" && "temperature" !in first && "max_output_tokens" !in first)
+        assertEquals("Bearer token-2", plan.buildRequest(config, listOf(user("again"))).headers["Authorization"])
+    }
+
+    @Test
+    fun subscriptionRejectsRelayAndHeaderOverrideBeforeResolvingToken() = runTest {
+        var calls = 0
+        val plan = OpenAIResponsesProtocol(chatGptToken = { calls++; "fixture" })
+        val wrongHost = snapshot(apiKey = "")
+        val injected = snapshot(endpoint = "https://api.openai.com/v1/responses", apiKey = "",
+            headers = mapOf("authorization" to "injected"))
+        for (config in listOf(wrongHost, injected)) {
+            val result = runCatchingCancellable { plan.buildRequest(config, listOf(user("hello"))) }
+            assertTrue(result.exceptionOrNull() is IllegalArgumentException)
+        }
+        assertEquals(0, calls)
+    }
 
     @Test
     fun requestShellCarriesEndpointAndBearer() {

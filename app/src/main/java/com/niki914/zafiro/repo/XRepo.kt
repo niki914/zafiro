@@ -10,7 +10,9 @@ import com.niki914.zafiro.chat.agentic.ToolExecutionPreflight
 import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolRegistry
 import com.niki914.zafiro.chat.agentic.python.CustomPyToolHarness
 import com.niki914.zafiro.chat.agentic.python.PyRuntime
+import com.niki914.zafiro.repo.chatgpt.ChatGptAccounts
 import com.niki914.zafiro.settings.MemoryMutationResult
+import com.niki914.zafiro.settings.model.ChatGptPlan
 import com.niki914.zafiro.settings.model.RepetitionSensitivity
 import com.niki914.zafiro.settings.model.RuntimeMcpServiceConfig
 import com.niki914.zafiro.settings.model.RuntimeTakeoverTarget
@@ -995,11 +997,13 @@ class LlmConfigsApi internal constructor(
     }
 
     suspend fun delete(id: String) {
+        var removeAccount = false
         val deleted = repo.updateJsonOrFalse(
             StoreDescriptorRegistry.LLM_CONFIGS_ID,
         ) { json ->
             val doc = LlmConfigsSettingsCodec.parse(json)
             val targetId = id.trim()
+            removeAccount = doc.configs.any { it.id == targetId && it.provider == ChatGptPlan.PROVIDER }
             val remaining = doc.configs.filterNot { it.id == targetId }
             if (remaining.size == doc.configs.size) return@updateJsonOrFalse null
             val nextActiveId = when {
@@ -1011,6 +1015,7 @@ class LlmConfigsApi internal constructor(
         }
         if (!deleted) return
         bumpRevision()
+        if (removeAccount) ChatGptAccounts.signOut(id.trim(), forget = true)
         if (list().isEmpty()) {
             repo.setOnboardingCompleted(false)
         }

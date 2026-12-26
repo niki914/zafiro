@@ -1,0 +1,12 @@
+<resources>
+    <string name="chatgpt_plan_description">Usa un plan de ChatGPT compatible sin clave de API.</string>
+    <string name="chatgpt_sign_in">Continuar con ChatGPT</string>
+    <string name="chatgpt_sign_out">Cerrar sesión de ChatGPT</string>
+    <string name="chatgpt_cancel">Cancelar inicio de sesión</string>
+    <string name="chatgpt_return">Vuelve a Zafiro para ver el resultado.</string>
+    <string name="chatgpt_failed">La sesión falló o caducó. Vuelve a iniciar sesión.</string>
+    <string name="chatgpt_permission">Comprueba si tu plan es compatible y permite que Zafiro lo use.</string>
+    <string name="chatgpt_catalog_failed">No se pudieron cargar los modelos. Actualiza la lista o escribe uno.</string>
+    <string name="chatgpt_usage">Gestionar uso</string>
+    <string name="chatgpt_using_plan">Usando el plan de ChatGPT</string>
+</resources>

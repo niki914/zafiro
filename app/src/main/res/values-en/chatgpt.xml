@@ -1,0 +1,12 @@
+<resources>
+    <string name="chatgpt_plan_description">Use an eligible ChatGPT plan without an API key.</string>
+    <string name="chatgpt_sign_in">Continue with ChatGPT</string>
+    <string name="chatgpt_sign_out">Sign out of ChatGPT</string>
+    <string name="chatgpt_cancel">Cancel sign-in</string>
+    <string name="chatgpt_return">Return to Zafiro to see the sign-in result.</string>
+    <string name="chatgpt_failed">Sign-in failed or expired. Please sign in again.</string>
+    <string name="chatgpt_permission">Check eligibility and allow Zafiro to use your ChatGPT plan.</string>
+    <string name="chatgpt_catalog_failed">Could not load models. Refresh the list or enter a model manually.</string>
+    <string name="chatgpt_usage">Manage usage</string>
+    <string name="chatgpt_using_plan">Using ChatGPT plan</string>
+</resources>

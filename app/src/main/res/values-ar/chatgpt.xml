@@ -1,0 +1,12 @@
+<resources>
+    <string name="chatgpt_plan_description">استخدم خطة ChatGPT مؤهلة دون مفتاح API.</string>
+    <string name="chatgpt_sign_in">المتابعة باستخدام ChatGPT</string>
+    <string name="chatgpt_sign_out">تسجيل الخروج من ChatGPT</string>
+    <string name="chatgpt_cancel">إلغاء تسجيل الدخول</string>
+    <string name="chatgpt_return">عُد إلى Zafiro للتحقق من نتيجة تسجيل الدخول.</string>
+    <string name="chatgpt_failed">فشل تسجيل الدخول أو انتهت الجلسة. حاول مرة أخرى.</string>
+    <string name="chatgpt_permission">تحقق من أهلية خطتك واسمح لتطبيق Zafiro باستخدام خطة ChatGPT.</string>
+    <string name="chatgpt_catalog_failed">تعذر تحميل النماذج. حدّث القائمة أو أدخل النموذج يدويًا.</string>
+    <string name="chatgpt_usage">إدارة الاستخدام</string>
+    <string name="chatgpt_using_plan">تُستخدم خطة ChatGPT</string>
+</resources>
