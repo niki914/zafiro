@@ -1,65 +1,89 @@
 // WHY: 保护：错误回调、无订阅权限的凭据或伪造身份不得被接受，刷新后使用轮换的令牌。
 package com.niki914.zafiro.repo.chatgpt
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
+import com.google.crypto.tink.Aead
+import com.google.crypto.tink.KeysetHandle
+import com.google.crypto.tink.RegistryConfiguration
+import com.google.crypto.tink.aead.AeadConfig
+import com.google.crypto.tink.aead.PredefinedAeadParameters
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
-import org.junit.Assert.assertArrayEquals
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.net.Socket
+import java.net.Proxy
+import java.security.GeneralSecurityException
 import java.security.KeyPairGenerator
 import java.security.Signature
 import java.security.interfaces.RSAPublicKey
 import java.util.Base64
-import javax.crypto.AEADBadTagException
-import javax.crypto.KeyGenerator
+import java.util.concurrent.TimeUnit
 
 class ChatGptOAuthTest {
     private fun json(value: String) = Json.parseToJsonElement(value).jsonObject
 
-    @Test
-    fun encryptedSessionUsesFreshIvAndRejectsTampering() {
-        val key = KeyGenerator.getInstance("AES").generateKey()
-        val plaintext = "session".toByteArray()
-        val first = SessionCipher.encrypt(key, plaintext)
-        val second = SessionCipher.encrypt(key, plaintext)
-        assertFalse(first.copyOf(12).contentEquals(second.copyOf(12)))
-        assertArrayEquals(plaintext, SessionCipher.decrypt(key, first))
-        second[second.lastIndex] = second.last().inc()
-        assertThrows(AEADBadTagException::class.java) { SessionCipher.decrypt(key, second) }
-        assertThrows(IllegalArgumentException::class.java) { SessionCipher.decrypt(key, first.copyOf(10)) }
+    private fun newAead(): Aead {
+        AeadConfig.register()
+        val config = RegistryConfiguration.get()
+        return KeysetHandle.generateNew(PredefinedAeadParameters.AES256_GCM, config)
+            .getPrimitive(config, Aead::class.java)
     }
 
     @Test
-    fun loopbackRejectsAmbiguousHostThenAcceptsValidCallback() = runBlocking {
-        ChatGptOAuth.openCallbackServer().use { server ->
-            assertTrue(server.inetAddress.isLoopbackAddress)
-            val attempt = AuthorizationAttempt("host", null, server.localPort)
-            val state = attempt.url.queryParameter("state")
-            val host = "Host: 127.0.0.1:" + server.localPort
-            fun send(code: String, headers: String) {
-                Socket(server.inetAddress, server.localPort).use { socket ->
-                    socket.soTimeout = 3000
-                    val request = "GET /auth/callback?state=$state&code=$code HTTP/1.1\r\n$headers\r\n\r\n"
-                    socket.getOutputStream().write(request.toByteArray())
-                    if (code == "valid") assertTrue(socket.getInputStream().bufferedReader().readLine().contains("200 OK"))
+    fun sessionWritesRandomizeCiphertextAndPreserveTheAccountBinding() {
+        val aead = newAead()
+        val sessions = ChatGptSessions("host")
+        sessions.entries["id"] = Registration("client", "subject", null, null)
+        val first = sessions.encrypt(aead)
+        assertFalse(first.contentEquals(sessions.encrypt(aead)))
+        val restored = ChatGptSessions.decrypt(aead, first)
+        assertEquals(sessions.hostId, restored.hostId)
+        assertEquals(sessions.entries, restored.entries)
+    }
+
+    @Test
+    fun invalidSessionRecordsFailBeforeDeserialization() {
+        val aead = newAead()
+        val bytes = ChatGptSessions("host").encrypt(aead)
+        assertThrows(GeneralSecurityException::class.java) { ChatGptSessions.decrypt(newAead(), bytes) }
+        bytes[bytes.lastIndex] = bytes.last().inc()
+        assertThrows(GeneralSecurityException::class.java) { ChatGptSessions.decrypt(aead, bytes) }
+        assertThrows(GeneralSecurityException::class.java) { ChatGptSessions.decrypt(aead, bytes.copyOf(10)) }
+    }
+
+    @Test
+    fun loopbackRejectsAmbiguousHostThenExchangesOnlyTheValidCode() = runBlocking {
+        val browser = OkHttpClient.Builder().proxy(Proxy.NO_PROXY).followRedirects(false)
+            .callTimeout(3, TimeUnit.SECONDS).build()
+        val (_, form) = withTimeout(10_000) {
+            ChatGptOAuth.awaitCallback("host", null, "done") { url ->
+                val login = url.toHttpUrl()
+                val redirect = login.queryParameter("redirect_uri")!!.toHttpUrl()
+                val callback = redirect.newBuilder()
+                    .addQueryParameter("state", login.queryParameter("state"))
+                    .addQueryParameter("client_id", "issued")
+                fun send(code: String, duplicateHost: Boolean): Int {
+                    val target = callback.setQueryParameter("code", code).build()
+                    val request = Request.Builder().url(target)
+                    if (duplicateHost) {
+                        request.addHeader("Host", "example.org")
+                        request.addHeader("Host", redirect.host + ":" + redirect.port)
+                    }
+                    return browser.newCall(request.build()).execute().use { it.code }
                 }
+                assertTrue(send("invalid", true) in 400..499)
+                assertEquals(200, send("valid", false))
             }
-            val response = async(Dispatchers.IO) {
-                withTimeout(5000) { ChatGptOAuth.awaitCallback(server, attempt, "done") }
-            }
-            send("invalid", "Host: example.org\r\n$host")
-            send("valid", host)
-            assertEquals("valid", response.await().queryParameter("code"))
         }
+        assertEquals("valid", form.value((0 until form.size).single { form.name(it) == "code" }))
     }
 
     @Test

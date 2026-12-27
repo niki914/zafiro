@@ -2,6 +2,16 @@ package com.niki914.zafiro.repo.chatgpt
 
 import com.niki914.zafiro.api.util.runCatchingCancellable
 import com.niki914.zafiro.repo.SharedHttp
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.cio.CIO
+import io.ktor.server.engine.embeddedServer
+import io.ktor.server.request.uri
+import io.ktor.server.response.header
+import io.ktor.server.response.respondText
+import io.ktor.server.routing.get
+import io.ktor.server.routing.routing
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -17,13 +27,6 @@ import okhttp3.FormBody
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
-import okio.buffer
-import okio.source
-import java.io.EOFException
-import java.net.InetAddress
-import java.net.ServerSocket
-import java.net.SocketException
-import java.net.SocketTimeoutException
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
@@ -49,7 +52,8 @@ internal class AuthorizationAttempt(
     private val state = random()
     val nonce = random()
     val verifier = random()
-    val redirect = "http://$CALLBACK_HOST:$port/auth/callback"
+    val authority = "$CALLBACK_HOST:$port"
+    val redirect = "http://$authority/auth/callback"
     val url = "$ISSUER/api/accounts/authorize".toHttpUrl().newBuilder().apply {
         addQueryParameter("client_id", previous?.clientId ?: DYNAMIC_CLIENT)
         if (previous == null) addQueryParameter("agent_name_hint", "Zafiro")
@@ -98,25 +102,14 @@ internal object ChatGptOAuth {
             .retryOnConnectionFailure(false).callTimeout(20, TimeUnit.SECONDS).build()
     }
 
-    // WHY: RFC 8252 loopback redirects carry a one-time PKCE code. Tokens only travel over HTTPS.
-    internal fun openCallbackServer(): ServerSocket {
-        val address = InetAddress.getByName(CALLBACK_HOST)
-        check(address.isLoopbackAddress)
-        return ServerSocket(0, 4, address)
-    }
-
     suspend fun authorize(
         hostId: String,
         previous: Registration?,
         returnMessage: String,
         openBrowser: (String) -> Unit,
     ): Registration = withContext(Dispatchers.IO) {
-        val (attempt, form) = openCallbackServer().use { server ->
-            val pending = AuthorizationAttempt(hostId, previous, server.localPort)
-            withContext(Dispatchers.Main) { openBrowser(pending.url.toString()) }
-            val result = withTimeoutOrNull(300_000) { awaitCallback(server, pending, returnMessage) }
-                ?: error("Sign-in timed out")
-            pending to pending.exchangeForm(result)
+        val (attempt, form) = awaitCallback(hostId, previous, returnMessage) { url ->
+            withContext(Dispatchers.Main) { openBrowser(url) }
         }
         currentCoroutineContext().ensureActive()
         val tokens = postToken(form)
@@ -128,52 +121,43 @@ internal object ChatGptOAuth {
         Registration(clientId, identity.subject, identity.email, credentials(tokens))
     }
 
+    // WHY: RFC 8252 loopback redirects carry a single-use PKCE code. Token exchange uses HTTPS.
     internal suspend fun awaitCallback(
-        server: ServerSocket,
-        pending: AuthorizationAttempt,
+        hostId: String,
+        previous: Registration?,
         message: String,
-    ): HttpUrl {
-        server.soTimeout = 500
-        while (true) {
-            currentCoroutineContext().ensureActive()
-            try {
-                server.accept().use { socket ->
-                    socket.soTimeout = 1500
-                    val source = socket.source().buffer()
-                    val line = source.readUtf8LineStrict(16384)
-                    if (!line.startsWith("GET ")) return@use
-                    val target = line.substringAfter(' ').substringBefore(' ')
-                    val callback = pending.callback(target)
-                    var host: String? = null
-                    var remaining = 32768L
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        val header = source.readUtf8LineStrict(remaining)
-                        if (header.isEmpty()) break
-                        remaining -= header.length + 2
-                        if (remaining <= 0) return@use
-                        if (header.startsWith("Host:", true)) {
-                            if (host != null) return@use
-                            host = header.substringAfter(':').trim()
-                        }
+        openBrowser: suspend (String) -> Unit,
+    ): Pair<AuthorizationAttempt, FormBody> {
+        val pending = CompletableDeferred<AuthorizationAttempt>()
+        val result = CompletableDeferred<HttpUrl>()
+        val server = embeddedServer(CIO, host = CALLBACK_HOST, port = 0) {
+            routing {
+                get("/auth/callback") {
+                    val attempt = pending.await()
+                    val host = call.request.headers.getAll(HttpHeaders.Host)?.singleOrNull()
+                    val callback = attempt.callback(call.request.uri)
+                    call.response.header(HttpHeaders.CacheControl, "no-store")
+                    call.response.header("Referrer-Policy", "no-referrer")
+                    if (host != attempt.authority || callback == null) {
+                        call.respondText("", status = HttpStatusCode.BadRequest)
+                        return@get
                     }
-                    if (host != "$CALLBACK_HOST:" + server.localPort) return@use
-                    val status = if (callback == null) "400 Bad Request" else "200 OK"
-                    val body = if (callback == null) "" else message
-                    socket.getOutputStream().write(
-                        ("HTTP/1.1 $status\r\nContent-Type: text/plain; charset=utf-8\r\n" +
-                            "Cache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n$body")
-                            .toByteArray()
-                    )
-                    if (callback != null) return callback
+                    call.respondText(message)
+                    result.complete(callback)
                 }
-            } catch (_: SocketTimeoutException) {
-                // WHY: Poll cancellation while the browser is open.
-            } catch (failure: SocketException) {
-                if (server.isClosed) throw failure
-            } catch (_: EOFException) {
-                // WHY: Browser preconnect or an unrelated, oversized local request.
             }
+        }
+        try {
+            server.start(wait = false)
+            val port = server.engine.resolvedConnectors().single().port
+            val attempt = AuthorizationAttempt(hostId, previous, port)
+            pending.complete(attempt)
+            openBrowser(attempt.url.toString())
+            val callback = withTimeoutOrNull(300_000) { result.await() } ?: error("Sign-in timed out")
+            return attempt to attempt.exchangeForm(callback)
+        } finally {
+            pending.cancel()
+            server.stop(gracePeriodMillis = 250, timeoutMillis = 1000)
         }
     }
 

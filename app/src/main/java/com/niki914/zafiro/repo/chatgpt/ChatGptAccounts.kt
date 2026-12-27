@@ -1,9 +1,9 @@
 package com.niki914.zafiro.repo.chatgpt
 
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
 import android.util.AtomicFile
 import androidx.core.util.writeBytes
+import com.google.crypto.tink.Aead
+import com.google.crypto.tink.integration.android.AndroidKeystore
 import com.niki914.zafiro.api.util.runCatchingCancellable
 import com.niki914.zafiro.repo.XRepo
 import kotlinx.coroutines.Dispatchers
@@ -14,48 +14,39 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
-import java.security.KeyStore
 import java.util.UUID
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
 
 @Serializable
-private class Accounts(
+internal class ChatGptSessions(
     val hostId: String,
     val entries: MutableMap<String, Registration> = mutableMapOf(),
-)
+) {
+    fun encrypt(aead: Aead): ByteArray =
+        aead.encrypt(Json.encodeToString(this).toByteArray(), byteArrayOf())
+
+    companion object {
+        fun decrypt(aead: Aead, bytes: ByteArray): ChatGptSessions =
+            Json.decodeFromString(aead.decrypt(bytes, byteArrayOf()).decodeToString())
+    }
+}
 
 // WHY: Only the configuration ID crosses into the settings store and its exports.
 internal object ChatGptAccounts {
     private const val KEY = "zafiro.chatgpt.sessions"
     private val mutex = Mutex()
 
-    private fun key(): SecretKey {
-        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (store.getKey(KEY, null) as? SecretKey)?.let { return it }
-        val spec = KeyGenParameterSpec.Builder(KEY, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-            .setRandomizedEncryptionRequired(true)
-            .setKeySize(256).build()
-        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-            .apply { init(spec) }.generateKey()
+    private fun write(file: AtomicFile, accounts: ChatGptSessions) {
+        file.writeBytes(accounts.encrypt(AndroidKeystore.getAead(KEY)))
     }
 
-    private fun read(file: AtomicFile): Accounts =
-        Json.decodeFromString(SessionCipher.decrypt(key(), file.readFully()).decodeToString())
-
-    private fun write(file: AtomicFile, accounts: Accounts) {
-        file.writeBytes(SessionCipher.encrypt(key(), Json.encodeToString(accounts).toByteArray()))
-    }
-
-    private suspend fun <T> locked(block: (Accounts, AtomicFile) -> T): T = withContext(Dispatchers.IO) {
+    private suspend fun <T> locked(block: (ChatGptSessions, AtomicFile) -> T): T = withContext(Dispatchers.IO) {
         mutex.withLock {
             val file = AtomicFile(File(XRepo.context().noBackupFilesDir, "chatgpt.bin"))
-            val accounts = if (file.baseFile.exists()) read(file) else {
-                Accounts("urn:uuid:" + UUID.randomUUID()).also { write(file, it) }
+            val accounts = if (file.baseFile.exists()) {
+                ChatGptSessions.decrypt(AndroidKeystore.getAead(KEY), file.readFully())
+            } else {
+                if (!AndroidKeystore.hasKey(KEY)) AndroidKeystore.generateNewAes256GcmKey(KEY)
+                ChatGptSessions("urn:uuid:" + UUID.randomUUID()).also { write(file, it) }
             }
             block(accounts, file)
         }
@@ -102,26 +93,5 @@ internal object ChatGptAccounts {
             saved
         } ?: return
         withContext(Dispatchers.IO) { runCatchingCancellable { ChatGptOAuth.revoke(registration) } }
-    }
-}
-
-// WHY: Android Keystore generates a fresh IV for every write. Only decryption accepts a stored IV.
-internal object SessionCipher {
-    private const val IV_BYTES = 12
-    private const val TAG_BITS = 128
-
-    fun encrypt(key: SecretKey, plaintext: ByteArray): ByteArray {
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, key)
-        val iv = cipher.iv
-        check(iv.size == IV_BYTES)
-        return iv + cipher.doFinal(plaintext)
-    }
-
-    fun decrypt(key: SecretKey, bytes: ByteArray): ByteArray {
-        require(bytes.size >= IV_BYTES + TAG_BITS / 8)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, bytes, 0, IV_BYTES))
-        return cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES)
     }
 }
