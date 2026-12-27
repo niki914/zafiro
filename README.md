@@ -52,6 +52,14 @@ https://github.com/user-attachments/assets/4e8ca8cd-87db-4c41-9804-42c254d71ea7
 
 [Download here](https://github.com/niki914/zafiro/releases/latest/download/zafiro-release.apk) or [build from source](#build-from-source)
 
+## Use your ChatGPT plan
+
+During setup or when adding a model configuration in Settings, choose **ChatGPT** and tap **Continue with ChatGPT**. Authorize plan usage in your device browser, return to Zafiro, select an available model, and save. Choose **OpenAI** to use an API key.
+
+Each configuration is bound to one account and workspace. Add another configuration to use a different account. You can manage usage, sign out, or reauthorize in the configuration screen. Android Keystore protects the credentials. Backups exclude them, so sign in again after restoring on another device.
+
+This feature uses [OpenAI’s sign-in flow for open-source apps](https://developers.openai.com/siwc/token-sharing-open-source). Eligibility, model availability and usage limits depend on your account. ChatGPT plan requests use the official Responses endpoint and do not support custom endpoints, headers or output token limits.
+
 ## Core Capabilities
 
 ### Agent System

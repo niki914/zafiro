@@ -40,6 +40,7 @@ fun ConfigurePageContent(
     onThinkingLevelSelected: (String) -> Unit = {},
     onSupportsImagesChange: (Boolean) -> Unit = {},
     onToggleApiKeyVisibility: () -> Unit,
+    onChatGptAction: () -> Unit = {},
     onProxyChange: (String) -> Unit = {},
     onMaxTokensChange: (String) -> Unit = {},
     onContextWindowChange: (String) -> Unit = {},
@@ -75,7 +76,7 @@ fun ConfigurePageContent(
         onActionClick = onComplete,
         description = stringResource(R.string.ui_onboard_configure_description),
         inlineErrorText = configureInlineErrorText(uiState.inlineError),
-        actionEnabled = !uiState.isSaving,
+        actionEnabled = !uiState.isSaving && !uiState.chatGptBusy,
         onBackgroundTap = fieldController.clearActiveField,
         actionButtonDarkContainerColor = buttonDarkContainerColor,
         actionButtonLightContainerColor = buttonLightContainerColor,
@@ -99,6 +100,7 @@ fun ConfigurePageContent(
             onModelChange = onModelChange,
             onApiKeyChange = onApiKeyChange,
             onToggleApiKeyVisibility = onToggleApiKeyVisibility,
+            onChatGptAction = onChatGptAction,
             onShowModelCatalogSheet = onShowModelCatalogSheet,
             onShowAddModelDialog = onShowAddModelDialog,
         )
@@ -146,6 +148,7 @@ fun ConfigurePageContent(
     ModelCatalogSheet(
         visible = uiState.showModelCatalogSheet,
         catalog = uiState.availableModels,
+        displayNames = uiState.chatGptModels,
         currentModelInput = uiState.modelInput,
         fetchStatus = uiState.catalogFetchStatus,
         onDismissRequest = onHideModelCatalogSheet,

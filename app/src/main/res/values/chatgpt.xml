@@ -1,0 +1,12 @@
+<resources>
+    <string name="chatgpt_plan_description">使用符合条件的 ChatGPT 订阅，无需 API 密钥。</string>
+    <string name="chatgpt_sign_in">使用 ChatGPT 继续</string>
+    <string name="chatgpt_sign_out">退出 ChatGPT</string>
+    <string name="chatgpt_cancel">取消登录</string>
+    <string name="chatgpt_return">请返回 Zafiro 查看登录结果。</string>
+    <string name="chatgpt_failed">登录失败或已过期，请重新登录。</string>
+    <string name="chatgpt_permission">请授权 Zafiro 使用 ChatGPT 套餐，并确认账号符合条件。</string>
+    <string name="chatgpt_catalog_failed">无法获取模型，请在模型列表重试或手动填写。</string>
+    <string name="chatgpt_usage">管理用量</string>
+    <string name="chatgpt_using_plan">正在使用 ChatGPT 套餐</string>
+</resources>

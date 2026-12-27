@@ -50,13 +50,14 @@ fun ModelCatalogSheet(
     fetchStatus: ModelCatalogFetchStatus = ModelCatalogFetchStatus.Idle,
     onRefresh: () -> Unit = {},
     onRequestAddModel: () -> Unit = {},
+    displayNames: Map<String, String> = emptyMap(),
 ) {
     // WHY: early return tears down composition when hidden so the search query resets on next open.
     if (!visible) return
     var query by rememberSaveable { mutableStateOf("") }
     var dismissThenAction by remember { mutableStateOf<((() -> Unit) -> Unit)?>(null) }
     val trimmedCurrent = currentModelInput.trim()
-    val filtered = rememberFilteredCatalog(catalog, query)
+    val filtered = rememberFilteredCatalog(catalog, query, displayNames)
     val screenH = LocalConfiguration.current.screenHeightDp.dp
 
     OptionSheet(
@@ -151,7 +152,7 @@ fun ModelCatalogSheet(
             LazyColumn {
                 items(filtered, key = { it.id }) { item ->
                     OptionRow(
-                        title = item.id,
+                        title = displayNames[item.id] ?: item.id,
                         checked = item.id == trimmedCurrent,
                         onClick = { dismissThen { onSelect(item.id) } },
                     )
@@ -184,8 +185,9 @@ private fun CatalogRunningIndicator() {
 private fun rememberFilteredCatalog(
     catalog: List<AvailableModelItem>,
     query: String,
+    displayNames: Map<String, String>,
 ): List<AvailableModelItem> {
     val q = query.trim().lowercase()
     if (q.isBlank()) return catalog
-    return catalog.filter { it.id.lowercase().contains(q) }
+    return catalog.filter { it.id.lowercase().contains(q) || displayNames[it.id].orEmpty().lowercase().contains(q) }
 }

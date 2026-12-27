@@ -8,7 +8,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import com.niki914.zafiro.api.util.runCatchingCancellable
 import com.niki914.uikit.dialog.ZafiroConfirmationDialog
 import com.niki914.uikit.dialog.ZafiroInputDialog
 import com.niki914.uikit.infra.nav.pageViewModel
@@ -35,6 +37,7 @@ fun SavedConfigDetailContent(
         key = "saved-config-detail:${page.configId ?: page.providerId}",
     )
     val uiState by viewModel.uiStateFlow.collectAsState()
+    val browser = LocalUriHandler.current
     var pendingFocusField by rememberSaveable {
         mutableStateOf<ConfigureEditableField?>(null)
     }
@@ -58,6 +61,10 @@ fun SavedConfigDetailContent(
     LaunchedEffect(viewModel) {
         viewModel.uiEffect.collect { effect ->
             when (effect) {
+                is ConfigureEffect.OpenChatGpt -> {
+                    runCatchingCancellable { browser.openUri(effect.url) }
+                        .onFailure { viewModel.sendIntent(ConfigureIntent.BrowserUnavailable) }
+                }
                 ConfigureEffect.SettingsSaveSucceeded -> onSaveCompleted()
                 ConfigureEffect.ConfigDeleted -> onBack()
 
@@ -107,6 +114,7 @@ fun SavedConfigDetailContent(
             onSupportsImagesChange = { enabled ->
                 viewModel.sendIntent(ConfigureIntent.UpdateSupportsImages(enabled))
             },
+            onChatGptAction = { viewModel.sendIntent(ConfigureIntent.ChatGptAction) },
             onToggleApiKeyVisibility = { viewModel.sendIntent(ConfigureIntent.ToggleApiKeyVisibility) },
             onOpenPromptEdit = onOpenPromptEdit,
             onProxyChange = { viewModel.sendIntent(ConfigureIntent.UpdateProxy(it)) },
@@ -151,6 +159,7 @@ fun SavedConfigDetailContent(
         ModelCatalogSheet(
             visible = uiState.showModelCatalogSheet,
             catalog = uiState.availableModels,
+            displayNames = uiState.chatGptModels,
             currentModelInput = uiState.modelInput,
             fetchStatus = uiState.catalogFetchStatus,
             onDismissRequest = { viewModel.sendIntent(ConfigureIntent.HideModelCatalogSheet) },
@@ -191,6 +200,7 @@ private fun SavedConfigDetailContentBody(
     onThinkingLevelSelected: (String) -> Unit,
     onSupportsImagesChange: (Boolean) -> Unit,
     onToggleApiKeyVisibility: () -> Unit,
+    onChatGptAction: () -> Unit = {},
     onOpenPromptEdit: () -> Unit,
     onProxyChange: (String) -> Unit,
     onMaxTokensChange: (String) -> Unit,
@@ -218,7 +228,7 @@ private fun SavedConfigDetailContentBody(
         onActionClick = onSave,
         description = stringResource(R.string.ui_settings_configure_description),
         inlineErrorText = configureInlineErrorText(uiState.inlineError),
-        actionEnabled = !uiState.isSaving,
+        actionEnabled = !uiState.isSaving && !uiState.chatGptBusy,
     ) { fieldController ->
         ConfigureIdentitySettingsBlock(
             uiState = uiState,
@@ -238,6 +248,7 @@ private fun SavedConfigDetailContentBody(
             onModelChange = onModelChange,
             onApiKeyChange = onApiKeyChange,
             onToggleApiKeyVisibility = onToggleApiKeyVisibility,
+            onChatGptAction = onChatGptAction,
             onHeadersChange = onHeadersChange,
             onShowModelCatalogSheet = onShowModelCatalogSheet,
             onShowAddModelDialog = onShowAddModelDialog,

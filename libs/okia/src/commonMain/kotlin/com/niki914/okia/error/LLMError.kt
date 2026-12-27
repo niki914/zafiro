@@ -1,5 +1,8 @@
 package com.niki914.okia.error
 
+// WHY: Only an explicitly user-facing authentication failure may surface its message.
+class RequestAuthException(val userMessage: String) : Exception(userMessage)
+
 data class LLMError(
     val code: LLMErrorCode,
     val message: String,

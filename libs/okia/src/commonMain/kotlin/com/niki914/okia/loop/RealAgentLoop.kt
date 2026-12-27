@@ -3,6 +3,7 @@ package com.niki914.okia.loop
 import com.niki914.okia.error.CallbackException
 import com.niki914.okia.error.LLMError
 import com.niki914.okia.error.LLMErrorCode
+import com.niki914.okia.error.RequestAuthException
 import com.niki914.okia.event.TurnEvent
 import com.niki914.okia.hooks.Hooks
 import com.niki914.okia.hooks.HttpRequestHolder
@@ -160,7 +161,9 @@ internal class RealAgentLoop : AgentLoop {
                         request,
                         onEvent,
                         state,
-                        LLMError(LLMErrorCode.Parse, "request build failed", e)
+                        if (e is RequestAuthException) {
+                            LLMError(LLMErrorCode.Auth, e.userMessage, e)
+                        } else LLMError(LLMErrorCode.Parse, "request build failed", e)
                     )
                 )
             }

@@ -200,6 +200,7 @@ open class AgentSessionEngine {
         )
         val configWithoutRuntimePrompt = ResolvedLlmConfig(
             endpoint = llmConfig.endpoint,
+            chatGptPlan = llmConfig.chatGptPlan,
             apiKey = llmConfig.apiKey,
             model = llmConfig.model,
             baseSystemPrompt = llmConfig.prompt,

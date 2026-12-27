@@ -12,7 +12,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import com.niki914.zafiro.api.util.runCatchingCancellable
 import com.niki914.okia.message.ThinkingLevel
 import com.niki914.uikit.button.ZafiroActionButton
 import com.niki914.uikit.dialog.ZafiroSingleChoiceDialog
@@ -24,6 +26,7 @@ import com.niki914.uikit.infra.component.SettingsListItem
 import com.niki914.zafiro.app.R
 import com.niki914.zafiro.app.ui.model.ConfigureUiState
 import com.niki914.zafiro.app.ui.model.THINKING_LEVEL_OPTIONS
+import com.niki914.zafiro.app.ui.model.usesChatGpt
 import com.niki914.zafiro.app.ui.settings.form.EditableDetailFieldController
 import com.niki914.zafiro.app.ui.settings.form.SettingControlledExpandableTextItem
 import com.niki914.zafiro.settings.model.LlmProtocol
@@ -103,38 +106,73 @@ internal fun ConfigureConnectionSettingsBlock(
     onModelChange: (String) -> Unit,
     onApiKeyChange: (String) -> Unit,
     onToggleApiKeyVisibility: () -> Unit,
+    onChatGptAction: () -> Unit,
     onHeadersChange: ((String) -> Unit)? = null,
     onShowModelCatalogSheet: () -> Unit = {},
     onShowAddModelDialog: () -> Unit = {},
 ) {
     val onClearActiveField = fieldController.clearActiveField
     SettingsConnectedGroup {
-        item { shape, isStandalone, _ ->
-            SettingControlledExpandableTextItem(
-                field = ConfigureEditableField.ApiKey,
-                controller = fieldController,
-                title = stringResource(R.string.ui_onboard_configure_api_key_label),
-                value = uiState.apiKeyInput,
-                onValueChange = onApiKeyChange,
-                placeholder = stringResource(R.string.ui_onboard_configure_api_key_placeholder),
-                description = uiState.apiKeyErrorResId?.let { stringResource(it) },
-                enabled = !uiState.isSaving,
-                shape = shape,
-                isStandaloneCard = isStandalone,
-                minLines = 1,
-                maxLines = 1,
-                secretVisible = uiState.apiKeyVisible,
-                onToggleSecretVisibility = onToggleApiKeyVisibility,
-                toggleSecretVisibleContentDescription = stringResource(
-                    R.string.ui_onboard_configure_api_key_show,
-                ),
-                toggleSecretHiddenContentDescription = stringResource(
-                    R.string.ui_onboard_configure_api_key_hide,
-                ),
-            )
+        if (uiState.usesChatGpt) {
+            item { shape, isStandalone, _ ->
+                val label = when {
+                    uiState.chatGptBusy && !uiState.chatGptSignedIn -> R.string.chatgpt_cancel
+                    uiState.chatGptSignedIn -> R.string.chatgpt_sign_out
+                    else -> R.string.chatgpt_sign_in
+                }
+                SettingNavigationItem(
+                    title = stringResource(label),
+                    summary = uiState.apiKeyErrorResId?.let { stringResource(it) }
+                        ?: uiState.chatGptEmail ?: stringResource(R.string.chatgpt_plan_description),
+                    enabled = !uiState.isSaving && !(uiState.chatGptBusy && uiState.chatGptSignedIn),
+                    shape = shape,
+                    isStandaloneCard = isStandalone,
+                    onClick = {
+                        onClearActiveField()
+                        onChatGptAction()
+                    },
+                )
+            }
+            if (uiState.chatGptSignedIn) {
+                item { shape, isStandalone, _ ->
+                    val browser = LocalUriHandler.current
+                    SettingNavigationItem(
+                        title = stringResource(R.string.chatgpt_usage),
+                        summary = stringResource(R.string.chatgpt_using_plan),
+                        shape = shape,
+                        isStandaloneCard = isStandalone,
+                        onClick = { runCatchingCancellable { browser.openUri("https://chatgpt.com/settings/usage") } },
+                    )
+                }
+            }
+        } else {
+            item { shape, isStandalone, _ ->
+                SettingControlledExpandableTextItem(
+                    field = ConfigureEditableField.ApiKey,
+                    controller = fieldController,
+                    title = stringResource(R.string.ui_onboard_configure_api_key_label),
+                    value = uiState.apiKeyInput,
+                    onValueChange = onApiKeyChange,
+                    placeholder = stringResource(R.string.ui_onboard_configure_api_key_placeholder),
+                    description = uiState.apiKeyErrorResId?.let { stringResource(it) },
+                    enabled = !uiState.isSaving,
+                    shape = shape,
+                    isStandaloneCard = isStandalone,
+                    minLines = 1,
+                    maxLines = 1,
+                    secretVisible = uiState.apiKeyVisible,
+                    onToggleSecretVisibility = onToggleApiKeyVisibility,
+                    toggleSecretVisibleContentDescription = stringResource(
+                        R.string.ui_onboard_configure_api_key_show,
+                    ),
+                    toggleSecretHiddenContentDescription = stringResource(
+                        R.string.ui_onboard_configure_api_key_hide,
+                    ),
+                )
+            }
         }
         item { shape, isStandalone, _ ->
-            val hasChoices = uiState.availableModels.isNotEmpty() || uiState.modelCatalog.isNotEmpty()
+            val hasChoices = uiState.usesChatGpt || uiState.availableModels.isNotEmpty() || uiState.modelCatalog.isNotEmpty()
             val trailingButton: @Composable () -> Unit = {
                 if (hasChoices) {
                     ModelCatalogButton(
@@ -178,7 +216,7 @@ internal fun ConfigureConnectionSettingsBlock(
                 fieldTrailingContent = trailingButton,
             )
         }
-        if (policy.showEndpointSection) {
+        if (policy.showEndpointSection && !uiState.usesChatGpt) {
             val endpointEditable = policy.endpointEditable &&
                     (!policy.showEndpointOverrideToggle || uiState.endpointOverrideEnabled)
             item { shape, isStandalone, _ ->
@@ -222,7 +260,7 @@ internal fun ConfigureConnectionSettingsBlock(
                 }
             }
         }
-        if (onHeadersChange != null) {
+        if (onHeadersChange != null && !uiState.usesChatGpt) {
             item { shape, isStandalone, _ ->
                 SettingControlledExpandableTextItem(
                     field = ConfigureEditableField.Headers,
@@ -315,18 +353,20 @@ internal fun ConfigureProtocolSettingsBlock(
                 },
             )
         }
-        item { shape, isStandalone, _ ->
-            SettingsListItem(
-                title = stringResource(R.string.ui_settings_configure_protocol_label),
-                currentState = uiState.protocolWireId,
-                showChevron = true,
-                shape = shape,
-                isStandaloneCard = isStandalone,
-                onClick = {
-                    onClearActiveField()
-                    showProtocolDialog = true
-                },
-            )
+        if (!uiState.usesChatGpt) {
+            item { shape, isStandalone, _ ->
+                SettingsListItem(
+                    title = stringResource(R.string.ui_settings_configure_protocol_label),
+                    currentState = uiState.protocolWireId,
+                    showChevron = true,
+                    shape = shape,
+                    isStandaloneCard = isStandalone,
+                    onClick = {
+                        onClearActiveField()
+                        showProtocolDialog = true
+                    },
+                )
+            }
         }
         item { shape, isStandalone, _ ->
             SettingExpandableSliderItem(
@@ -353,21 +393,23 @@ internal fun ConfigureProtocolSettingsBlock(
                 },
             )
         }
-        item { shape, isStandalone, _ ->
-            SettingControlledExpandableTextItem(
-                field = ConfigureEditableField.MaxTokens,
-                controller = fieldController,
-                title = stringResource(R.string.ui_settings_configure_max_tokens_label),
-                value = uiState.maxTokensInput,
-                onValueChange = onMaxTokensChange,
-                placeholder = stringResource(R.string.ui_settings_configure_max_tokens_placeholder),
-                description = uiState.maxTokensErrorResId?.let { stringResource(it) },
-                enabled = !uiState.isSaving,
-                shape = shape,
-                isStandaloneCard = isStandalone,
-                minLines = 1,
-                maxLines = 1,
-            )
+        if (!uiState.usesChatGpt) {
+            item { shape, isStandalone, _ ->
+                SettingControlledExpandableTextItem(
+                    field = ConfigureEditableField.MaxTokens,
+                    controller = fieldController,
+                    title = stringResource(R.string.ui_settings_configure_max_tokens_label),
+                    value = uiState.maxTokensInput,
+                    onValueChange = onMaxTokensChange,
+                    placeholder = stringResource(R.string.ui_settings_configure_max_tokens_placeholder),
+                    description = uiState.maxTokensErrorResId?.let { stringResource(it) },
+                    enabled = !uiState.isSaving,
+                    shape = shape,
+                    isStandaloneCard = isStandalone,
+                    minLines = 1,
+                    maxLines = 1,
+                )
+            }
         }
         item { shape, isStandalone, _ ->
             SettingControlledExpandableTextItem(

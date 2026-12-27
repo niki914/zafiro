@@ -52,6 +52,14 @@ https://github.com/user-attachments/assets/88f0217d-9543-417b-9641-4e5e78a05a30
 
 [在此下载](https://github.com/niki914/zafiro/releases/latest/download/zafiro-release.apk) 或 [从源码构建](#从源码构建)
 
+## 使用 ChatGPT 订阅
+
+首次配置或在设置中添加模型配置时，选择 **ChatGPT**，点击 **使用 ChatGPT 继续**。在本机系统浏览器里登录并授权使用套餐，看到提示后返回 Zafiro。选择账号可用的模型并保存。已有 API 密钥的用户仍可选择 **OpenAI**。
+
+每个配置绑定一个账号和工作区。切换账号请新建配置。可在配置页管理用量、退出登录或重新授权。凭据由 Android Keystore 保护，不随配置备份迁移。恢复到另一台设备后需要重新登录。
+
+此功能使用 [OpenAI 的开源应用订阅授权流程](https://developers.openai.com/siwc/token-sharing-open-source)。可用模型和用量取决于账号权限。订阅模式仅访问官方 Responses 接口，不支持自定义中转地址、请求头或输出长度上限。
+
 ## 核心能力
 
 ### Agent 系统

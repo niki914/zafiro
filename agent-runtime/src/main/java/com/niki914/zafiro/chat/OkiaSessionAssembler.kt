@@ -98,6 +98,7 @@ internal class OkiaSessionAssembler(
     }
 
     var activeSession: Okia? = null
+    private var sessionChatGptConfig: String? = null
     var sessionProtocol: LlmProtocol? = null
         private set
 
@@ -142,6 +143,7 @@ internal class OkiaSessionAssembler(
         kotlinx.coroutines.runBlocking { activeSession?.close() }
         activeSession = null
         sessionProtocol = null
+        sessionChatGptConfig = null
         sessionForwardJob?.cancel()
         sessionForwardJob = null
         conversationFlow.value = null
@@ -156,14 +158,16 @@ internal class OkiaSessionAssembler(
         restore: SessionSnapshot? = null,
         forceNew: Boolean = false,
     ): Okia {
-        if (!forceNew && restore == null) {
-            activeSession?.takeIf { sessionProtocol == protocol }?.let { return it }
+        val sameProtocol = sessionProtocol == protocol && sessionChatGptConfig == config.chatGptPlan?.configId
+        if (!forceNew && restore == null && sameProtocol) {
+            activeSession?.let { return it }
         }
-        val carried = restore ?: activeSession?.takeIf { sessionProtocol != protocol }?.export()
+        val carried = restore ?: activeSession?.takeUnless { sameProtocol }?.export()
         activeSession?.close()
         return openSession(protocol ?: LlmProtocol.Default, config, carried).also {
             activeSession = it
             sessionProtocol = protocol
+            sessionChatGptConfig = config.chatGptPlan?.configId
             forwardConversation(it)
         }
     }
@@ -185,6 +189,7 @@ internal class OkiaSessionAssembler(
         activeSession?.close()
         activeSession = null
         sessionProtocol = null
+        sessionChatGptConfig = null
         sessionForwardJob?.cancel()
         sessionForwardJob = null
         conversationFlow.value = null
@@ -207,7 +212,7 @@ internal class OkiaSessionAssembler(
         config: ResolvedLlmConfig,
     ): Okia {
         val endpoint = config.endpoint.ifBlank { protocolDefaultEndpointFallback(protocol) }
-        val wireProtocol = wireProtocolFor(protocol)
+        val wireProtocol = wireProtocolFor(protocol, config)
         val saver = ensureImageSaver()
         return Okia.open(wireProtocol, restore) {
             this.endpoint = endpoint
@@ -250,7 +255,7 @@ internal class OkiaSessionAssembler(
         }
     }
 
-    private fun wireProtocolFor(protocol: LlmProtocol): ChatProtocol = when (protocol) {
+    private fun wireProtocolFor(protocol: LlmProtocol, config: ResolvedLlmConfig): ChatProtocol = when (protocol) {
         LlmProtocol.DeepSeek -> OpenAIChatCompletionProtocol()
         LlmProtocol.OpenAiChatCompletions ->
             OpenAIChatCompletionProtocol(Json, OpenAIChatCompletionCompat())
@@ -258,7 +263,7 @@ internal class OkiaSessionAssembler(
         LlmProtocol.GoogleOpenAi ->
             OpenAIChatCompletionProtocol(Json, GoogleOpenAiCompat())
 
-        LlmProtocol.OpenAiResponses -> OpenAIResponsesProtocol()
+        LlmProtocol.OpenAiResponses -> OpenAIResponsesProtocol(chatGptToken = config.chatGptPlan?.accessToken)
         LlmProtocol.AnthropicMessages -> AnthropicMessagesProtocol()
     }
 
@@ -269,7 +274,7 @@ internal class OkiaSessionAssembler(
         userPrompt: String,
     ): String {
         val endpoint = config.endpoint.ifBlank { protocolDefaultEndpointFallback(protocol) }
-        val wireProtocol = wireProtocolFor(protocol)
+        val wireProtocol = wireProtocolFor(protocol, config)
         val session = Okia.open(wireProtocol) {
             this.endpoint = endpoint
             apiKey = config.apiKey

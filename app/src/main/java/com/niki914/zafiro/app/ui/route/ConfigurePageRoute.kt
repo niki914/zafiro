@@ -7,6 +7,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalUriHandler
+import com.niki914.zafiro.api.util.runCatchingCancellable
 import com.niki914.uikit.infra.nav.pageViewModel
 import com.niki914.zafiro.app.ui.content.ConfigureEditableField
 import com.niki914.zafiro.app.ui.content.ConfigurePageContent
@@ -27,6 +29,7 @@ internal fun ConfigurePageRoute(
         key = page.providerId,
     )
     val uiState by viewModel.uiStateFlow.collectAsState()
+    val browser = LocalUriHandler.current
     val colors = providerButtonColors(uiState.providerSpec)
     var pendingFocusField by rememberSaveable {
         mutableStateOf<ConfigureEditableField?>(null)
@@ -43,6 +46,10 @@ internal fun ConfigurePageRoute(
     LaunchedEffect(viewModel) {
         viewModel.uiEffect.collect { effect ->
             when (effect) {
+                is ConfigureEffect.OpenChatGpt -> {
+                    runCatchingCancellable { browser.openUri(effect.url) }
+                        .onFailure { viewModel.sendIntent(ConfigureIntent.BrowserUnavailable) }
+                }
                 ConfigureEffect.OnboardingSaveSucceeded -> onPush(DonePage)
                 ConfigureEffect.SettingsSaveSucceeded -> Unit
                 ConfigureEffect.ConfigDeleted -> Unit
@@ -100,6 +107,7 @@ internal fun ConfigurePageRoute(
         onSupportsImagesChange = { enabled ->
             viewModel.sendIntent(ConfigureIntent.UpdateSupportsImages(enabled))
         },
+        onChatGptAction = { viewModel.sendIntent(ConfigureIntent.ChatGptAction) },
         onToggleApiKeyVisibility = {
             viewModel.sendIntent(ConfigureIntent.ToggleApiKeyVisibility)
         },

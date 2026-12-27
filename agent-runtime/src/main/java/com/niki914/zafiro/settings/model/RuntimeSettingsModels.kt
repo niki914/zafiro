@@ -6,6 +6,13 @@ const val DEFAULT_MAX_TOKENS: Int = 128_000
 // WHY: acts as the ring denominator when unset; oversized values delay compaction triggers.
 const val DEFAULT_CONTEXT_WINDOW_TOKENS: Long = 1_000_000L
 
+class ChatGptPlan(val configId: String, val accessToken: suspend () -> String) {
+    companion object {
+        const val PROVIDER = "chatgpt"
+        const val ENDPOINT = "https://api.openai.com/v1/responses"
+    }
+}
+
 data class RuntimeLlmConfig(
     val provider: String = "",
     val endpoint: String = "",
@@ -30,6 +37,7 @@ data class RuntimeLlmConfig(
     // WHY: percentage (e.g. 70 = 70%); 0 disables auto-compaction.
     val compactionThresholdPercent: Int = 70,
     val envContext: RuntimeEnvContextConfig = RuntimeEnvContextConfig(),
+    val chatGptPlan: ChatGptPlan? = null,
     val headers: Map<String, String> = emptyMap(),
 )
 

@@ -29,13 +29,14 @@ import kotlin.io.encoding.Base64
 
 class OpenAIResponsesProtocol(
     private val codec: Json = Json,
-    override val compat: Compat = OpenAIResponsesCompat()
+    override val compat: Compat = OpenAIResponsesCompat(),
+    private val chatGptToken: (suspend () -> String)? = null,
 ) : ChatProtocol {
 
     override val id: String get() = compat.id
     override val defaultEndpoint: String? get() = compat.defaultEndpoint
 
-    override fun withCodec(codec: Json): ChatProtocol = OpenAIResponsesProtocol(codec, compat)
+    override fun withCodec(codec: Json): ChatProtocol = OpenAIResponsesProtocol(codec, compat, chatGptToken)
 
     override fun useApiKey(apiKey: String): Map<String, String> =
         if (apiKey.isEmpty()) emptyMap() else mapOf("Authorization" to "Bearer $apiKey")
@@ -47,7 +48,16 @@ class OpenAIResponsesProtocol(
         HttpRequest(
             url = snapshot.endpoint,
             method = "POST",
-            headers = mergeHeadersCaseInsensitive(useApiKey(snapshot.apiKey), snapshot.headers),
+            headers = if (chatGptToken == null) {
+                mergeHeadersCaseInsensitive(useApiKey(snapshot.apiKey), snapshot.headers)
+            } else {
+                // WHY: A subscription grant is scoped to the official Responses endpoint only.
+                require(snapshot.endpoint == "https://api.openai.com/v1/responses")
+                require(snapshot.apiKey.isEmpty() && snapshot.headers.isEmpty())
+                val token = chatGptToken()
+                check(token.isNotBlank())
+                useApiKey(token)
+            },
             body = codec.encodeToString(
                 JsonObject.serializer(),
                 buildRequestBody(snapshot, history)
@@ -146,8 +156,12 @@ class OpenAIResponsesProtocol(
             })
             snapshot.systemPrompt?.let { put("instructions", it) }
             put("stream", true)
-            put("max_output_tokens", snapshot.maxTokens)
-            put("temperature", snapshot.temperature)
+            if (chatGptToken != null) {
+                put("store", false)
+            } else {
+                put("max_output_tokens", snapshot.maxTokens)
+                put("temperature", snapshot.temperature)
+            }
             // WHY: null omits reasoning to keep provider defaults; OFF sends effort="none" without summary/encrypted include; active levels request auto summary and encrypted replay content.
             snapshot.thinkingLevel?.let { level ->
                 if (level == ThinkingLevel.OFF) {
@@ -550,7 +564,11 @@ class OpenAIResponsesProtocol(
             (codec.parseToJsonElement(data) as? JsonObject)?.get("response") as? JsonObject
         val err = response?.get("error")
         return if (err is JsonObject) {
-            (err["message"] as? JsonPrimitive)?.contentOrNull ?: response.toString()
+            val message = (err["message"] as? JsonPrimitive)?.contentOrNull ?: response.toString()
+            val code = (err["code"] as? JsonPrimitive)?.contentOrNull
+            if (chatGptToken != null && code?.startsWith("subscription_sharing_usage_") == true) {
+                "$message https://chatgpt.com/settings/usage"
+            } else message
         } else {
             data.take(300)
         }

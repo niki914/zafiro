@@ -1,0 +1,12 @@
+<resources>
+    <string name="chatgpt_plan_description">از طرح واجد شرایط ChatGPT بدون کلید API استفاده کنید.</string>
+    <string name="chatgpt_sign_in">ادامه با ChatGPT</string>
+    <string name="chatgpt_sign_out">خروج از ChatGPT</string>
+    <string name="chatgpt_cancel">لغو ورود</string>
+    <string name="chatgpt_return">برای بررسی نتیجهٔ ورود به Zafiro برگردید.</string>
+    <string name="chatgpt_failed">ورود ناموفق بود یا نشست منقضی شد. دوباره وارد شوید.</string>
+    <string name="chatgpt_permission">شرایط طرح را بررسی کنید و به Zafiro اجازه دهید از طرح ChatGPT استفاده کند.</string>
+    <string name="chatgpt_catalog_failed">مدل‌ها بارگیری نشدند. فهرست را تازه کنید یا نام مدل را وارد کنید.</string>
+    <string name="chatgpt_usage">مدیریت مصرف</string>
+    <string name="chatgpt_using_plan">در حال استفاده از طرح ChatGPT</string>
+</resources>
