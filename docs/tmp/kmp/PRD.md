@@ -218,47 +218,46 @@ flowchart TD
     - [x] 配置 API Key 并冷重启 App 后配置完整保留
     - [x] 日志同时输出到 Xcode Console 且落盘至沙箱，可在 App 内查看并导出文件
 
-- [ ] **PR-10** `feat/apple-chat-ui` — **SwiftUI 聊天主界面、对话列表与设置页对齐**（2026-12-26 状态修正：主体已落地在 `feat/apple-app-shell` 分支，提交 `c7c849b1`、`42344cfe`、`a116e64a`、`51d86810`，经 `92b93476` 合并 `fix/apple-settings-history`；尚未拆独立分支提 PR、尚未合入 `feat/kmp`。下列验收按子项逐条勾，不再整包计未完成）
-  - **内容**：以 iOS 原生体验优先（macOS 共享视图保持可编译）实现与 Android 结构同构的 SwiftUI 聊天页。现状为 **Plain Text 全量渲染**（Markdown 已单独立项 `PR-19`）；底部双层展开输入栏已落地；模型快速切换已落地**详细版** Sheet（紧凑版单独立项 `PR-21`）；全屏对话列表已落地；设置/模型配置仅**模型配置全流程**对齐完成，设置页其余项仅有置灰入口（裁决见第五节），存储半成品（单独立项 `PR-22`）。工具卡片 UI 已有（`ChatTurnBlock.tool` → `ActionCardViews`），但 Apple 运行时未注册内置工具，真实对话不出工具卡（归 `PR-11`）。加号附件按钮是空回调（单独立项 `PR-20`）。接入 `PR-06` Room KMP 持久化与 `PR-07` Agent 状态流。详细视觉与例外契约见 `docs/tmp/kmp/UI_SPEC.md`。
-  - **大致工作量**：3～5 天（主体已投入，剩余为子项补齐与验收复验）
+- [x] **PR-10** `feat/apple-chat-ui`（已随 PR #503 合并入 `feat/kmp`） — **SwiftUI 聊天主界面、对话列表与设置页对齐**
+  - **内容**：以 iOS 原生体验优先（macOS 共享视图保持可编译）实现与 Android 结构同构的 SwiftUI 聊天页、全屏对话列表（含搜索、多选、重命名、单条/批量置顶、删除）与模型配置全流程。余下缺口拆分至 Phase 4 补遗（PR-19 ~ PR-23）与高 ROI 设置页补全，并由 `feat/apple-m1-parity` 推进。
+  - **大致工作量**：3～5 天（主体已合入 `feat/kmp`）
   - **验收标准**：
     - [x] iOS 多轮流式聊天、Thinking 折叠、Safe Zone 顶置滚动、Plain Text 展示（代码落地：`ChatStore` 接 Agent 状态流）
     - [ ] macOS 共享目标编译通过复验（真机完整复验时一并确认）
-    - [x] 新建、切换、搜索、多选、重命名、删除对话（代码落地：`ConversationsView` / `ConversationsStore`）
-    - [ ] 置顶对话（未见实现）
+    - [x] 新建、切换、搜索、多选、重命名、置顶、删除对话（代码落地：`ConversationsView` / `ConversationsStore` / `AppleSettingsFacade.setConversationPinned`）
     - [ ] 冷重启后历史记录、分支与草稿完整恢复复验
     - [ ] 中断生成、Steering 插队、错误提示、网络重试等异常路径真机复验
-    - [ ] UI glitch 逐项清理（单独立项 `PR-23` 建清单，不混进本 PR 验收）
+    - [ ] UI glitch 逐项清理（单独立项 `PR-23` 建清单，延后集中处理）
 
-### Phase 4 补遗：聊天页与设置页缺口（2026-12-26 按代码实测新增，M1 验收前完成）
+### Phase 4 补遗：聊天页与设置页缺口（M1 验收前完成）
 
-- [ ] **PR-19** `feat/apple-markdown` — **Markdown 渲染**
-  - **内容**：聊天正文与文本预览从纯 `Text` 改为 Markdown 渲染（流式增量渲染需防抖、未闭合语法兜底）；代码块、链接、列表、表格按 Claude 原生样式呈现。`TextPreviewSheet` 同步。
+- [x] **PR-19** `feat/apple-m1-parity` — **Markdown 渲染**
+  - **内容**：聊天正文与文本预览（`TextPreviewSheet`）引入 `gonzalezreal/textual`（`0.5.0`），内置 `.math` 与块级 `$$...$$` → ` ```math ` 规整（`AssistantMarkdownParser`）、70ms 流式节流与单一常驻 `StructuredText`（无流式结束塌缩闪烁）、`VStack` + 隐藏滚动条消除向上滚动跳位、LTR 横滚代码块与全边框表格、跨块文本选择及 `markdownScale` 缩放。
   - **大致工作量**：1～2 天
   - **验收标准**：
-    - [ ] 流式输出中 Markdown 实时成形、无整段跳闪
-    - [ ] 代码块可横向滚动或换行，长链接不撑破气泡
+    - [x] 流式输出与向上滚动均无整段跳闪，代码块/表格/块级公式渲染正常
+    - [x] 支持跨块文本选中复制与外观页实时缩放预览
 
-- [ ] **PR-20** `feat/apple-attachments` — **加号附件（拍照、选图、发文件）**
-  - **内容**：Composer 加号接入系统相册/相机/文件选择，附件草稿预览与删除，发送时写入会话并持久化；历史消息展示真实图片而非仅数量标签（现仅 `imageCount/fileCount` 小标签）。`HomeView.swift:251` 的空回调 `onAttachTap: {}` 需接线到 `ChatStore`。
+- [x] **PR-20** `feat/apple-m1-parity` — **加号附件（拍照、选图；文件/文件夹占位待 PR-11）**
+  - **内容**：Composer `+` 接入底部 `HomeAttachmentSheet`（相册 / iOS 拍照 / 文件占位 / 文件夹占位），`:shared-apple` 补齐 `AppleImageCodec`（ImageIO 缩放/白底拍平/JPEG q80/SHA-256 落盘）与 `AppleRuntimePlatformHooks` 并修正 `image_cache` 路径；待发送图片条悬浮于输入框上方（`60×60` / `18pt` / 内嵌黑渐变白叉），历史图片统一 `120×120` / `24pt` 圆角贴右对齐并支持全屏灯箱。
   - **大致工作量**：2～3 天
   - **验收标准**：
-    - [ ] 拍照、从相册选图、选文件三条路径都可发消息
-    - [ ] 冷重启后历史附件仍可查看
+    - [x] 拍照与相册多选均可预览/删除并发送（含纯图发送与插队 Steering）
+    - [x] 冷重启后历史附件仍可查看与灯箱预览（文件/文件夹真实导入延后至 `PR-11` 内置文件工具落地）
 
-- [ ] **PR-21** `feat/apple-compact-model-chooser` — **紧凑版模型选择器**
-  - **内容**：对齐安卓 `ModelChooserStyle.Compact` 与 `HomeConfigPopover`：标题 Chip 点击弹锚点小弹层快速切配置；选择器样式（详细/紧凑）入设置持久化。现 Apple 只有详细版 `ModelSwitchSheet`，标题 `HomeTitleConfigChip` 点击直开详细 Sheet。
+- [x] **PR-21** `feat/apple-m1-parity` — **紧凑版模型选择器**
+  - **内容**：对齐安卓 `ModelChooserStyle.Compact`，使用 SwiftUI 原生 `Menu` 包裹标题 Chip 快速切换已保存配置；选择器样式（详细/紧凑）入外观设置持久化。
   - **大致工作量**：0.5～1 天
   - **验收标准**：
-    - [ ] 紧凑模式点击标题弹出快速切换弹层，选中即关
-    - [ ] 样式偏好持久化，冷重启保留
+    - [x] 紧凑模式点击标题弹出快速切换菜单，选中即切
+    - [x] 样式偏好持久化，冷重启保留
 
-- [ ] **PR-22** `feat/apple-storage-complete` — **存储页补全**
-  - **内容**：现仅日志目录真实计量；工具输出、图片缓存、下载、其他缓存四行写死 `-1`，无清理动作，`dataDir` 未被使用。补真实大小统计与逐项清理（清理前确认弹窗）。
+- [x] **PR-22** `feat/apple-m1-parity` — **存储页补全**
+  - **内容**：补齐 `image_cache` 与其他缓存的真实异步大小统计与确认弹窗清理；日志目录可跳转查看/导出；工具输出与下载无对应产物时展示 `0 B`（移除 `-1` 占位）。
   - **大致工作量**：0.5～1 天
   - **验收标准**：
-    - [ ] 五类目录大小均真实计量
-    - [ ] 可逐项清理，清理后数字刷新
+    - [x] 各项目录大小真实计量且无 `-1` 占位
+    - [x] 缓存清理前二次确认，清理后数字实时刷新
 
 - [ ] **PR-23** `fix/apple-ui-glitch-list` — **UI glitch 清单清理**
   - **内容**：聊天页、设置页、模型配置页、对话列表的小毛病逐项登记（复现步骤、截图、所在页面），修一条勾一条。用户判断每项都不难修，难点在无清单导致反复发现。
@@ -267,9 +266,16 @@ flowchart TD
     - [ ] 清单建立且每条有复现与归属页面
     - [ ] 清单项逐条关闭，不留「顺手再看看」式条目
 
+- [ ] **PR-24（高优工程基建）** `chore/swift-githooks` — **为 Apple / Swift 代码与 `Localizable.xcstrings` 扩展 `.githooks/` 提交前检查**
+  - **内容**：复用现有零外部依赖的 Python `.githooks/` 体系，为 `appleApp/` 补齐与 Kotlin 同级的提交前质量门禁：单文件 token 上限（`file-token-limit`）、默认禁注释 / `// WHY:` 与 `legacy-comment` 规则、目录文件数与嵌套熵守卫、禁用 `print()` / 原始日志绕过、以及 `Localizable.xcstrings` 多语言键完整性与中英文缺失阻断。当前 `feat/apple-m1-parity` 功能批次收口后优先立项落地。
+  - **大致工作量**：0.5～1 天
+  - **验收标准**：
+    - [ ] `python3 .githooks/cli.py --worktree` 与 `pre-commit` 对 `appleApp/**/*.swift` 和 `Localizable.xcstrings` 增量生效
+    - [ ] 新增对应纯函数单测并纳入 `.githooks/tests/` 套件全部通过
+
 > [!IMPORTANT]
 > **🎯 里程碑 M1（Apple V1 完整闭环）**
-> 完成 `PR-01` ~ `PR-10` 及 Phase 4 补遗 `PR-19` ~ `PR-23` 后，iOS 与 macOS 均已具备“装机可用、流畅聊天、全量持久化、完整日志落盘导出”的核心体验，且 Android 主线零退化。此时可选择先验收合入 `main` 发版，或继续留在 `feat/kmp` 上按需推进 Phase 5 / Phase 6。**2026-12-26 状态：M1 未达成**——PR-10 尚有置顶、冷重启恢复、异常路径复验、macOS 编译复验四项未勾，PR-19 ~ PR-23 尚未完工，PR-10 代码尚未按约定拆分支合入 `feat/kmp`。
+> 完成 `PR-01` ~ `PR-10` 及 Phase 4 补遗 `PR-19` ~ `PR-23` 后，iOS 与 macOS 均已具备“装机可用、流畅聊天、全量持久化、完整日志落盘导出”的核心体验，且 Android 主线零退化。此时可选择先验收合入 `main` 发版，或继续留在 `feat/kmp` 上按需推进 Phase 5 / Phase 6。**2026-12-27 状态：核心功能闭环已验收**——`PR-19 ~ PR-22` 及外观/通用/关于/记忆/运行控制/数据脱敏/上下文注入均已在 `feat/apple-m1-parity` 落地并通过真机 QA；M1 剩余收尾项为 `PR-23`（UI glitch 清单）与高优基建 `PR-24`（Swift `.githooks/`）。
 
 ---
 
@@ -339,37 +345,36 @@ flowchart TD
 
 ---
 
-## 四、当前起点（2026-12-26 修正，取代原「起点建议」）
+## 四、当前起点（2026-12-27 更新）
 
-PR-01 ~ PR-09 已完成，PR-10 主体已落地在 `feat/apple-app-shell` 上。当前起点是 Phase 4 补遗（PR-19 ~ PR-23）与 Phase 5 入口裁决，全程在本机 macOS + Xcode 环境下开发与验证，编译及单测本地同步执行，不用后台任务。
+`PR-01 ~ PR-10` 已合入 `feat/kmp`（含 PR #503）。分支 `feat/apple-m1-parity`（切自 `origin/feat/kmp`）已完成以下 9 个正交功能模块并通过真机 QA 验收：
+- **聊天主链路**：`PR-19` Markdown 渲染（`gonzalezreal/textual 0.5.0` + `AssistantMarkdownParser` 块级公式规整 + 单一常驻 `StructuredText` 防重绘闪烁 + `VStack` 与隐藏滚动条防向上滚动跳位）、`PR-20` 图片附件（底部 4 项 `HomeAttachmentSheet`、拍照/相册 + `:shared-apple` `AppleImageCodec` & `RuntimePlatformHooks` + `image_cache` 路径修复、悬浮输入框上方待发送条与 `120×120` / `24pt` 贴右历史图片同构安卓；文件/文件夹占位待 `PR-11`）、`PR-21` 紧凑模型选择器（SwiftUI 原生 `Menu`）。
+- **基础与底座就绪设置**：`PR-22` 存储页补全、外观（深浅色、模型选择器样式、Markdown 缩放实时预览、iOS 语言跳转）/通用/关于，以及 KMP 底座已接通运行时的 4 个配置页（记忆、运行控制含防熄屏、数据脱敏含 `LocalSettingsDefaults` 内置默认规则、上下文注入含 `AppleDeviceStateProvider`）。
+- **设置主页策略**：保留未实现项的置灰占位，不隐藏行，完成一项点亮一项。
+- **下一步优先级**：高优工程基建 `PR-24`（Swift `.githooks/`）→ `PR-23`（UI glitch 清单）或进入 Phase 5（`PR-11` 内置工具与 Skill）。
 
-动工前三个待确认决策（未定前不要替它们预设答案）：
-1. **置灰设置行去留**：未做前隐藏行（页面不假装完整）还是保留置灰占位对齐安卓全量菜单。
-2. **PR-10 收尾方式**：拆独立分支 `feat/apple-chat-ui` 提 PR 合入 `feat/kmp`（符合本文约定），还是继续叠在 `feat/apple-app-shell` 一次合入。
-3. **下一步顺序**：先补聊天页缺口（PR-19/20/21 + PR-23 清理），还是先做 Phase 5 PR-11 注册工具，或先裁决设置页去留。
+## 五、设置页 19 项状态表（2026-12-27）
 
-## 五、设置页 19 项裁决表
-
-> 实测依据：`SettingsSpec.swift` 中仅模型配置、存储两行 `isEnabled: true` 并有目标页；其余 17 行在 `SettingsView` 中渲染为禁用态（透明度 0.45、无点击）。每项裁决为「做（挂哪个 PR）／延后／Apple 不做（隐藏行）」，下表未标建议的均为**待确认**。
+> 实测依据：`SettingsSpec.swift` 中已有 **9 项点亮可用**，其余 **10 项保留置灰占位**（不隐藏行，按后续 PR 逐项点亮）。
 
 | 分组 | 项 | 当前状态 | 归属 / 裁决 |
 | :--- | :--- | :--- | :--- |
 | 模型 | 模型配置 | 已落地 | PR-09/10 完成 |
-| 模型 | 记忆 | 置灰 | 待裁决（候选挂 PR-11「记忆」同构） |
-| 模型 | 上下文注入 | 置灰 | 待裁决 |
-| 模型 | 运行控制 | 置灰 | 待裁决 |
-| 通用 | 外观 | 置灰 | 待裁决；Apple 现无独立「语言」行，语言归外观还是通用设置待定 |
-| 通用 | 备份 | 置灰 | 待裁决 |
-| 通用 | 通用设置 | 置灰 | 待裁决 |
-| 能力 | 工具 | 置灰 | 待裁决（候选挂 PR-11，运行时工具注册） |
-| 能力 | 技能 | 置灰 | 待裁决（候选挂 PR-11，Skill 同构） |
-| 能力 | MCP | 置灰 | 待裁决（候选挂 PR-12，MCP Client 同构） |
+| 模型 | 记忆 | 已落地 | `feat/apple-m1-parity` 完成（接 `MemorySettingsCodec` & `PromptComposer`） |
+| 模型 | 上下文注入 | 已落地 | `feat/apple-m1-parity` 完成（含 `AppleDeviceStateProvider`，略去 Android 虚拟屏项） |
+| 模型 | 运行控制 | 已落地 | `feat/apple-m1-parity` 完成（含 `ScreenAwakeController` 防熄屏） |
+| 通用 | 外观 | 已落地 | `feat/apple-m1-parity` 完成（主题模式、模型选择器样式、Markdown 缩放、iOS 系统语言跳转） |
+| 通用 | 备份 | 置灰 | 延后（Android 侧备份引擎尚未 KMP 化） |
+| 通用 | 通用设置 | 已落地 | `feat/apple-m1-parity` 完成（启动加载上次对话、常显消息操作栏、常显详细工具输出） |
+| 能力 | 工具 | 置灰 | 挂 PR-11（Apple 运行时内置工具注册） |
+| 能力 | 技能 | 置灰 | 挂 PR-11（Skill 同构） |
+| 能力 | MCP | 置灰 | 挂 PR-12（MCP Client 同构） |
 | 能力 | Hooks | 置灰 | 待裁决 |
-| 扩展 | 快捷提示词 | 置灰 | 待裁决；注意与已落地的「自定义提示词（系统提示词编辑，`PromptEditorView`）」不是一回事 |
+| 扩展 | 快捷提示词 | 置灰 | 延后（待 Composer `/` 补全交互与存储齐备） |
 | 扩展 | 动作 | 置灰 | 待裁决 |
-| 扩展 | MCP 服务 | 置灰 | 待裁决；先确认其在 Apple 端的定位（客户端调用之外的服务端能力） |
-| 规则 | 接管规则 | 置灰 | 待裁决；先确认与 Apple 能力的关系，PRD 此前未定义 |
-| 规则 | 执行规则 | 置灰 | 待裁决 |
-| 规则 | 数据脱敏 | 置灰 | 待裁决；内核 `masking` 已在 PR-07 同构范围内，缺的是设置入口 |
-| 应用 | 存储 | 可进、半成品 | PR-22 补全 |
-| 应用 | 关于 | 置灰 | 待裁决 |
+| 扩展 | MCP 服务 | 置灰 | 待裁决（确认 Apple 端是否需要服务端能力） |
+| 规则 | 接管规则 | 置灰 | 待裁决（偏向 Android 语音助手宿主，Apple 侧待定） |
+| 规则 | 执行规则 | 置灰 | 待裁决（随 PR-11/PR-14 终端执行能力推进） |
+| 规则 | 数据脱敏 | 已落地 | `feat/apple-m1-parity` 完成（含内置 `API_KEY` 默认规则与 `MaskingHook` 联动） |
+| 应用 | 存储 | 已落地 | PR-22 完成（日志、图片缓存、其他缓存真实计量与确认清理） |
+| 应用 | 关于 | 已落地 | `feat/apple-m1-parity` 完成（版本信息、外链、Apple 反馈模板） |

@@ -247,6 +247,7 @@ struct PendingSteeringBubbleView: View {
     let onOpenPreview: (String, String) -> Void
     let onUndo: () -> Void
     let onDismiss: () -> Void
+    var onSelectImage: (ChatImageAttachment) -> Void = { _ in }
 
     @State private var appeared: Bool = false
 
@@ -256,10 +257,12 @@ struct PendingSteeringBubbleView: View {
                 .frame(height: TurnSpacing.turnSeparator)
 
             VStack(alignment: .trailing, spacing: TurnSpacing.userAttachmentToText) {
-                if steering.imageCount > 0 || steering.fileCount > 0 {
-                    AttachmentCountPillsView(
-                        imageCount: steering.imageCount,
-                        fileCount: steering.fileCount
+                if !steering.images.isEmpty || !steering.files.isEmpty {
+                    UserMessageAttachmentsView(
+                        images: steering.images,
+                        files: steering.files,
+                        maxWidth: maxBubbleWidth,
+                        onSelectImage: onSelectImage
                     )
                 }
 

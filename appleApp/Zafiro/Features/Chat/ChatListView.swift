@@ -60,6 +60,9 @@ struct ChatListView: View {
             onOpenPreview: { titleKey, content in
                 chatStore.send(.openPreview(titleKey: titleKey, content: content))
             },
+            onSelectImage: { image in
+                chatStore.send(.openImagePreview(image))
+            },
             onUndoSteering: {
                 chatStore.send(.undoSteering)
             },
@@ -97,6 +100,7 @@ struct ChatListContentView: View {
     let onRewind: (Int) -> Void
     let onSwitchBranch: (Int, Int) -> Void
     let onOpenPreview: (String, String) -> Void
+    var onSelectImage: (ChatImageAttachment) -> Void = { _ in }
     let onUndoSteering: () -> Void
     let onDismissSteering: () -> Void
 
@@ -218,7 +222,7 @@ struct ChatListContentView: View {
 
     private var baseScrollView: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
                 ForEach(turnSlots) { slot in
                     let safeZoneMinHeight = safeZoneMinHeight(for: slot)
 
@@ -239,6 +243,7 @@ struct ChatListContentView: View {
                         onRewind: onRewind,
                         onSwitchBranch: onSwitchBranch,
                         onOpenPreview: onOpenPreview,
+                        onSelectImage: onSelectImage,
                         onUndoSteering: onUndoSteering,
                         onDismissSteering: onDismissSteering
                     )
@@ -259,6 +264,7 @@ struct ChatListContentView: View {
                     .onTapGesture(perform: onContentTap)
             }
         }
+        .scrollIndicators(.hidden)
         .scrollPosition($scrollPosition)
         .scrollDismissesKeyboard(.interactively)
         .onScrollPhaseChange { _, newPhase in

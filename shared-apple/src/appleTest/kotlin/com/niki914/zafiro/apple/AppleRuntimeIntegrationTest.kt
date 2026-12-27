@@ -8,9 +8,12 @@ import com.niki914.zafiro.api.TurnStart
 import com.niki914.zafiro.api.model.Attachment
 import com.niki914.zafiro.api.model.FileRef
 import com.niki914.zafiro.api.model.SteeringMessage
+import com.niki914.zafiro.chat.RuntimePlatformHooks
 import com.niki914.zafiro.conversation.ConversationFormatter
 import com.niki914.zafiro.conversation.ForkKind
+import com.niki914.zafiro.envcontext.DeviceStateProvider
 import com.niki914.zafiro.repo.SavedLlmConfig
+import com.niki914.zafiro.service.findService
 import com.niki914.zafiro.settings.RuntimeEnvironment
 import com.niki914.zafiro.settings.model.RuntimeAgentMemoryMode
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -233,5 +236,58 @@ class AppleRuntimeIntegrationTest {
         assertEquals(1, branches.size)
         assertEquals(2, branches.first().total)
         assertEquals(2, branches.first().current)
+    }
+
+    @Test
+    fun draftAttachmentHelpersDeduplicatePendingRemoveByKeyAndClear() = runTest {
+        val runtime = ZafiroAppleRuntime.start(paths = ZafiroApplePaths.under(tempDir))
+            .also { activeRuntime = it }
+        val agent = runtime.mainAgent
+
+        runtime.chat.attachPendingImage(agent, "   ")
+        runtime.chat.attachPendingImage(agent, "file:///tmp/photo-1.png")
+        runtime.chat.attachPendingImage(agent, "file:///tmp/photo-1.png")
+        val pendingSnapshot = runtime.chat.draftSnapshot(agent.draft.value)
+        assertEquals(1, pendingSnapshot.images.size)
+        assertTrue(pendingSnapshot.images.first().isPending)
+        assertEquals("file:///tmp/photo-1.png", pendingSnapshot.images.first().uri)
+
+        runtime.chat.removeDraftImage(agent, "file:///tmp/photo-1.png")
+        assertEquals(0, runtime.chat.draftSnapshot(agent.draft.value).images.size)
+
+        runtime.chat.restoreDraft(
+            agent = agent,
+            text = "hi",
+            images = listOf(Attachment(path = "/cache/a.jpg", mimeType = "image/jpeg")),
+            files = listOf(FileRef(path = "/doc/a.txt")),
+        )
+        runtime.chat.removeDraftImage(agent, "/cache/a.jpg")
+        assertEquals(0, runtime.chat.draftSnapshot(agent.draft.value).images.size)
+
+        runtime.chat.restoreDraft(
+            agent = agent,
+            text = "hi",
+            images = listOf(Attachment(path = "/cache/b.jpg", mimeType = "image/jpeg")),
+            files = listOf(FileRef(path = "/doc/b.txt")),
+        )
+        runtime.chat.clearDraftAttachments(agent)
+        val cleared = runtime.chat.draftSnapshot(agent.draft.value)
+        assertEquals("hi", cleared.text)
+        assertTrue(cleared.images.isEmpty())
+        assertTrue(cleared.files.isEmpty())
+    }
+
+    @Test
+    fun runtimeUsesImageCacheDirAndPopulatesDeviceModel() = runTest {
+        val paths = ZafiroApplePaths.under(tempDir)
+        ZafiroAppleRuntime.start(paths = paths).also { activeRuntime = it }
+
+        assertEquals("$tempDir/image_cache", paths.imageCacheDir)
+        assertEquals("$tempDir/caches", paths.cachesDir)
+
+        val hooks = findService<RuntimePlatformHooks>()
+        assertTrue(hooks != null && hooks.sandboxPaths().contains(paths.imageCacheDir))
+        val deviceState = findService<DeviceStateProvider>()?.getDeviceState()
+        assertTrue(!deviceState?.model.isNullOrBlank())
     }
 }

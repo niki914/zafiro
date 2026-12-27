@@ -32,8 +32,24 @@ final class ChatStore {
         var isModelSwitchSheetPresented: Bool = false
         var contextProgress: Double? = nil
         var pendingSteering: ChatPendingSteering? = nil
+        var draftImages: [ChatDraftImage] = []
+        var draftFiles: [ChatFileAttachment] = []
+        var previewImage: ChatImageAttachment? = nil
         var previewTarget: ChatTextPreviewTarget? = nil
+        var alertTitleKey: String? = nil
         var alertMessageKey: String? = nil
+
+        var hasPendingDraftImages: Bool {
+            draftImages.contains(where: \.isPending)
+        }
+
+        var hasSendableAttachments: Bool {
+            draftImages.contains(where: { !$0.isPending }) || !draftFiles.isEmpty
+        }
+
+        var hasSendableContent: Bool {
+            !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || hasSendableAttachments
+        }
 
         var displayConfig: ChatConfigOption? {
             if let bound = boundConfigId?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -52,7 +68,7 @@ final class ChatStore {
             if !isGenerating {
                 return .send
             }
-            if input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if !hasSendableContent && !hasPendingDraftImages {
                 return .stop
             }
             return .steer
@@ -62,7 +78,11 @@ final class ChatStore {
     enum Intent {
         case onAppear
         case refreshConfigs
+        case refreshDisplayPreferences
         case inputChanged(String)
+        case attachImageData(Data, fileExtension: String)
+        case removeDraftImage(String)
+        case clearDraftAttachments
         case warmup
         case send
         case stopGenerating
@@ -85,6 +105,8 @@ final class ChatStore {
         case copyText(String)
         case openPreview(titleKey: String, content: String)
         case dismissPreview
+        case openImagePreview(ChatImageAttachment)
+        case dismissImagePreview
         case dismissAlert
         case consumeViewportAnchor(Int)
     }
@@ -112,10 +134,26 @@ final class ChatStore {
     private(set) var isModelSwitchSheetPresented: Bool = false
     private(set) var contextProgress: Double? = nil
     private(set) var pendingSteering: ChatPendingSteering? = nil
+    private(set) var draftImages: [ChatDraftImage] = []
+    private(set) var draftFiles: [ChatFileAttachment] = []
+    private(set) var previewImage: ChatImageAttachment? = nil
     private(set) var previewTarget: ChatTextPreviewTarget? = nil
+    private(set) var alertTitleKey: String? = nil
     private(set) var alertMessageKey: String? = nil
     private(set) var pendingViewportAnchor: ChatViewportAnchor? = nil
     private(set) var scrollToBottomToken: Int = 0
+
+    var hasPendingDraftImages: Bool {
+        draftImages.contains(where: \.isPending)
+    }
+
+    var hasSendableAttachments: Bool {
+        draftImages.contains(where: { !$0.isPending }) || !draftFiles.isEmpty
+    }
+
+    var hasSendableContent: Bool {
+        !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || hasSendableAttachments
+    }
 
     var displayConfig: ChatConfigOption? {
         if let bound = boundConfigId?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -134,7 +172,7 @@ final class ChatStore {
         if !isGenerating {
             return .send
         }
-        if input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        if !hasSendableContent && !hasPendingDraftImages {
             return .stop
         }
         return .steer
@@ -162,7 +200,11 @@ final class ChatStore {
             isModelSwitchSheetPresented: isModelSwitchSheetPresented,
             contextProgress: contextProgress,
             pendingSteering: pendingSteering,
+            draftImages: draftImages,
+            draftFiles: draftFiles,
+            previewImage: previewImage,
             previewTarget: previewTarget,
+            alertTitleKey: alertTitleKey,
             alertMessageKey: alertMessageKey
         )
     }
@@ -173,6 +215,7 @@ final class ChatStore {
     @ObservationIgnored private let onConfigsMutated: () -> Void
     @ObservationIgnored private var hasStartedObserving = false
     @ObservationIgnored private var startupRestoreAttempted = false
+    @ObservationIgnored private var isShutDown = false
     @ObservationIgnored private var mainFlowTask: Task<Void, Never>?
     @ObservationIgnored private var agentObserveTasks: [Task<Void, Never>] = []
     @ObservationIgnored private var draftSaveTask: Task<Void, Never>?
@@ -181,6 +224,22 @@ final class ChatStore {
     @ObservationIgnored private var conversationBeingLoaded: String?
     @ObservationIgnored private var hadLiveSteering: Bool = false
     @ObservationIgnored private var anchorTokenCounter: Int = 0
+    private struct StagedTempFile {
+        let url: URL
+        let agentId: ObjectIdentifier
+    }
+
+    private static let maxAttachmentBytes = 12 * 1024 * 1024
+
+    private enum StagingResult: Sendable {
+        case staged(URL)
+        case tooLarge
+        case invalidImage
+        case writeFailed
+    }
+
+    @ObservationIgnored private var stagedTempFiles: [String: StagedTempFile] = [:]
+    @ObservationIgnored private var observedPendingURIs: [ObjectIdentifier: Set<String>] = [:]
     #if DEBUG
     @ObservationIgnored private var isDemoMode: Bool = false
     @ObservationIgnored private var demoStreamTask: Task<Void, Never>?
@@ -189,6 +248,11 @@ final class ChatStore {
 
     private var activeAgent: any Agent {
         currentBoundAgent ?? runtime.agentManager.main
+    }
+
+    private var tempAttachmentsDir: URL {
+        URL(fileURLWithPath: runtime.paths.cachesDir, isDirectory: true)
+            .appendingPathComponent("tmp-attachments", isDirectory: true)
     }
 
     init(
@@ -200,6 +264,7 @@ final class ChatStore {
     }
 
     func shutdown() {
+        isShutDown = true
         #if DEBUG
         demoStreamTask?.cancel()
         demoStreamTask = nil
@@ -210,6 +275,7 @@ final class ChatStore {
         cancelAgentObservations()
         draftSaveTask?.cancel()
         draftSaveTask = nil
+        cleanupAllStagedTempFiles()
         currentBoundAgent = nil
         currentBoundAgentId = nil
     }
@@ -222,8 +288,20 @@ final class ChatStore {
             Task { [weak self] in
                 await self?.refreshSavedConfigs()
             }
+        case .refreshDisplayPreferences:
+            Task { [weak self] in
+                await self?.refreshDisplayPreferences()
+            }
         case .inputChanged(let value):
             onInputChanged(value)
+        case .attachImageData(let data, let fileExtension):
+            Task { [weak self] in
+                await self?.attachImageData(data, fileExtension: fileExtension)
+            }
+        case .removeDraftImage(let key):
+            removeDraftImage(key)
+        case .clearDraftAttachments:
+            clearDraftAttachments()
         case .warmup:
             activeAgent.warmup()
         case .send:
@@ -305,7 +383,12 @@ final class ChatStore {
             previewTarget = ChatTextPreviewTarget(titleKey: titleKey, content: content)
         case .dismissPreview:
             previewTarget = nil
+        case .openImagePreview(let image):
+            previewImage = image
+        case .dismissImagePreview:
+            previewImage = nil
         case .dismissAlert:
+            alertTitleKey = nil
             alertMessageKey = nil
         case .consumeViewportAnchor(let token):
             if pendingViewportAnchor?.token == token {
@@ -357,6 +440,7 @@ final class ChatStore {
         currentBoundAgent = agent
         currentBoundAgentId = identifier
         hadLiveSteering = agent.steering.value?.isNotEmpty == true
+        applyDraft(agent.draft.value, for: identifier)
 
         let statusTask = Task { [weak self] in
             var wasRunning = Self.isRunning(agent.status.value)
@@ -431,7 +515,17 @@ final class ChatStore {
             }
         }
 
-        agentObserveTasks = [statusTask, steeringTask, conversationTask, usageTask]
+        let draftTask = Task { [weak self] in
+            for await draft in agent.draft {
+                guard !Task.isCancelled, let self else { return }
+                #if DEBUG
+                if self.isDemoMode { continue }
+                #endif
+                self.applyDraft(draft, for: identifier)
+            }
+        }
+
+        agentObserveTasks = [statusTask, steeringTask, conversationTask, usageTask, draftTask]
     }
 
     private func restoreStartupStateIfNeeded() async {
@@ -789,6 +883,191 @@ final class ChatStore {
         }
     }
 
+    private func applyDraft(_ draft: Draft, for agentId: ObjectIdentifier) {
+        let snapshot = runtime.chat.draftSnapshot(draft: draft)
+        let nextImages = snapshot.images.map { item in
+            ChatDraftImage(
+                id: item.id,
+                uri: item.uri,
+                path: item.path,
+                isPending: item.isPending
+            )
+        }
+        let nextFiles = snapshot.files.enumerated().map { index, file in
+            ChatFileAttachment(
+                id: "draft_file:\(index):\(file.path)",
+                path: file.path
+            )
+        }
+        if draftImages != nextImages {
+            draftImages = nextImages
+        }
+        if draftFiles != nextFiles {
+            draftFiles = nextFiles
+        }
+        let activePending = Set(nextImages.compactMap { $0.isPending ? $0.uri : nil })
+        var observed = observedPendingURIs[agentId] ?? []
+        observed.formUnion(activePending)
+        observedPendingURIs[agentId] = observed
+        pruneStagedTempFiles(for: agentId, keepingPendingURIs: activePending)
+    }
+
+    private func attachImageData(_ data: Data, fileExtension: String) async {
+        guard !data.isEmpty, !isShutDown else { return }
+        let targetAgent = activeAgent
+        let targetAgentId = currentBoundAgentId ?? ObjectIdentifier(targetAgent as AnyObject)
+        let stagingDir = tempAttachmentsDir
+        let sanitizedExtension = Self.sanitizedFileExtension(fileExtension)
+        let maxBytes = Self.maxAttachmentBytes
+
+        let result: StagingResult = await Task.detached(priority: .userInitiated) {
+            let payloadData: Data
+            let outputExtension: String
+            if data.count > maxBytes {
+                guard let downsampled = AttachmentImageLoader.downsampleToJpegData(
+                    from: data,
+                    maxPixelSize: 1600,
+                    quality: 0.80
+                ) else {
+                    return .invalidImage
+                }
+                guard downsampled.count <= maxBytes else {
+                    return .tooLarge
+                }
+                payloadData = downsampled
+                outputExtension = "jpg"
+            } else {
+                payloadData = data
+                outputExtension = sanitizedExtension
+            }
+
+            do {
+                try FileManager.default.createDirectory(
+                    at: stagingDir,
+                    withIntermediateDirectories: true
+                )
+                let fileURL = stagingDir.appendingPathComponent("\(UUID().uuidString).\(outputExtension)")
+                try payloadData.write(to: fileURL, options: .atomic)
+                return .staged(fileURL)
+            } catch {
+                return .writeFailed
+            }
+        }.value
+
+        let writtenURL: URL
+        switch result {
+        case .staged(let url):
+            writtenURL = url
+        case .tooLarge:
+            logWarn("attachImageData rejected image exceeding \(maxBytes) bytes even after downsampling")
+            alertTitleKey = "chat.attach.error.title"
+            alertMessageKey = "chat.attach.error.too_large"
+            return
+        case .invalidImage:
+            logWarn("attachImageData rejected undecodable oversized image data")
+            alertTitleKey = "chat.attach.error.title"
+            alertMessageKey = "chat.attach.error.invalid_image"
+            return
+        case .writeFailed:
+            logWarn("attachImageData failed to write staged attachment file")
+            alertTitleKey = "chat.attach.error.title"
+            alertMessageKey = "chat.attach.error.failed"
+            return
+        }
+
+        guard !isShutDown,
+              !Task.isCancelled,
+              (currentBoundAgentId ?? ObjectIdentifier(activeAgent as AnyObject)) == targetAgentId
+        else {
+            Self.deleteFilesInBackground([writtenURL])
+            return
+        }
+
+        let uri = writtenURL.path
+        stagedTempFiles[uri] = StagedTempFile(url: writtenURL, agentId: targetAgentId)
+        var observed = observedPendingURIs[targetAgentId] ?? []
+        observed.insert(uri)
+        observedPendingURIs[targetAgentId] = observed
+        runtime.chat.attachPendingImage(agent: targetAgent, uri: uri)
+        applyDraft(targetAgent.draft.value, for: targetAgentId)
+    }
+
+    private func removeDraftImage(_ key: String) {
+        guard !key.isEmpty else { return }
+        runtime.chat.removeDraftImage(agent: activeAgent, key: key)
+    }
+
+    private func clearDraftAttachments() {
+        let targetAgent = activeAgent
+        let targetAgentId = currentBoundAgentId ?? ObjectIdentifier(targetAgent as AnyObject)
+        runtime.chat.clearDraftAttachments(agent: targetAgent)
+        draftImages = []
+        draftFiles = []
+        clearStagedTempFiles(for: targetAgentId)
+    }
+
+    private func pruneStagedTempFiles(for agentId: ObjectIdentifier, keepingPendingURIs activePending: Set<String>) {
+        guard var observed = observedPendingURIs[agentId] else { return }
+        var toDelete: [URL] = []
+        for (uri, entry) in stagedTempFiles
+        where entry.agentId == agentId && !activePending.contains(uri) && observed.contains(uri) {
+            toDelete.append(entry.url)
+            stagedTempFiles.removeValue(forKey: uri)
+            observed.remove(uri)
+        }
+        observedPendingURIs[agentId] = observed.isEmpty ? nil : observed
+        guard !toDelete.isEmpty else { return }
+        Self.deleteFilesInBackground(toDelete)
+    }
+
+    private func clearStagedTempFiles(for agentId: ObjectIdentifier) {
+        var toDelete: [URL] = []
+        for (uri, entry) in stagedTempFiles where entry.agentId == agentId {
+            toDelete.append(entry.url)
+            stagedTempFiles.removeValue(forKey: uri)
+        }
+        observedPendingURIs.removeValue(forKey: agentId)
+        guard !toDelete.isEmpty else { return }
+        Self.deleteFilesInBackground(toDelete)
+    }
+
+    private func cleanupAllStagedTempFiles() {
+        let tracked = stagedTempFiles.values.map(\.url)
+        stagedTempFiles.removeAll()
+        observedPendingURIs.removeAll()
+        let dir = tempAttachmentsDir
+        Task.detached(priority: .utility) {
+            let fm = FileManager.default
+            for url in tracked {
+                try? fm.removeItem(at: url)
+            }
+            if let contents = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) {
+                for url in contents {
+                    try? fm.removeItem(at: url)
+                }
+            }
+        }
+    }
+
+    private static func deleteFilesInBackground(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        Task.detached(priority: .utility) {
+            let fm = FileManager.default
+            for url in urls {
+                try? fm.removeItem(at: url)
+            }
+        }
+    }
+
+    private static func sanitizedFileExtension(_ raw: String) -> String {
+        let cleaned = raw
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+            .trimmingCharacters(in: CharacterSet(charactersIn: "."))
+            .filter { $0.isASCII && ($0.isLetter || $0.isNumber) }
+        return cleaned.isEmpty ? "jpg" : String(cleaned.prefix(8))
+    }
+
     private func clearInputDraft() {
         draftSaveTask?.cancel()
         runtime.chat.setDraftText(agent: activeAgent, text: "")
@@ -806,22 +1085,36 @@ final class ChatStore {
     private func sendCurrentInput() async {
         guard !isLoadingConversation else { return }
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        let hasAttachments = hasSendableAttachments
+        guard !trimmed.isEmpty || hasAttachments else { return }
+
+        if hasPendingDraftImages {
+            return
+        }
 
         #if DEBUG
-        if trimmed.caseInsensitiveCompare("/demo") == .orderedSame {
+        if !hasAttachments && trimmed.caseInsensitiveCompare("/demo") == .orderedSame {
             clearInputDraft()
             loadStaticDemoConversation()
             return
         }
-        if trimmed.caseInsensitiveCompare("/demo-stream") == .orderedSame {
+        if !hasAttachments && trimmed.caseInsensitiveCompare("/demo-stream") == .orderedSame {
             clearInputDraft()
             startStreamingDemo()
             return
         }
         if isDemoMode && isGenerating {
-            pendingSteering = ChatPendingSteering(text: trimmed, imageCount: 0, fileCount: 0)
+            let readyImages = draftImages.compactMap { item -> ChatImageAttachment? in
+                guard !item.isPending, let path = item.path else { return nil }
+                return ChatImageAttachment(id: item.id, path: path)
+            }
+            pendingSteering = ChatPendingSteering(
+                text: trimmed,
+                images: readyImages,
+                files: draftFiles
+            )
             clearInputDraft()
+            clearDraftAttachments()
             syncTurnSlots(reset: false)
             return
         }
@@ -830,13 +1123,13 @@ final class ChatStore {
         }
         #endif
 
-        if trimmed.caseInsensitiveCompare("/new") == .orderedSame {
+        if !hasAttachments && trimmed.caseInsensitiveCompare("/new") == .orderedSame {
             clearInputDraft()
             await startNewConversation()
             return
         }
 
-        if trimmed.caseInsensitiveCompare("/compact") == .orderedSame {
+        if !hasAttachments && trimmed.caseInsensitiveCompare("/compact") == .orderedSame {
             if Self.isRunning(activeAgent.status.value) {
                 ChatHaptics.warning()
                 return
@@ -846,6 +1139,7 @@ final class ChatStore {
             }
             if !hasCompactable {
                 ChatHaptics.warning()
+                alertTitleKey = "chat.alert.no_compactable_history.title"
                 alertMessageKey = "chat.toast.no_compactable_history"
                 return
             }
@@ -964,6 +1258,7 @@ final class ChatStore {
         exitDemoMode()
         #endif
 
+        let leavingAgentId = currentBoundAgentId ?? ObjectIdentifier(activeAgent as AnyObject)
         let leavingId = runtime.chat.conversationId(conversation: activeAgent.conversation.value)
         cancelAgentObservations()
         currentBoundAgent = nil
@@ -989,6 +1284,9 @@ final class ChatStore {
         isModelSwitchSheetPresented = false
         contextProgress = nil
         pendingSteering = nil
+        draftImages = []
+        draftFiles = []
+        clearStagedTempFiles(for: leavingAgentId)
         pendingViewportAnchor = nil
         scrollToBottomToken += 1
 
@@ -1565,8 +1863,8 @@ final class ChatStore {
                         id: nextId,
                         turnKey: "demo_stream_t\(nextId)",
                         userText: queued.text,
-                        imageCount: queued.imageCount,
-                        fileCount: queued.fileCount,
+                        images: queued.images,
+                        files: queued.files,
                         blocks: [
                             .text(
                                 id: "demo_stream_t\(nextId)_reply",
@@ -1620,10 +1918,23 @@ final class ChatStore {
     }
 
     private static func mapSteering(_ steering: SteeringMessage) -> ChatPendingSteering {
-        ChatPendingSteering(
+        let images = steering.images.enumerated().map { index, image in
+            ChatImageAttachment(
+                id: "steering:img:\(index):\(image.path)",
+                path: image.path,
+                mimeType: image.mimeType
+            )
+        }
+        let files = steering.files.enumerated().map { index, file in
+            ChatFileAttachment(
+                id: "steering:file:\(index):\(file.path)",
+                path: file.path
+            )
+        }
+        return ChatPendingSteering(
             text: steering.text,
-            imageCount: steering.images.count,
-            fileCount: steering.files.count
+            images: images,
+            files: files
         )
     }
 }

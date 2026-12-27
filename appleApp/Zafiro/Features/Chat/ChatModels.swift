@@ -90,13 +90,74 @@ struct ChatTurnBranch: Equatable, Hashable, Sendable {
     let variantConversationIds: [String]
 }
 
+struct ChatImageAttachment: Identifiable, Equatable, Hashable, Sendable {
+    let id: String
+    let path: String
+    let mimeType: String?
+
+    init(id: String? = nil, path: String, mimeType: String? = nil) {
+        self.id = id ?? path
+        self.path = path
+        self.mimeType = mimeType
+    }
+}
+
+struct ChatFileAttachment: Identifiable, Equatable, Hashable, Sendable {
+    let id: String
+    let path: String
+    var displayName: String
+
+    init(id: String? = nil, path: String, displayName: String? = nil) {
+        self.id = id ?? path
+        self.path = path
+        if let displayName {
+            self.displayName = displayName
+        } else {
+            let trimmed = path.hasSuffix("/") ? String(path.dropLast()) : path
+            let name = (trimmed as NSString).lastPathComponent
+            self.displayName = name.isEmpty ? path : name
+        }
+    }
+}
+
+struct ChatDraftImage: Identifiable, Equatable, Sendable {
+    let id: String
+    let uri: String?
+    let path: String?
+    let isPending: Bool
+
+    var removalKey: String {
+        if isPending {
+            return uri ?? ""
+        }
+        return path ?? ""
+    }
+
+    var displayPath: String? {
+        path ?? uri
+    }
+}
+
 struct ChatPendingSteering: Equatable, Hashable, Sendable {
     let text: String
-    let imageCount: Int
-    let fileCount: Int
+    let images: [ChatImageAttachment]
+    let files: [ChatFileAttachment]
+
+    var imageCount: Int { images.count }
+    var fileCount: Int { files.count }
 
     var isEmpty: Bool {
-        text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && imageCount == 0 && fileCount == 0
+        text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && images.isEmpty && files.isEmpty
+    }
+
+    init(
+        text: String,
+        images: [ChatImageAttachment] = [],
+        files: [ChatFileAttachment] = []
+    ) {
+        self.text = text
+        self.images = images
+        self.files = files
     }
 }
 
@@ -147,11 +208,14 @@ struct ChatTurn: Identifiable, Equatable, Hashable, Sendable {
     let id: Int
     let turnKey: String
     let userText: String
-    let imageCount: Int
-    let fileCount: Int
+    let images: [ChatImageAttachment]
+    let files: [ChatFileAttachment]
     let blocks: [ChatTurnBlock]
     let isCompactedDivider: Bool
     let isCompacting: Bool
+
+    var imageCount: Int { images.count }
+    var fileCount: Int { files.count }
 
     var allAssistantText: String {
         blocks.compactMap { block in
@@ -161,6 +225,52 @@ struct ChatTurn: Identifiable, Equatable, Hashable, Sendable {
             return nil
         }.joined(separator: "\n\n")
     }
+
+    init(
+        id: Int,
+        turnKey: String,
+        userText: String,
+        images: [ChatImageAttachment] = [],
+        files: [ChatFileAttachment] = [],
+        blocks: [ChatTurnBlock],
+        isCompactedDivider: Bool,
+        isCompacting: Bool
+    ) {
+        self.id = id
+        self.turnKey = turnKey
+        self.userText = userText
+        self.images = images
+        self.files = files
+        self.blocks = blocks
+        self.isCompactedDivider = isCompactedDivider
+        self.isCompacting = isCompacting
+    }
+
+    #if DEBUG
+    init(
+        id: Int,
+        turnKey: String,
+        userText: String,
+        imageCount: Int,
+        fileCount: Int,
+        blocks: [ChatTurnBlock],
+        isCompactedDivider: Bool,
+        isCompacting: Bool
+    ) {
+        self.id = id
+        self.turnKey = turnKey
+        self.userText = userText
+        self.images = (0..<max(0, imageCount)).map {
+            ChatImageAttachment(id: "\(turnKey):debug_img:\($0)", path: "")
+        }
+        self.files = (0..<max(0, fileCount)).map {
+            ChatFileAttachment(id: "\(turnKey):debug_file:\($0)", path: "sample_\($0).txt")
+        }
+        self.blocks = blocks
+        self.isCompactedDivider = isCompactedDivider
+        self.isCompacting = isCompacting
+    }
+    #endif
 }
 
 struct ChatTextPreviewTarget: Identifiable, Equatable, Sendable {
@@ -433,12 +543,26 @@ enum ChatConversationMapper {
                 }
             }
 
+            let mappedImages = turn.images.enumerated().map { imageIndex, image in
+                ChatImageAttachment(
+                    id: "\(turnKey):img:\(imageIndex):\(image.path)",
+                    path: image.path,
+                    mimeType: image.mimeType
+                )
+            }
+            let mappedFiles = turn.files.enumerated().map { fileIndex, file in
+                ChatFileAttachment(
+                    id: "\(turnKey):file:\(fileIndex):\(file.path)",
+                    path: file.path
+                )
+            }
+
             return ChatTurn(
                 id: index,
                 turnKey: turnKey,
                 userText: turn.userText,
-                imageCount: turn.images.count,
-                fileCount: turn.files.count,
+                images: mappedImages,
+                files: mappedFiles,
                 blocks: mappedBlocks,
                 isCompactedDivider: turn.isCompactedDivider,
                 isCompacting: turn.isCompacting

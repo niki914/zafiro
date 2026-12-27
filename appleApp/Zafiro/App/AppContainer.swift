@@ -57,6 +57,12 @@ final class AppContainer {
     let settingsStore: SettingsStore
     let modelSettingsStore: ModelSettingsStore
     let logsStore: LogsStore
+    let appPreferencesStore: AppPreferencesStore
+    let screenAwakeController: ScreenAwakeController
+    let memorySettingsStore: MemorySettingsStore
+    let runtimeControlSettingsStore: RuntimeControlSettingsStore
+    let maskingRulesSettingsStore: MaskingRulesSettingsStore
+    let envContextSettingsStore: EnvContextSettingsStore
 
     var runtime: ZafiroAppleRuntime {
         runtimeBox.runtime
@@ -64,6 +70,14 @@ final class AppContainer {
 
     var dataDir: String {
         runtime.paths.dataDir
+    }
+
+    var imageCacheDir: String {
+        runtime.paths.imageCacheDir
+    }
+
+    var cachesDir: String {
+        runtime.paths.cachesDir
     }
 
     var logsDir: String {
@@ -119,12 +133,36 @@ final class AppContainer {
         )
         modelSettingsStoreRef = modelSettingsStore
 
+        let appPreferencesStore = AppPreferencesStore(
+            runtime: startedRuntime,
+            onDisplayPreferencesChanged: { [weak chatStore] in
+                chatStore?.send(.refreshDisplayPreferences)
+            }
+        )
+        let screenAwakeController = ScreenAwakeController()
+        screenAwakeController.startObserving(runtime: startedRuntime)
+        let memorySettingsStore = MemorySettingsStore(runtime: startedRuntime)
+        let runtimeControlSettingsStore = RuntimeControlSettingsStore(
+            runtime: startedRuntime,
+            onKeepScreenOnChanged: { [weak screenAwakeController] enabled in
+                screenAwakeController?.setEnabled(enabled)
+            }
+        )
+        let maskingRulesSettingsStore = MaskingRulesSettingsStore(runtime: startedRuntime)
+        let envContextSettingsStore = EnvContextSettingsStore(runtime: startedRuntime)
+
         self.homeStore = homeStore
         self.chatStore = chatStore
         self.conversationsStore = conversationsStore
         self.settingsStore = settingsStore
         self.logsStore = LogsStore(logsFacade: startedRuntime.logs)
         self.modelSettingsStore = modelSettingsStore
+        self.appPreferencesStore = appPreferencesStore
+        self.screenAwakeController = screenAwakeController
+        self.memorySettingsStore = memorySettingsStore
+        self.runtimeControlSettingsStore = runtimeControlSettingsStore
+        self.maskingRulesSettingsStore = maskingRulesSettingsStore
+        self.envContextSettingsStore = envContextSettingsStore
     }
 
     func makeModelConfigDetailStore(
@@ -156,6 +194,7 @@ final class AppContainer {
     }
 
     func shutdown() {
+        screenAwakeController.shutdown()
         conversationsStore.shutdown()
         chatStore.shutdown()
         runtimeBox.close()

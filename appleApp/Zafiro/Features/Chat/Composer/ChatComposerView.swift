@@ -15,6 +15,8 @@ struct ChatComposerView: View {
     let contextProgress: Double?
     let isDisabled: Bool
     var isFocused: FocusState<Bool>.Binding
+    let hasSendableAttachments: Bool
+    let hasPendingImages: Bool
     let onAttachTap: () -> Void
     let onSendTap: () -> Void
     let onStopTap: () -> Void
@@ -35,7 +37,10 @@ struct ChatComposerView: View {
     }
 
     private var isSendButtonDisabled: Bool {
-        isDisabled || (sendMode == .send && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        if isDisabled { return true }
+        if sendMode == .stop { return false }
+        if hasPendingImages { return true }
+        return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !hasSendableAttachments
     }
 
     private var compactInputWidth: CGFloat {
@@ -89,6 +94,8 @@ struct ChatComposerView: View {
         contextProgress: Double?,
         isDisabled: Bool,
         isFocused: FocusState<Bool>.Binding,
+        hasSendableAttachments: Bool = false,
+        hasPendingImages: Bool = false,
         onAttachTap: @escaping () -> Void,
         onSendTap: @escaping () -> Void,
         onStopTap: @escaping () -> Void
@@ -99,6 +106,8 @@ struct ChatComposerView: View {
         self.contextProgress = contextProgress
         self.isDisabled = isDisabled
         self.isFocused = isFocused
+        self.hasSendableAttachments = hasSendableAttachments
+        self.hasPendingImages = hasPendingImages
         self.onAttachTap = onAttachTap
         self.onSendTap = onSendTap
         self.onStopTap = onStopTap

@@ -9,11 +9,13 @@ import com.niki914.zafiro.api.AgentManager
 import com.niki914.zafiro.business.agent.AgentManagerImpl
 import com.niki914.zafiro.business.agent.ConversationStore
 import com.niki914.zafiro.business.agent.DefaultConversationStore
+import com.niki914.zafiro.chat.RuntimePlatformHooks
 import com.niki914.zafiro.conversation.ConversationDatabase
 import com.niki914.zafiro.conversation.ConversationRepository
 import com.niki914.zafiro.conversation.conversationIoDispatcher
 import com.niki914.zafiro.conversation.createConversationDatabase
 import com.niki914.zafiro.conversation.platformImageCacheDir
+import com.niki914.zafiro.envcontext.DeviceStateProvider
 import com.niki914.zafiro.service.ServiceRegistry
 import com.niki914.zafiro.service.installService
 import com.niki914.zafiro.settings.RuntimeBridge
@@ -116,6 +118,10 @@ class ZafiroAppleRuntime private constructor(
             )
             installService<ConversationRepository>(conversations)
             installService<ConversationStore>(conversationStore)
+            installService<RuntimePlatformHooks>(
+                AppleRuntimePlatformHooks(imageCacheDir = paths.imageCacheDir)
+            )
+            installService<DeviceStateProvider>(createAppleDeviceStateProvider())
 
             val agentScope = CoroutineScope(
                 SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, throwable ->

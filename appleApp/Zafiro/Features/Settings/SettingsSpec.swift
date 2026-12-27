@@ -83,17 +83,23 @@ enum SettingsHomeSpec {
                     SettingsRowSpec(
                         id: .memory,
                         titleKey: "settings.memory.title",
-                        summaryKey: "settings.memory.summary"
+                        summaryKey: "settings.memory.summary",
+                        destination: .memory,
+                        isEnabled: true
                     ),
                     SettingsRowSpec(
                         id: .contextInjection,
                         titleKey: "settings.context_injection.title",
-                        summaryKey: "settings.context_injection.summary"
+                        summaryKey: "settings.context_injection.summary",
+                        destination: .contextInjection,
+                        isEnabled: true
                     ),
                     SettingsRowSpec(
                         id: .runtimeControl,
                         titleKey: "settings.runtime_control.title",
-                        summaryKey: "settings.runtime_control.summary"
+                        summaryKey: "settings.runtime_control.summary",
+                        destination: .runtimeControl,
+                        isEnabled: true
                     ),
                 ]
             ),
@@ -103,7 +109,9 @@ enum SettingsHomeSpec {
                 rows: [
                     SettingsRowSpec(
                         id: .appearance,
-                        titleKey: "settings.appearance.title"
+                        titleKey: "settings.appearance.title",
+                        destination: .appearance,
+                        isEnabled: true
                     ),
                     SettingsRowSpec(
                         id: .backup,
@@ -112,7 +120,9 @@ enum SettingsHomeSpec {
                     SettingsRowSpec(
                         id: .generalSettings,
                         titleKey: "settings.general.title",
-                        summaryKey: "settings.general.summary"
+                        summaryKey: "settings.general.summary",
+                        destination: .generalSettings,
+                        isEnabled: true
                     ),
                 ]
             ),
@@ -180,7 +190,9 @@ enum SettingsHomeSpec {
                     SettingsRowSpec(
                         id: .maskingRules,
                         titleKey: "settings.masking_rules.title",
-                        summaryKey: "settings.masking_rules.summary"
+                        summaryKey: "settings.masking_rules.summary",
+                        destination: .maskingRules,
+                        isEnabled: true
                     ),
                 ]
             ),
@@ -197,7 +209,9 @@ enum SettingsHomeSpec {
                     ),
                     SettingsRowSpec(
                         id: .about,
-                        titleKey: "settings.about.title"
+                        titleKey: "settings.about.title",
+                        destination: .about,
+                        isEnabled: true
                     ),
                 ]
             ),

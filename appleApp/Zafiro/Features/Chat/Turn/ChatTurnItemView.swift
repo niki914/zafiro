@@ -17,6 +17,7 @@ struct ChatTurnItemView: View {
     let onRewind: (Int) -> Void
     let onSwitchBranch: (Int, Int) -> Void
     let onOpenPreview: (String, String) -> Void
+    var onSelectImage: (ChatImageAttachment) -> Void = { _ in }
     let onUndoSteering: () -> Void
     let onDismissSteering: () -> Void
 
@@ -85,7 +86,8 @@ struct ChatTurnItemView: View {
                         onCopy: { onCopyText(pendingSteering.text) },
                         onOpenPreview: onOpenPreview,
                         onUndo: onUndoSteering,
-                        onDismiss: onDismissSteering
+                        onDismiss: onDismissSteering,
+                        onSelectImage: onSelectImage
                     )
                 }
             }
@@ -122,9 +124,11 @@ struct ChatTurnItemView: View {
             VStack(alignment: .trailing, spacing: 0) {
                 let hasAttachments = turnUi.imageCount > 0 || turnUi.fileCount > 0
                 if hasAttachments {
-                    AttachmentCountPillsView(
-                        imageCount: turnUi.imageCount,
-                        fileCount: turnUi.fileCount
+                    UserMessageAttachmentsView(
+                        images: slot.turn.images,
+                        files: slot.turn.files,
+                        maxWidth: maxBubbleWidth,
+                        onSelectImage: onSelectImage
                     )
                 }
 
@@ -198,6 +202,7 @@ struct ChatTurnItemView: View {
 
                 sectionView(
                     section: section,
+                    isLastSection: sectionIndex == sections.count - 1,
                     turnId: turn.id,
                     canToggleAgentAction: canToggleAgentAction
                 )
@@ -229,32 +234,29 @@ struct ChatTurnItemView: View {
     @ViewBuilder
     private func sectionView(
         section: ChatTurnSection,
+        isLastSection: Bool,
         turnId: Int,
         canToggleAgentAction: Bool
     ) -> some View {
         switch section {
         case .text(_, let text):
-            Text(text)
-                .font(.body)
-                .lineSpacing(5)
-                .foregroundStyle(.primary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .textSelection(.enabled)
-                .contentShape(Rectangle())
-                .simultaneousGesture(
-                    TapGesture().onEnded {
-                        onContentTap()
-                        if !slot.alwaysShowActions && canToggleAgentAction {
-                            if reduceMotion {
+            AssistantMarkdownView(
+                text: text,
+                isStreaming: slot.isGeneratingThisTurn && isLastSection,
+                onCopyCode: onCopyText,
+                onContentTap: {
+                    onContentTap()
+                    if !slot.alwaysShowActions && canToggleAgentAction {
+                        if reduceMotion {
+                            onToggleActionRow(turnId, .agent)
+                        } else {
+                            withAnimation(.snappy(duration: 0.22)) {
                                 onToggleActionRow(turnId, .agent)
-                            } else {
-                                withAnimation(.snappy(duration: 0.22)) {
-                                    onToggleActionRow(turnId, .agent)
-                                }
                             }
                         }
                     }
-                )
+                }
+            )
 
         case .step(_, let action):
             StandaloneActionCardView(

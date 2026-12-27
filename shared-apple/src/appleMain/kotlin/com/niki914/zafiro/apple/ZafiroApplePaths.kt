@@ -11,6 +11,7 @@ data class ZafiroApplePaths(
     val dataDir: String,
     val logsDir: String,
     val imageCacheDir: String,
+    val cachesDir: String,
     val databasePath: String,
 ) {
     companion object {
@@ -21,7 +22,8 @@ data class ZafiroApplePaths(
             return ZafiroApplePaths(
                 dataDir = "$normalized/data",
                 logsDir = "$normalized/logs",
-                imageCacheDir = "$normalized/image-cache",
+                imageCacheDir = "$normalized/image_cache",
+                cachesDir = "$normalized/caches",
                 databasePath = "$normalized/conversations.db",
             )
         }
@@ -45,10 +47,12 @@ data class ZafiroApplePaths(
             )?.path?.trimEnd('/') ?: "$appSupport/$APP_FOLDER/caches"
 
             val baseDir = "$appSupport/$APP_FOLDER"
+            val cachesDir = "$caches/$APP_FOLDER"
             return ZafiroApplePaths(
                 dataDir = "$baseDir/data",
                 logsDir = "$baseDir/logs",
-                imageCacheDir = "$caches/$APP_FOLDER/image-cache",
+                imageCacheDir = "$cachesDir/image_cache",
+                cachesDir = cachesDir,
                 databasePath = "$baseDir/conversations.db",
             )
         }
