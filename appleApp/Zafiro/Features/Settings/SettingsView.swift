@@ -26,18 +26,17 @@ private struct SettingsHomeSectionsList: View {
                 Section {
                     ForEach(section.rows) { row in
                         if row.isEnabled, let destination = row.destination {
-                            NavigationLink(value: destination) {
-                                SettingsRowLabel(
-                                    titleKey: row.titleKey,
-                                    summaryKey: row.summaryKey,
-                                    trailingText: row.trailingText
-                                )
-                            }
-                        } else {
-                            SettingsRowLabel(
-                                titleKey: row.titleKey,
-                                summaryKey: row.summaryKey,
+                            ZafiroSettingsNavigationRow(
+                                value: destination,
+                                titleKey: LocalizedStringKey(row.titleKey),
+                                summaryKey: row.summaryKey.map { LocalizedStringKey($0) },
                                 trailingText: row.trailingText
+                            )
+                        } else {
+                            ZafiroSettingsValueRow(
+                                titleKey: LocalizedStringKey(row.titleKey),
+                                summaryKey: row.summaryKey.map { LocalizedStringKey($0) },
+                                value: row.trailingText
                             )
                             .disabled(true)
                             .opacity(0.45)
@@ -54,18 +53,8 @@ private struct SettingsHomeSectionsList: View {
         #else
         .listStyle(.inset)
         #endif
-        .modifier(SettingsSoftTopScrollEdgeModifier())
+        .zafiroSoftTopScrollEdge()
         .navigationTitle(Text("settings.title"))
-    }
-}
-
-private struct SettingsSoftTopScrollEdgeModifier: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, macOS 26.0, *) {
-            content.scrollEdgeEffectStyle(.soft, for: .top)
-        } else {
-            content
-        }
     }
 }
 

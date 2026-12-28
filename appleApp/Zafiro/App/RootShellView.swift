@@ -5,6 +5,16 @@ enum RootRoute: Hashable {
     case modelConfigs
     case providerPicker
     case modelConfigDetail(ModelConfigDetailMode)
+    case appearance
+    case markdownScale
+    case generalSettings
+    case about
+    case memory
+    case runtimeControl
+    case maskingRules
+    case maskingRuleDetail(MaskingRuleDetailMode)
+    case contextInjection
+    case envContextVariableDetail(EnvContextVariableDetailMode)
     case storage
     case globalPromptEditor
     case logs
@@ -37,16 +47,67 @@ struct RootShellView: View {
                     set: { homeStore.send(.setNavigationPath($0)) }
                 )
             ) {
-                HomeView(homeStore: homeStore, chatStore: container.chatStore)
+                HomeView(
+                    homeStore: homeStore,
+                    chatStore: container.chatStore,
+                    modelChooserStyle: container.appPreferencesStore.modelChooserStyle
+                )
                     .navigationDestination(for: RootRoute.self) { route in
                         switch route {
                         case .settings:
                             SettingsView(store: container.settingsStore)
                         case .storage:
                             StorageSettingsView(
-                                dataDir: container.dataDir,
+                                imageCacheDir: container.imageCacheDir,
+                                cachesDir: container.cachesDir,
                                 logsDir: container.logsDir
                             )
+                        case .appearance:
+                            AppearanceSettingsView(store: container.appPreferencesStore)
+                        case .markdownScale:
+                            MarkdownScaleSettingsView(store: container.appPreferencesStore)
+                        case .generalSettings:
+                            GeneralSettingsView(store: container.appPreferencesStore)
+                        case .about:
+                            AboutSettingsView()
+                        case .memory:
+                            MemorySettingsView(store: container.memorySettingsStore)
+                        case .runtimeControl:
+                            RuntimeControlSettingsView(store: container.runtimeControlSettingsStore)
+                        case .maskingRules:
+                            MaskingRulesSettingsView(
+                                store: container.maskingRulesSettingsStore,
+                                onCreateRule: {
+                                    homeStore.send(.navigate(.maskingRuleDetail(.create)))
+                                },
+                                onEditRule: { ruleId in
+                                    homeStore.send(.navigate(.maskingRuleDetail(.edit(ruleId: ruleId))))
+                                }
+                            )
+                        case .maskingRuleDetail(let mode):
+                            MaskingRuleDetailView(
+                                mode: mode,
+                                store: container.maskingRulesSettingsStore,
+                                onComplete: { homeStore.send(.popLast) }
+                            )
+                            .id(mode)
+                        case .contextInjection:
+                            EnvContextSettingsView(
+                                store: container.envContextSettingsStore,
+                                onCreateVariable: {
+                                    homeStore.send(.navigate(.envContextVariableDetail(.create)))
+                                },
+                                onEditVariable: { key in
+                                    homeStore.send(.navigate(.envContextVariableDetail(.edit(key: key))))
+                                }
+                            )
+                        case .envContextVariableDetail(let mode):
+                            EnvContextVariableDetailView(
+                                mode: mode,
+                                store: container.envContextSettingsStore,
+                                onComplete: { homeStore.send(.popLast) }
+                            )
+                            .id(mode)
                         case .modelConfigs:
                             ModelConfigsView(
                                 store: container.modelSettingsStore,

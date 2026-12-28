@@ -10,6 +10,11 @@ struct ZafiroApp: App {
     var body: some Scene {
         WindowGroup {
             RootShellView(container: container)
+                .preferredColorScheme(container.appPreferencesStore.preferredColorScheme)
+                .environment(\.zafiroMarkdownScale, container.appPreferencesStore.markdownScale)
+                .task {
+                    await container.appPreferencesStore.load()
+                }
                 #if os(macOS)
                 .frame(minWidth: 420, minHeight: 580)
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in

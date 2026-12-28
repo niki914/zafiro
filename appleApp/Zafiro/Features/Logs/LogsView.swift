@@ -35,13 +35,10 @@ struct LogsView: View {
         #else
         .listStyle(.inset)
         #endif
-        .modifier(LogsSoftTopScrollEdgeModifier())
-        .refreshable {
-            await store.refreshFiles()
-        }
+        .zafiroSoftTopScrollEdge()
         .navigationTitle(Text("logs.title"))
         .toolbar {
-            ToolbarItem(placement: trailingToolbarPlacement) {
+            ToolbarItem(placement: ZafiroToolbarPlacement.trailing) {
                 Menu {
                     ShareLink(
                         item: store.allLogsExportItem(),
@@ -91,14 +88,6 @@ struct LogsView: View {
             store.send(.onAppear)
         }
     }
-
-    private var trailingToolbarPlacement: ToolbarItemPlacement {
-        #if os(iOS)
-        .topBarTrailing
-        #else
-        .primaryAction
-        #endif
-    }
 }
 
 private struct LogFileRow: View {
@@ -127,15 +116,5 @@ private struct LogFileRow: View {
             }
         }
         .padding(.vertical, 2)
-    }
-}
-
-private struct LogsSoftTopScrollEdgeModifier: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, macOS 26.0, *) {
-            content.scrollEdgeEffectStyle(.soft, for: .top)
-        } else {
-            content
-        }
     }
 }

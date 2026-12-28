@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		AA0000160000000000000001 /* ZafiroCore in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000150000000000000001 /* ZafiroCore */; };
+		AA0000160000000000000002 /* Textual in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000150000000000000002 /* Textual */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -20,6 +21,10 @@
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		AA0000090000000000000001 /* Zafiro */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
 			path = Zafiro;
 			sourceTree = "<group>";
 		};
@@ -31,6 +36,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				AA0000160000000000000001 /* ZafiroCore in Frameworks */,
+				AA0000160000000000000002 /* Textual in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -85,6 +91,7 @@
 			name = Zafiro;
 			packageProductDependencies = (
 				AA0000150000000000000001 /* ZafiroCore */,
+				AA0000150000000000000002 /* Textual */,
 			);
 			productName = Zafiro;
 			productReference = AA0000050000000000000001 /* Zafiro.app */;
@@ -117,6 +124,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				AA0000140000000000000001 /* XCLocalSwiftPackageReference "../shared-apple" */,
+				AA0000140000000000000002 /* XCRemoteSwiftPackageReference "textual" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = AA0000030000000000000001 /* Products */;
@@ -281,6 +289,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Zafiro;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Zafiro uses the camera to take photos and attach them to your messages.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -320,6 +329,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Zafiro;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Zafiro uses the camera to take photos and attach them to your messages.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -374,11 +384,27 @@
 		};
 /* End XCLocalSwiftPackageReference section */
 
+/* Begin XCRemoteSwiftPackageReference section */
+		AA0000140000000000000002 /* XCRemoteSwiftPackageReference "textual" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/gonzalezreal/textual";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 0.5.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
 /* Begin XCSwiftPackageProductDependency section */
 		AA0000150000000000000001 /* ZafiroCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = AA0000140000000000000001 /* XCLocalSwiftPackageReference "../shared-apple" */;
 			productName = ZafiroCore;
+		};
+		AA0000150000000000000002 /* Textual */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AA0000140000000000000002 /* XCRemoteSwiftPackageReference "textual" */;
+			productName = Textual;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

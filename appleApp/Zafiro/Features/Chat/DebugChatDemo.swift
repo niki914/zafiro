@@ -8,7 +8,35 @@ enum DebugChatDemo {
 
     static func makeStaticTurns(branchVariant: Int = 1) -> [ChatTurn] {
         let turn0Reply = branchVariant == 1
-            ? "I inspected the workspace configuration and session runtime. Everything is healthy: the KMP core is initialized, the storage sandbox is writable, and no pending migrations remain.\n\nNotice how the 3 intermediate steps above (Thinking + Shell + Read Session) automatically sealed into a single \"Wrapped 3 steps\" card once this response text began."
+            ? #"""
+            ## Workspace Diagnostics
+
+            I inspected the workspace configuration and session runtime. Everything is healthy — check the [Zafiro Repository](https://github.com/niki914/Zafiro) for architecture notes.
+
+            Notice how the 3 intermediate steps above (Thinking + Shell + Read Session) automatically sealed into a single "Wrapped 3 steps" card once this response text began.
+
+            - [x] Runtime initialized and writable
+            - [ ] Optional remote sync pending
+
+            > Inline math $E = mc^2$ and currency like $100 or $50 should render cleanly.
+
+            $$
+            \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}
+            $$
+
+            | Component | Status | Platform | Details | Notes |
+            | --- | --- | --- | --- | --- |
+            | KMP Core | Ready | iOS / macOS | `ZafiroCore` initialized cleanly | Verified |
+            | Sandbox | Writable | Local FS | Persistent storage and cache directories active | OK |
+            | Markdown | Enabled | SwiftUI | `Textual` with `.math`, tables, and LTR code plates | QA Ready |
+
+            ```swift
+            struct DiagnosticSummary {
+                let status = "healthy"
+                let message = "Long horizontal scroll line: hello 你好 こんにちは ПРИВЕТ — verify LTR scrolling and floating copy button."
+            }
+            ```
+            """#
             : "Alternative branch (2/2): I ran a second verification pass focusing on SwiftUI scroll stability. The Safe Zone reserves the viewport height on the active turn, and historical turns skip re-rendering on every streaming chunk."
 
         let longUserPrompt = """
@@ -178,16 +206,19 @@ enum DebugChatDemo {
     ]
 
     static let streamingAnswerParagraphs: [String] = [
-        "All three intermediate steps (Thinking, Shell, and Read File) just sealed automatically into the \"Wrapped 3 steps\" card above as soon as this answer started streaming.\n\n",
-        "Notice two key scroll guarantees working together:\n",
-        "• While this turn is shorter than the Safe Zone, your prompt remains anchored cleanly at the top of the screen with zero layout jitter.\n",
-        "• Once this response grows past the Safe Zone height, the scroll view follows the streaming tail smoothly without fighting your finger.\n\n",
+        "## Streaming Markdown Verification\n\n",
+        "All three intermediate steps (Thinking, Shell, and Read File) just sealed automatically into the \"Wrapped 3 steps\" card above as soon as this answer started streaming. Reference: [Zafiro](https://github.com/niki914/Zafiro).\n\n",
+        "- [x] Frozen prefix blocks stay cached\n",
+        "- [ ] Confirm table scrolls horizontally\n\n",
+        "Inline math $E = mc^2$ and currency $100 / $50 stay readable while streaming:\n\n",
+        "$$\n\\int_0^\\infty e^{-x^2}\\,dx = \\frac{\\sqrt{\\pi}}{2}\n$$\n\n",
+        "| Metric | Target | Observed | Platform | Status |\n",
+        "| --- | --- | --- | --- | --- |\n",
+        "| Throttle Window | 60–80ms | 70ms | iOS / macOS | OK |\n",
+        "| Code Plate | LTR Scroll | Overflow + Fade Copy | iOS / macOS | OK |\n\n",
+        "```swift\nlet streamingLine = \"hello 你好 こんにちは — horizontal overflow check while tokens arrive\"\nprint(streamingLine)\n```\n\n",
         "Try dragging upward right now while tokens are still arriving: ScrollPosition yields immediately on `.interacting` and shows the floating Liquid Glass scroll-to-bottom button.\n\n",
         "Scroll back down to the bottom edge (or tap the button) and follow-bottom resumes seamlessly.\n\n",
-        "Additional streaming lines to verify overflow follow-bottom behavior across all iPhone and iPad viewport heights:\n",
-        "1. Historical turns are backed by per-turn `@Observable` `ChatTurnSlot` instances, so streaming tokens into this turn never triggers body re-evaluation on previous turns.\n",
-        "2. User bubbles render in iOS deep blue (`#007AFF` light / `#0A84FF` dark) with crisp white text, 82% max width, grouped corner radii, and a 35% height cap.\n",
-        "3. Every copy control triggers crisp haptic feedback with a static copy icon.\n\n",
         "Streaming demo complete."
     ]
 }

@@ -7,6 +7,7 @@ struct HomeEmptyStateView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let bottomComposerPadding: CGFloat
+    let shouldTrackKeyboard: Bool
     let onContentTap: () -> Void
 
     @State private var rotationDegrees: Double = 0
@@ -16,30 +17,43 @@ struct HomeEmptyStateView: View {
 
     init(
         bottomComposerPadding: CGFloat = 0,
+        shouldTrackKeyboard: Bool = true,
         onContentTap: @escaping () -> Void
     ) {
         self.bottomComposerPadding = bottomComposerPadding
+        self.shouldTrackKeyboard = shouldTrackKeyboard
         self.onContentTap = onContentTap
     }
 
     var body: some View {
-        ZStack {
-            Image("ZafiroGem")
-                .renderingMode(.template)
-                .resizable()
-                .scaledToFit()
-                .frame(width: 240, height: 240)
-                .foregroundStyle(Color.accentColor.opacity(0.22))
-                .rotationEffect(.degrees(rotationDegrees))
-                .geometryGroup()
-                .accessibilityHidden(true)
+        GeometryReader { geometry in
+            let maxGemSize: CGFloat = 240
+            let gemSize = min(maxGemSize, max(0, min(geometry.size.width, geometry.size.height) - 32))
+
+            ZStack {
+                if gemSize > 0 {
+                    Image("ZafiroGem")
+                        .renderingMode(.template)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: gemSize, height: gemSize)
+                        .foregroundStyle(Color.accentColor.opacity(0.22))
+                        .rotationEffect(.degrees(rotationDegrees))
+                        .geometryGroup()
+                        .accessibilityHidden(true)
+                }
+            }
+            .frame(width: geometry.size.width, height: geometry.size.height)
         }
+        .clipped()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.bottom, bottomComposerPadding)
         .contentShape(Rectangle())
         .onTapGesture(perform: onContentTap)
         #if os(iOS)
+        .ignoresSafeArea(.keyboard)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { notification in
+            guard shouldTrackKeyboard else { return }
             handleKeyboardTransition(isShowing: true, notification: notification)
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { notification in
@@ -63,31 +77,10 @@ struct HomeEmptyStateView: View {
         }
 
         guard !reduceMotion else { return }
-        let animation = Self.keyboardAnimation(from: notification)
+        let animation = KeyboardAnimation.animation(from: notification)
         withAnimation(animation) {
             rotationDegrees += 360
         }
-    }
-
-    private static func keyboardAnimation(from notification: Notification) -> Animation {
-        let rawDuration = (notification.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? TimeInterval) ?? 0.25
-        let duration = rawDuration > 0.01 ? rawDuration : 0.25
-        let rawCurve = (notification.userInfo?[UIResponder.keyboardAnimationCurveUserInfoKey] as? Int) ?? -1
-        if let curve = UIView.AnimationCurve(rawValue: rawCurve) {
-            switch curve {
-            case .easeIn:
-                return .easeIn(duration: duration)
-            case .easeOut:
-                return .easeOut(duration: duration)
-            case .linear:
-                return .linear(duration: duration)
-            case .easeInOut:
-                return .easeInOut(duration: duration)
-            @unknown default:
-                return .spring(duration: max(duration, 0.40), bounce: 0.0)
-            }
-        }
-        return .spring(duration: max(duration, 0.40), bounce: 0.0)
     }
     #endif
 }

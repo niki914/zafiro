@@ -4,75 +4,73 @@ struct ModelCatalogSheet: View {
     let store: ModelConfigDetailStore
 
     var body: some View {
-        VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("model_catalog.title")
-                    .font(.headline)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 16)
-
-                HStack(spacing: 8) {
-                    Button {
-                        store.send(.openAddCustomModelAlert)
-                    } label: {
-                        Image(systemName: "plus")
-                            .font(.body.weight(.medium))
-                            .foregroundStyle(.primary)
-                            .frame(width: 36, height: 36)
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .background(.quaternary.opacity(0.6), in: Circle())
-                    .accessibilityLabel(Text("model_catalog.action.add_custom"))
-
-                    Button {
-                        store.send(.refreshModelCatalog)
-                    } label: {
-                        catalogStatusIcon
-                            .frame(width: 36, height: 36)
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .background(.quaternary.opacity(0.6), in: Circle())
-                    .disabled(isLoading)
-                    .accessibilityLabel(Text("common.refresh"))
-
-                    HStack(spacing: 6) {
-                        Image(systemName: "magnifyingglass")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-
-                        TextField(
-                            "model_catalog.search.placeholder",
-                            text: Binding(
-                                get: { store.state.catalogSearchQuery },
-                                set: { store.send(.updateCatalogSearchQuery($0)) }
-                            )
-                        )
-                        .textFieldStyle(.plain)
-                        .autocorrectionDisabled()
-                        #if os(iOS)
-                        .textInputAutocapitalization(.never)
-                        #endif
-
-                        if !store.state.catalogSearchQuery.isEmpty {
-                            Button {
-                                store.send(.updateCatalogSearchQuery(""))
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.horizontal, 10)
-                    .frame(height: 36)
-                    .background(.quaternary.opacity(0.6), in: Capsule())
+        ZafiroBottomSheet(
+            titleKey: "model_catalog.title",
+            detent: .largeOnly,
+            macMinWidth: 420,
+            macMinHeight: 360
+        ) {
+            HStack(spacing: 8) {
+                Button {
+                    store.send(.openAddCustomModelAlert)
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .frame(width: 36, height: 36)
+                        .contentShape(Circle())
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 10)
+                .buttonStyle(.plain)
+                .background(.quaternary.opacity(0.6), in: Circle())
+                .accessibilityLabel(Text("model_catalog.action.add_custom"))
+
+                Button {
+                    store.send(.refreshModelCatalog)
+                } label: {
+                    catalogStatusIcon
+                        .frame(width: 36, height: 36)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .background(.quaternary.opacity(0.6), in: Circle())
+                .disabled(isLoading)
+                .accessibilityLabel(Text("common.refresh"))
+
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+
+                    TextField(
+                        "model_catalog.search.placeholder",
+                        text: Binding(
+                            get: { store.state.catalogSearchQuery },
+                            set: { store.send(.updateCatalogSearchQuery($0)) }
+                        )
+                    )
+                    .textFieldStyle(.plain)
+                    .autocorrectionDisabled()
+                    #if os(iOS)
+                    .textInputAutocapitalization(.never)
+                    #endif
+
+                    if !store.state.catalogSearchQuery.isEmpty {
+                        Button {
+                            store.send(.updateCatalogSearchQuery(""))
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 10)
+                .frame(height: 36)
+                .background(.quaternary.opacity(0.6), in: Capsule())
             }
+            .padding(.horizontal, 24)
+            .padding(.bottom, 12)
 
             Divider()
 
@@ -93,11 +91,6 @@ struct ModelCatalogSheet: View {
                 .listStyle(.plain)
             }
         }
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
-        #if os(macOS)
-        .frame(minWidth: 420, minHeight: 360)
-        #endif
         .alert(
             Text("model_catalog.add_custom.title"),
             isPresented: Binding(

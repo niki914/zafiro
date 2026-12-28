@@ -84,27 +84,31 @@ internal class AppleRuntimeSettingsGateway(
     override suspend fun addMemory(value: String) {
         val trimmed = value.trim()
         if (trimmed.isEmpty()) return
-        val current = readMainMemories()
-        val nowMs = Clock.System.now().toEpochMilliseconds()
-        val encoded = MemorySettingsCodec.encodeMemories(current + trimmed, nowMs)
-        configStore.writeJson(StoreDescriptorRegistry.AGENT_MAIN_MEMORY_ID, encoded)
+        settings.withMemoriesLock {
+            val current = readMainMemories()
+            val nowMs = Clock.System.now().toEpochMilliseconds()
+            val encoded = MemorySettingsCodec.encodeMemories(current + trimmed, nowMs)
+            configStore.writeJson(StoreDescriptorRegistry.AGENT_MAIN_MEMORY_ID, encoded)
+        }
     }
 
     override suspend fun removeMemory(oldText: String): MemoryMutationResult {
         val needle = oldText.trim()
         if (needle.isEmpty()) return MemoryMutationResult.NotFound
-        val current = readMainMemories()
-        val matches = current.indices.filter { current[it].contains(needle, ignoreCase = true) }
-        return when (matches.size) {
-            0 -> MemoryMutationResult.NotFound
-            1 -> {
-                val updated = current.filterIndexed { index, _ -> index != matches.first() }
-                val nowMs = Clock.System.now().toEpochMilliseconds()
-                val encoded = MemorySettingsCodec.encodeMemories(updated, nowMs)
-                configStore.writeJson(StoreDescriptorRegistry.AGENT_MAIN_MEMORY_ID, encoded)
-                MemoryMutationResult.Ok
+        return settings.withMemoriesLock {
+            val current = readMainMemories()
+            val matches = current.indices.filter { current[it].contains(needle, ignoreCase = true) }
+            when (matches.size) {
+                0 -> MemoryMutationResult.NotFound
+                1 -> {
+                    val updated = current.filterIndexed { index, _ -> index != matches.first() }
+                    val nowMs = Clock.System.now().toEpochMilliseconds()
+                    val encoded = MemorySettingsCodec.encodeMemories(updated, nowMs)
+                    configStore.writeJson(StoreDescriptorRegistry.AGENT_MAIN_MEMORY_ID, encoded)
+                    MemoryMutationResult.Ok
+                }
+                else -> MemoryMutationResult.Ambiguous
             }
-            else -> MemoryMutationResult.Ambiguous
         }
     }
 
@@ -112,18 +116,20 @@ internal class AppleRuntimeSettingsGateway(
         val needle = oldText.trim()
         val replacement = content.trim()
         if (needle.isEmpty() || replacement.isEmpty()) return MemoryMutationResult.NotFound
-        val current = readMainMemories()
-        val matches = current.indices.filter { current[it].contains(needle, ignoreCase = true) }
-        return when (matches.size) {
-            0 -> MemoryMutationResult.NotFound
-            1 -> {
-                val updated = current.toMutableList().apply { set(matches.first(), replacement) }
-                val nowMs = Clock.System.now().toEpochMilliseconds()
-                val encoded = MemorySettingsCodec.encodeMemories(updated, nowMs)
-                configStore.writeJson(StoreDescriptorRegistry.AGENT_MAIN_MEMORY_ID, encoded)
-                MemoryMutationResult.Ok
+        return settings.withMemoriesLock {
+            val current = readMainMemories()
+            val matches = current.indices.filter { current[it].contains(needle, ignoreCase = true) }
+            when (matches.size) {
+                0 -> MemoryMutationResult.NotFound
+                1 -> {
+                    val updated = current.toMutableList().apply { set(matches.first(), replacement) }
+                    val nowMs = Clock.System.now().toEpochMilliseconds()
+                    val encoded = MemorySettingsCodec.encodeMemories(updated, nowMs)
+                    configStore.writeJson(StoreDescriptorRegistry.AGENT_MAIN_MEMORY_ID, encoded)
+                    MemoryMutationResult.Ok
+                }
+                else -> MemoryMutationResult.Ambiguous
             }
-            else -> MemoryMutationResult.Ambiguous
         }
     }
 
@@ -162,8 +168,7 @@ internal class AppleRuntimeSettingsGateway(
     }
 
     override suspend fun listMaskingRules(): List<RuntimeMaskingRule> {
-        val raw = configStore.readJson(StoreDescriptorRegistry.RULES_MASKING_ID)
-        return RuleSettingsCodec.parseMaskingRules(raw)
+        return settings.loadMaskingRules()
     }
 
     private suspend fun readMemoriesFor(agentId: String): List<String> {

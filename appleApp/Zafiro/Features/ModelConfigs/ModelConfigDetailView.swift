@@ -25,17 +25,7 @@ struct ModelConfigDetailView: View {
             Form {
                 SettingsPageDescriptionSection("model_detail.description")
 
-                if let inlineError = store.state.inlineError {
-                    Section {
-                        HStack(spacing: 10) {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .foregroundStyle(.red)
-                            Text(inlineError)
-                                .font(.subheadline)
-                                .foregroundStyle(.red)
-                        }
-                    }
-                }
+                ZafiroSettingsInlineErrorSection(message: store.state.inlineError)
 
                 if let factsBanner = store.state.factsAutoFilledBanner {
                     Section {
@@ -51,6 +41,7 @@ struct ModelConfigDetailView: View {
                             }
                             Spacer()
                             Button {
+                                ZafiroOutsideTapDismissGate.markInteractiveTap()
                                 store.send(.dismissFactsBanner)
                             } label: {
                                 Image(systemName: "xmark")
@@ -67,6 +58,17 @@ struct ModelConfigDetailView: View {
                 protocolSection
             }
             .formStyle(.grouped)
+            .scrollDismissesKeyboard(.interactively)
+            .zafiroDismissExpandedFieldOnOutsideTap(
+                isActive: expandedField != nil || focusedField != nil
+            ) {
+                collapseExpandedField()
+            }
+            .onChange(of: focusedField) { oldValue, newValue in
+                if let oldValue, newValue == nil, expandedField == oldValue, focusTask == nil {
+                    collapseExpandedField()
+                }
+            }
             .onChange(of: store.state.focusRequestId) { _, _ in
                 guard let field = store.state.requestedFocusField else { return }
                 withAnimation(.snappy(duration: 0.25)) {
@@ -80,58 +82,29 @@ struct ModelConfigDetailView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.large)
         #endif
-        .modelConfigSoftTopScrollEdge()
-        .navigationBarBackButtonHidden(store.state.hasUnsavedChanges)
-        .toolbar {
-            if store.state.hasUnsavedChanges {
-                ToolbarItem(placement: leadingToolbarPlacement) {
-                    Button {
-                        collapseExpandedField()
-                        store.send(.requestNavigateBack)
-                    } label: {
-                        Label("common.back", systemImage: "chevron.backward")
-                    }
-                }
-            }
-
-            ToolbarItemGroup(placement: trailingToolbarPlacement) {
-                if store.state.isSaving {
-                    ProgressView()
-                } else {
-                    Button("common.save") {
-                        collapseExpandedField()
-                        store.send(.save)
-                    }
-                    .fontWeight(.semibold)
-                    .disabled(!store.state.isLoaded)
-                }
-
-                if !store.state.isCreating {
-                    Menu {
-                        if store.state.canDelete {
-                            Button(role: .destructive) {
-                                collapseExpandedField()
-                                store.send(.requestDelete)
-                            } label: {
-                                Label("model_detail.action.delete", systemImage: "trash")
-                            }
-                        } else {
-                            Button(role: .destructive) {
-                            } label: {
-                                Text("model_detail.action.delete")
-                                Text("model_detail.delete.active_disabled_reason")
-                                Image(systemName: "trash")
-                            }
-                            .disabled(true)
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .accessibilityLabel(Text("chat.toolbar.more"))
-                    }
-                    .disabled(store.state.isSaving)
-                }
-            }
-        }
+        .zafiroSoftTopScrollEdge()
+        .zafiroEditableDetailChrome(
+            hasUnsavedChanges: store.state.hasUnsavedChanges,
+            isSaving: store.state.isSaving,
+            isSaveDisabled: !store.state.isLoaded,
+            discardTitleKey: "model_detail.discard.title",
+            discardMessageKey: "model_detail.discard.message",
+            discardConfirmKey: "model_detail.discard.confirm",
+            discardCancelKey: "model_detail.discard.keep_editing",
+            deleteAction: store.state.isCreating
+                ? nil
+                : ZafiroSettingsDeleteAction(
+                    titleKey: "model_detail.action.delete",
+                    isEnabled: store.state.canDelete,
+                    disabledReasonKey: store.state.canDelete
+                        ? nil
+                        : "model_detail.delete.active_disabled_reason",
+                    onRequestDelete: { store.send(.requestDelete) }
+                ),
+            onBeforeToolbarAction: { collapseExpandedField() },
+            onSave: { store.send(.save) },
+            onDiscard: { store.send(.confirmDiscardChanges) }
+        )
         .sheet(
             isPresented: Binding(
                 get: { store.state.isModelCatalogSheetPresented },
@@ -207,26 +180,6 @@ struct ModelConfigDetailView: View {
             }
         }
         .alert(
-            Text("model_detail.discard.title"),
-            isPresented: Binding(
-                get: { store.state.isDiscardConfirmationPresented },
-                set: { presented in
-                    if !presented {
-                        store.send(.cancelDiscardChanges)
-                    }
-                }
-            )
-        ) {
-            Button("model_detail.discard.confirm", role: .destructive) {
-                store.send(.confirmDiscardChanges)
-            }
-            Button("model_detail.discard.keep_editing", role: .cancel) {
-                store.send(.cancelDiscardChanges)
-            }
-        } message: {
-            Text("model_detail.discard.message")
-        }
-        .alert(
             Text("model_configs.delete_confirm.title"),
             isPresented: Binding(
                 get: { store.state.isDeleteConfirmationPresented },
@@ -261,12 +214,9 @@ struct ModelConfigDetailView: View {
         }
     }
 
-    // MARK: - Section 1: Identity (Name / Prompt / Proxy)
-
     private var identitySection: some View {
         Section("model_detail.section.identity") {
-            ExpandableFormFieldRow(
-                field: .name,
+            ZafiroSettingsExpandableFieldRow(
                 titleKey: "model_detail.field.name",
                 errorMessage: store.state.nameError,
                 isExpanded: expandedField == .name,
@@ -282,24 +232,24 @@ struct ModelConfigDetailView: View {
                 )
                 .focused($focusedField, equals: .name)
                 .disabled(store.state.isSaving)
-                .modifier(ExpandedEditorFieldStyle())
+                .zafiroExpandedEditorFieldStyle()
             }
             .id(ModelConfigField.name)
 
-            NavigationLink {
+            ZafiroSettingsDestinationRow(
+                titleKey: "model_detail.field.prompt",
+                trailingText: promptStateLabel
+            ) {
                 PerConfigPromptEditorDestination(
                     initialText: store.state.promptInput,
                     onSave: { newPrompt in
                         store.send(.updatePrompt(newPrompt))
                     }
                 )
-            } label: {
-                LabeledContent("model_detail.field.prompt", value: promptStateLabel)
             }
             .disabled(store.state.isSaving)
 
-            ExpandableFormFieldRow(
-                field: .proxy,
+            ZafiroSettingsExpandableFieldRow(
                 titleKey: "model_detail.field.proxy",
                 errorMessage: store.state.proxyError,
                 isExpanded: expandedField == .proxy,
@@ -321,18 +271,15 @@ struct ModelConfigDetailView: View {
                 #endif
                 .focused($focusedField, equals: .proxy)
                 .disabled(store.state.isSaving)
-                .modifier(ExpandedEditorFieldStyle())
+                .zafiroExpandedEditorFieldStyle()
             }
             .id(ModelConfigField.proxy)
         }
     }
 
-    // MARK: - Section 2: Connection (API Key / Model + Catalog / Endpoint / Headers)
-
     private var connectionSection: some View {
         Section("model_detail.section.connection") {
-            ExpandableFormFieldRow(
-                field: .apiKey,
+            ZafiroSettingsExpandableFieldRow(
                 titleKey: "model_detail.field.api_key",
                 errorMessage: store.state.apiKeyError,
                 isExpanded: expandedField == .apiKey,
@@ -368,7 +315,11 @@ struct ModelConfigDetailView: View {
                     .disabled(store.state.isSaving)
 
                     Button {
+                        ZafiroOutsideTapDismissGate.markInteractiveTap()
                         store.send(.toggleApiKeyVisibility)
+                        if expandedField == .apiKey {
+                            scheduleFocus(for: .apiKey)
+                        }
                     } label: {
                         Image(systemName: store.state.isApiKeyVisible ? "eye.slash" : "eye")
                             .foregroundStyle(.secondary)
@@ -383,12 +334,11 @@ struct ModelConfigDetailView: View {
                         )
                     )
                 }
-                .modifier(ExpandedEditorFieldStyle())
+                .zafiroExpandedEditorFieldStyle()
             }
             .id(ModelConfigField.apiKey)
 
-            ExpandableFormFieldRow(
-                field: .model,
+            ZafiroSettingsExpandableFieldRow(
                 titleKey: "model_detail.field.model",
                 errorMessage: store.state.modelError,
                 isExpanded: expandedField == .model,
@@ -411,9 +361,10 @@ struct ModelConfigDetailView: View {
                         #endif
                         .focused($focusedField, equals: .model)
                         .disabled(store.state.isSaving)
-                        .modifier(ExpandedEditorFieldStyle())
+                        .zafiroExpandedEditorFieldStyle()
 
                         Button {
+                            ZafiroOutsideTapDismissGate.markInteractiveTap()
                             collapseExpandedField()
                             store.send(.openModelCatalogSheet)
                         } label: {
@@ -438,11 +389,10 @@ struct ModelConfigDetailView: View {
             .id(ModelConfigField.model)
 
             if store.state.showEndpointSection {
-                ExpandableFormFieldRow(
-                    field: .endpoint,
+                ZafiroSettingsExpandableFieldRow(
                     titleKey: "model_detail.field.endpoint",
-                    isLocked: store.state.isPresetEndpointLocked,
                     errorMessage: store.state.endpointError,
+                    isLocked: store.state.isPresetEndpointLocked,
                     isExpanded: expandedField == .endpoint,
                     isEnabled: !store.state.isSaving,
                     onToggle: { toggleField(.endpoint) }
@@ -453,7 +403,7 @@ struct ModelConfigDetailView: View {
                             .foregroundStyle(.secondary)
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .modifier(ExpandedEditorFieldStyle())
+                            .zafiroExpandedEditorFieldStyle()
                     } else {
                         TextField(
                             "model_detail.placeholder.endpoint",
@@ -472,51 +422,30 @@ struct ModelConfigDetailView: View {
                         #endif
                         .focused($focusedField, equals: .endpoint)
                         .disabled(store.state.isSaving)
-                        .modifier(ExpandedEditorFieldStyle())
+                        .zafiroExpandedEditorFieldStyle()
                     }
                 }
                 .id(ModelConfigField.endpoint)
 
                 if store.state.showEndpointOverrideToggle {
-                    HStack(alignment: .center, spacing: 12) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("model_detail.field.custom_endpoint")
-                                .foregroundStyle(.primary)
-                            Text(
-                                store.state.isEndpointOverrideEnabled
-                                    ? LocalizedStringKey("model_detail.custom_endpoint.on")
-                                    : LocalizedStringKey("model_detail.custom_endpoint.off")
-                            )
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        }
-
-                        Spacer(minLength: 8)
-
-                        Toggle(
-                            "model_detail.field.custom_endpoint",
-                            isOn: Binding(
-                                get: { store.state.isEndpointOverrideEnabled },
-                                set: { enabled in
-                                    collapseExpandedField()
-                                    store.send(.setEndpointOverride(enabled))
-                                }
-                            )
-                        )
-                        .labelsHidden()
-                    }
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        guard !store.state.isSaving else { return }
-                        collapseExpandedField()
-                        store.send(.setEndpointOverride(!store.state.isEndpointOverrideEnabled))
-                    }
-                    .disabled(store.state.isSaving)
+                    ZafiroSettingsToggleRow(
+                        titleKey: "model_detail.field.custom_endpoint",
+                        summaryKey: store.state.isEndpointOverrideEnabled
+                            ? "model_detail.custom_endpoint.on"
+                            : "model_detail.custom_endpoint.off",
+                        isOn: Binding(
+                            get: { store.state.isEndpointOverrideEnabled },
+                            set: { enabled in
+                                collapseExpandedField()
+                                store.send(.setEndpointOverride(enabled))
+                            }
+                        ),
+                        isDisabled: store.state.isSaving
+                    )
                 }
             }
 
-            ExpandableFormFieldRow(
-                field: .headers,
+            ZafiroSettingsExpandableFieldRow(
                 titleKey: "model_detail.field.headers",
                 errorMessage: store.state.headersError,
                 isExpanded: expandedField == .headers,
@@ -539,97 +468,56 @@ struct ModelConfigDetailView: View {
                 #endif
                 .focused($focusedField, equals: .headers)
                 .disabled(store.state.isSaving)
-                .modifier(ExpandedEditorFieldStyle())
+                .zafiroExpandedEditorFieldStyle()
             }
             .id(ModelConfigField.headers)
         }
     }
 
-    // MARK: - Section 3: Protocol & Capabilities (Vision / Protocol / Thinking / Max Tokens / Context Window)
-
     private var protocolSection: some View {
         Section("model_detail.section.protocol") {
-            HStack(alignment: .center, spacing: 12) {
-                Text("model_detail.field.supports_images")
-                    .foregroundStyle(.primary)
-
-                Spacer(minLength: 8)
-
-                Toggle(
-                    "model_detail.field.supports_images",
-                    isOn: Binding(
-                        get: { store.state.supportsImages },
-                        set: { enabled in
-                            collapseExpandedField()
-                            store.send(.updateSupportsImages(enabled))
-                        }
-                    )
-                )
-                .labelsHidden()
-            }
-            .contentShape(Rectangle())
-            .onTapGesture {
-                guard !store.state.isSaving else { return }
-                collapseExpandedField()
-                store.send(.updateSupportsImages(!store.state.supportsImages))
-            }
-            .disabled(store.state.isSaving)
-
-            HStack(alignment: .center, spacing: 12) {
-                Text("model_detail.field.protocol")
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .layoutPriority(1)
-
-                Spacer(minLength: 8)
-
-                Menu {
-                    ForEach(selectableProtocols, id: \.wireId) { protocolOption in
-                        Button {
-                            collapseExpandedField()
-                            store.send(.selectProtocol(protocolOption))
-                        } label: {
-                            if protocolOption == store.state.selectedProtocol {
-                                Label(protocolOption.wireId, systemImage: "checkmark")
-                            } else {
-                                Text(protocolOption.wireId)
-                            }
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(store.state.selectedProtocol.wireId)
-                            .font(.body)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                        Image(systemName: "chevron.up.chevron.down")
-                            .font(.caption.weight(.medium))
-                    }
-                    .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-                .disabled(store.state.isSaving)
-            }
-            .disabled(store.state.isSaving)
-
-            Picker(
-                "model_detail.field.thinking_level",
-                selection: Binding(
-                    get: { store.state.thinkingLevelWire },
-                    set: { newLevel in
+            ZafiroSettingsToggleRow(
+                titleKey: "model_detail.field.supports_images",
+                isOn: Binding(
+                    get: { store.state.supportsImages },
+                    set: { enabled in
                         collapseExpandedField()
-                        store.send(.updateThinkingLevel(newLevel))
+                        store.send(.updateSupportsImages(enabled))
                     }
-                )
-            ) {
-                ForEach(ThinkingLevelOption.allOptions) { option in
-                    Text(LocalizedStringKey(option.localizationKey)).tag(option.wireValue)
-                }
-            }
-            .disabled(store.state.isSaving)
+                ),
+                isDisabled: store.state.isSaving
+            )
 
-            ExpandableFormFieldRow(
-                field: .maxTokens,
+            ZafiroMenuPickerRow(
+                titleKey: "model_detail.field.protocol",
+                selection: store.state.selectedProtocol,
+                options: selectableProtocols.map {
+                    ZafiroMenuPickerOption(value: $0, verbatim: $0.wireId)
+                },
+                isDisabled: store.state.isSaving,
+                onSelect: { protocolOption in
+                    collapseExpandedField()
+                    store.send(.selectProtocol(protocolOption))
+                }
+            )
+
+            ZafiroMenuPickerRow(
+                titleKey: "model_detail.field.thinking_level",
+                selection: store.state.thinkingLevelWire,
+                options: ThinkingLevelOption.allOptions.map {
+                    ZafiroMenuPickerOption(
+                        value: $0.wireValue,
+                        localizationKey: $0.localizationKey
+                    )
+                },
+                isDisabled: store.state.isSaving,
+                onSelect: { newLevel in
+                    collapseExpandedField()
+                    store.send(.updateThinkingLevel(newLevel))
+                }
+            )
+
+            ZafiroSettingsExpandableFieldRow(
                 titleKey: "model_detail.field.max_tokens",
                 errorMessage: store.state.maxTokensError,
                 isExpanded: expandedField == .maxTokens,
@@ -649,12 +537,11 @@ struct ModelConfigDetailView: View {
                 #endif
                 .focused($focusedField, equals: .maxTokens)
                 .disabled(store.state.isSaving)
-                .modifier(ExpandedEditorFieldStyle())
+                .zafiroExpandedEditorFieldStyle()
             }
             .id(ModelConfigField.maxTokens)
 
-            ExpandableFormFieldRow(
-                field: .contextWindow,
+            ZafiroSettingsExpandableFieldRow(
                 titleKey: "model_detail.field.context_window",
                 errorMessage: store.state.contextWindowError,
                 isExpanded: expandedField == .contextWindow,
@@ -674,13 +561,11 @@ struct ModelConfigDetailView: View {
                 #endif
                 .focused($focusedField, equals: .contextWindow)
                 .disabled(store.state.isSaving)
-                .modifier(ExpandedEditorFieldStyle())
+                .zafiroExpandedEditorFieldStyle()
             }
             .id(ModelConfigField.contextWindow)
         }
     }
-
-    // MARK: - Helpers
 
     private func toggleField(_ field: ModelConfigField) {
         if expandedField == field {
@@ -700,6 +585,11 @@ struct ModelConfigDetailView: View {
             return
         }
         focusTask = Task { @MainActor in
+            defer {
+                if !Task.isCancelled {
+                    focusTask = nil
+                }
+            }
             await Task.yield()
             try? await Task.sleep(for: .milliseconds(50))
             guard !Task.isCancelled, expandedField == field else { return }
@@ -766,31 +656,6 @@ struct ModelConfigDetailView: View {
             )
         }
         return String(localized: "model_detail.facts.overwrite_message \(prompt.modelId) \(parts.joined(separator: " · "))")
-    }
-
-    private var leadingToolbarPlacement: ToolbarItemPlacement {
-        #if os(iOS)
-        .topBarLeading
-        #else
-        .navigation
-        #endif
-    }
-
-    private var trailingToolbarPlacement: ToolbarItemPlacement {
-        #if os(iOS)
-        .topBarTrailing
-        #else
-        .confirmationAction
-        #endif
-    }
-}
-
-private struct ExpandedEditorFieldStyle: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }
 

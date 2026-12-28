@@ -212,4 +212,71 @@ struct ZafiroCoreSwiftTests {
         let switched = try await runtime.agentManager.switchTo(conversationId: convId)
         #expect(runtime.chat.conversationId(conversation: switched.conversation.value) == convId)
     }
+
+    @Test
+    func swiftUsesNewParitySettingsAndDraftHelpers() async throws {
+        let root = try makeTempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let paths = ZafiroApplePaths.companion.under(rootDir: root.path)
+        #expect(paths.imageCacheDir == "\(root.path)/image_cache")
+        #expect(paths.cachesDir == "\(root.path)/caches")
+
+        let runtime = makeRuntime(root: root)
+        defer { runtime.close() }
+
+        let afterStyle = try await runtime.settings.updateModelChooserStyle(style: "compact")
+        let afterTheme = try await runtime.settings.updateThemeMode(mode: "dark")
+        let afterScale = try await runtime.settings.updateMarkdownScale(scale: 1.25)
+        let afterGeneral = try await runtime.settings.updateGeneralPreferences(
+            loadLastConversationOnStartup: false,
+            alwaysShowMessageActions: false,
+            alwaysShowDetailedToolOutput: true
+        )
+        let afterControl = try await runtime.settings.updateRuntimeControl(
+            idleTimeoutSeconds: 45,
+            retryMaxAttempts: 2,
+            repetitionSensitivity: RepetitionSensitivity.strict.wireValue,
+            compactionThresholdPercent: 60,
+            keepScreenOn: false
+        )
+        #expect(afterStyle.modelChooserStyle == "compact")
+        #expect(afterTheme.themeMode == "dark")
+        #expect(afterScale.markdownScale == 1.25)
+        #expect(afterGeneral.alwaysShowDetailedToolOutput == true)
+        #expect(afterControl.llmIdleTimeoutSeconds == 45)
+        #expect(afterControl.repetitionSensitivity == "strict")
+
+        let savedMemories = try await runtime.settings.saveMemories(
+            memories: ["  prefers concise replies ", "  "],
+            nowMs: 1_700_000_000_000
+        )
+        #expect(savedMemories == ["prefers concise replies"])
+
+        let env = RuntimeEnvContextConfig(
+            enabled: true,
+            keys: [RuntimeEnvContextConfig.companion.KEY_DATE, RuntimeEnvContextConfig.companion.KEY_DEVICE],
+            variables: ["project": "zafiro"]
+        )
+        let doc = try await runtime.settings.saveEnvContext(config: env)
+        #expect(doc.envContext.variables["project"] == "zafiro")
+
+        let rule = RuntimeMaskingRule(
+            id: "mask-1",
+            name: "Secret",
+            enabled: true,
+            kind: "API_KEY",
+            patterns: ["sk-[0-9]+"]
+        )
+        let savedRules = try await runtime.settings.saveMaskingRules(rules: [rule])
+        #expect(savedRules.count == 1)
+
+        runtime.chat.attachPendingImage(agent: runtime.mainAgent, uri: "file:///tmp/demo.png")
+        let snap = runtime.chat.draftSnapshot(draft: runtime.mainAgent.draft.value)
+        #expect(snap.images.count == 1)
+        #expect(snap.images.first?.isPending == true)
+        runtime.chat.removeDraftImage(agent: runtime.mainAgent, key: "file:///tmp/demo.png")
+        runtime.chat.clearDraftAttachments(agent: runtime.mainAgent)
+        #expect(runtime.chat.draftSnapshot(draft: runtime.mainAgent.draft.value).images.isEmpty)
+    }
 }

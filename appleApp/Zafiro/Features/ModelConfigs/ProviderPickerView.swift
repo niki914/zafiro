@@ -48,7 +48,7 @@ struct ProviderPickerView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.large)
         #endif
-        .modelConfigSoftTopScrollEdge()
+        .zafiroSoftTopScrollEdge()
     }
 }
 

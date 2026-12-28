@@ -2,6 +2,17 @@ import Foundation
 import SwiftUI
 @preconcurrency import ZafiroCore
 
+enum ModelConfigField: Hashable, Sendable {
+    case name
+    case proxy
+    case apiKey
+    case model
+    case endpoint
+    case headers
+    case maxTokens
+    case contextWindow
+}
+
 enum ModelConfigDetailMode: Hashable, Sendable {
     case create(presetId: String?)
     case edit(configId: String)
@@ -410,16 +421,5 @@ enum HeadersJsonCodec {
             .replacingOccurrences(of: "\r", with: "\\r")
             .replacingOccurrences(of: "\t", with: "\\t")
         return "\"\(escaped)\""
-    }
-}
-
-extension View {
-    @ViewBuilder
-    func modelConfigSoftTopScrollEdge() -> some View {
-        if #available(iOS 26.0, macOS 26.0, *) {
-            self.scrollEdgeEffectStyle(.soft, for: .top)
-        } else {
-            self
-        }
     }
 }

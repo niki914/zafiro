@@ -11,11 +11,12 @@ struct TextPreviewSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                Text(target.content)
-                    .font(.body)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .textSelection(.enabled)
-                    .padding(16)
+                AssistantMarkdownView(
+                    text: target.content,
+                    isStreaming: false,
+                    onCopyCode: onCopy
+                )
+                .padding(16)
             }
             .navigationTitle(Text(LocalizedStringKey(target.titleKey)))
             #if os(iOS)

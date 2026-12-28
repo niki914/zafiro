@@ -37,14 +37,12 @@ struct ModelSwitchSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("chat.model_sheet.title")
-                .font(.headline.weight(.semibold))
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 24)
-                .padding(.top, 32)
-                .padding(.bottom, 14)
-
+        ZafiroBottomSheet(
+            titleKey: "chat.model_sheet.title",
+            detent: .largeOnly,
+            macMinWidth: 420,
+            macMinHeight: 460
+        ) {
             headerControls
                 .padding(.bottom, 12)
 
@@ -52,14 +50,10 @@ struct ModelSwitchSheet: View {
 
             modelListContent
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onChange(of: activeConfig?.id) { _, _ in
             searchQuery = ""
         }
         .sensoryFeedback(.selection, trigger: selectionFeedbackCount)
-        #if os(macOS)
-        .frame(minWidth: 420, minHeight: 460)
-        #endif
     }
 
     private var headerControls: some View {
