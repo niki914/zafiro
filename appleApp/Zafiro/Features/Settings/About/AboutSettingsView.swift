@@ -6,62 +6,82 @@ import UIKit
 
 struct AboutSettingsView: View {
     @Environment(\.openURL) private var openURL
+    @State private var telemetryEnabled = true
+    @State private var isTelemetryDialogPresented = false
 
     init() {}
 
     var body: some View {
         List {
-            headerSection
+            SettingsPageDescriptionSection("settings.about.description")
 
-            Section("settings.about.section.links") {
-                externalLinkRow(
+            Section {
+                ZafiroSettingsActionRow(
                     titleKey: "settings.about.author_homepage",
-                    systemImage: "person.crop.circle",
-                    url: AboutLinks.authorHomepage
-                )
-                externalLinkRow(
-                    titleKey: "settings.about.github",
-                    systemImage: "chevron.left.forwardslash.chevron.right",
-                    url: AboutLinks.github
-                )
-                externalLinkRow(
-                    titleKey: "settings.about.afdian",
-                    systemImage: "heart",
-                    url: AboutLinks.afdian
-                )
-                externalLinkRow(
-                    titleKey: "settings.about.telegram",
-                    systemImage: "paperplane",
-                    url: AboutLinks.telegram
-                )
-            }
+                    leadingIcon: .asset("GitHubLogo"),
+                    trailing: .externalLink
+                ) {
+                    openURL(AboutLinks.authorHomepage)
+                }
 
-            Section("settings.about.section.feedback") {
-                Button {
+                ZafiroSettingsActionRow(
+                    titleKey: "settings.about.github",
+                    leadingIcon: .asset("GitHubLogo"),
+                    trailing: .externalLink
+                ) {
+                    openURL(AboutLinks.github)
+                }
+
+                ZafiroSettingsActionRow(
+                    titleKey: "settings.about.afdian",
+                    leadingIcon: .asset("AfdianLogo"),
+                    trailing: .externalLink
+                ) {
+                    openURL(AboutLinks.afdian)
+                }
+
+                ZafiroSettingsActionRow(
+                    titleKey: "settings.about.telegram",
+                    leadingIcon: .asset("TelegramLogo"),
+                    trailing: .externalLink
+                ) {
+                    openURL(AboutLinks.telegram)
+                }
+
+                ZafiroSettingsActionRow(
+                    titleKey: "settings.about.feedback_feature",
+                    leadingIcon: .system("exclamationmark.bubble"),
+                    trailing: .externalLink
+                ) {
                     openFeedbackIssue(
                         title: AboutLinks.featureTitle,
                         body: String(localized: "settings.about.feedback.feature.template")
                     )
-                } label: {
-                    feedbackRowLabel(
-                        titleKey: "settings.about.feedback_feature",
-                        systemImage: "lightbulb"
-                    )
                 }
-                .buttonStyle(.plain)
 
-                Button {
+                ZafiroSettingsActionRow(
+                    titleKey: "settings.about.feedback_bug",
+                    leadingIcon: .system("ladybug"),
+                    trailing: .externalLink
+                ) {
                     openFeedbackIssue(
                         title: AboutLinks.bugTitle,
                         body: bugReportBody
                     )
-                } label: {
-                    feedbackRowLabel(
-                        titleKey: "settings.about.feedback_bug",
-                        systemImage: "ladybug"
-                    )
                 }
-                .buttonStyle(.plain)
+
+                ZafiroSettingsSplitToggleRow(
+                    titleKey: "settings.about.telemetry.title",
+                    summaryKey: "settings.about.telemetry.summary",
+                    leadingIcon: .system("chart.bar"),
+                    isOn: $telemetryEnabled,
+                    onTap: { isTelemetryDialogPresented = true }
+                )
+
+                ZafiroSettingsValueRow(
+                    titleKey: "settings.about.version",
+                    value: appVersionDisplay
+                )
             }
         }
         #if os(iOS)
@@ -70,87 +90,19 @@ struct AboutSettingsView: View {
         #else
         .listStyle(.inset)
         #endif
-        .modifier(AboutSoftTopScrollEdgeModifier())
+        .zafiroSoftTopScrollEdge()
         .navigationTitle(Text("settings.about.title"))
-    }
-
-    private var headerSection: some View {
-        Section {
-            VStack(spacing: 10) {
-                Image("ZafiroGem")
-                    .renderingMode(.template)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 64, height: 64)
-                    .foregroundStyle(Color.accentColor)
-                    .accessibilityHidden(true)
-
-                Text("app.name")
-                    .font(.title2.weight(.bold))
-                    .foregroundStyle(.primary)
-
-                Text("settings.about.description")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-
-                Text("settings.about.version_format \(appVersionDisplay)")
-                    .font(.footnote.monospacedDigit())
-                    .foregroundStyle(.secondary)
+        .alert(
+            Text("settings.about.telemetry.dialog.title"),
+            isPresented: $isTelemetryDialogPresented
+        ) {
+            Button("settings.about.telemetry.dialog.positive") {
+                openURL(AboutLinks.telemetryDoc)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 12)
+            Button("settings.about.telemetry.dialog.negative", role: .cancel) {}
+        } message: {
+            Text("settings.about.telemetry.dialog.text")
         }
-        .listRowBackground(Color.clear)
-    }
-
-    private func externalLinkRow(
-        titleKey: String,
-        systemImage: String,
-        url: URL
-    ) -> some View {
-        Link(destination: url) {
-            HStack(spacing: 12) {
-                Image(systemName: systemImage)
-                    .font(.body)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 24)
-
-                Text(LocalizedStringKey(titleKey))
-                    .foregroundStyle(.primary)
-
-                Spacer(minLength: 8)
-
-                Image(systemName: "arrow.up.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-                    .accessibilityHidden(true)
-            }
-            .contentShape(Rectangle())
-        }
-    }
-
-    private func feedbackRowLabel(
-        titleKey: String,
-        systemImage: String
-    ) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: systemImage)
-                .font(.body)
-                .foregroundStyle(.secondary)
-                .frame(width: 24)
-
-            Text(LocalizedStringKey(titleKey))
-                .foregroundStyle(.primary)
-
-            Spacer(minLength: 8)
-
-            Image(systemName: "arrow.up.right")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.tertiary)
-                .accessibilityHidden(true)
-        }
-        .contentShape(Rectangle())
     }
 
     private func openFeedbackIssue(title: String, body: String) {
@@ -196,6 +148,7 @@ private enum AboutLinks {
     static let github = URL(string: "https://github.com/niki914/zafiro")!
     static let afdian = URL(string: "https://afdian.com/a/niki914")!
     static let telegram = URL(string: "https://t.me/+ZPX2xtSl6RwyZGNl")!
+    static let telemetryDoc = URL(string: "https://github.com/niki914/zafiro/blob/main/docs/TELEMETRY.md")!
 
     static let featureTitle = "[FEATURE] "
     static let bugTitle = "[BUG] "
@@ -244,16 +197,6 @@ private enum AboutDeviceInfo {
         return value.isEmpty ? nil : value
     }
     #endif
-}
-
-private struct AboutSoftTopScrollEdgeModifier: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, macOS 26.0, *) {
-            content.scrollEdgeEffectStyle(.soft, for: .top)
-        } else {
-            content
-        }
-    }
 }
 
 #Preview("About Settings") {

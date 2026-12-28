@@ -67,16 +67,20 @@ final class MemorySettingsStore {
         }
     }
 
-    func dismissEditor() {
-        editorMode = nil
-        draftText = ""
-        editorValidationError = nil
+    func dismissError() {
         errorMessage = nil
+        editorValidationError = nil
     }
 
-    func saveDraft() async {
-        guard let mode = editorMode, !isSaving else { return }
-        let trimmed = draftText.trimmingCharacters(in: .whitespacesAndNewlines)
+    func dismissEditor() {
+        // WHY: Alert dismissal fires the isPresented setter alongside Button actions; keep draftText and errorMessage intact so an in-flight save is never clobbered.
+        editorMode = nil
+        editorValidationError = nil
+    }
+
+    func saveDraft(mode: EditorMode, text: String) async {
+        guard !isSaving else { return }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             editorValidationError = String(localized: "memory.validation.empty")
             return
@@ -105,7 +109,6 @@ final class MemorySettingsStore {
             )
             memories = saved
             isSaving = false
-            dismissEditor()
         } catch {
             isSaving = false
             let format = String(localized: "memory.error.save_failed")

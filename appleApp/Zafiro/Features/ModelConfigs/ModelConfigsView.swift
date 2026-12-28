@@ -5,6 +5,8 @@ struct ModelConfigsView: View {
     let onAddConfig: () -> Void
     let onEditConfig: (String) -> Void
 
+    @State private var hapticTrigger = 0
+
     init(
         store: ModelSettingsStore,
         onAddConfig: @escaping () -> Void,
@@ -17,46 +19,27 @@ struct ModelConfigsView: View {
 
     var body: some View {
         List {
-            if let errorMessage = store.state.errorMessage {
-                Section {
-                    HStack(spacing: 10) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
-                        Text(errorMessage)
-                            .font(.subheadline)
-                        Spacer()
-                        Button {
-                            store.send(.dismissError)
-                        } label: {
-                            Image(systemName: "xmark")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
+            ZafiroSettingsInlineErrorSection(
+                message: store.state.errorMessage,
+                tone: .orange,
+                onDismiss: { store.send(.dismissError) }
+            )
 
             Section {
-                NavigationLink(value: RootRoute.globalPromptEditor) {
-                    Text("model_configs.global_prompt.title")
-                }
+                ZafiroSettingsNavigationRow(
+                    value: RootRoute.globalPromptEditor,
+                    titleKey: "model_configs.global_prompt.title"
+                )
             }
 
             Section("model_configs.section.saved") {
                 if store.state.configs.isEmpty {
-                    ContentUnavailableView {
-                        Label("model_configs.empty.title", systemImage: "cpu")
-                    } description: {
-                        Text("model_configs.empty.body")
-                    } actions: {
-                        Button("model_configs.action.add") {
-                            onAddConfig()
-                        }
-                        .buttonStyle(.borderedProminent)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 16)
+                    ZafiroSettingsEmptyStateRow(
+                        titleKey: "model_configs.empty.title",
+                        messageKey: "model_configs.empty.body",
+                        actionTitleKey: "model_configs.action.add",
+                        onAction: onAddConfig
+                    )
                 } else {
                     ForEach(store.state.configs) { config in
                         configRow(config)
@@ -69,16 +52,13 @@ struct ModelConfigsView: View {
         #else
         .listStyle(.inset)
         #endif
-        .refreshable {
-            await store.refresh()
-        }
         .navigationTitle(Text("settings.model.title"))
         #if os(iOS)
         .navigationBarTitleDisplayMode(.large)
         #endif
-        .modelConfigSoftTopScrollEdge()
+        .zafiroSoftTopScrollEdge()
         .toolbar {
-            ToolbarItem(placement: trailingToolbarPlacement) {
+            ToolbarItem(placement: ZafiroToolbarPlacement.trailing) {
                 Button {
                     onAddConfig()
                 } label: {
@@ -113,14 +93,16 @@ struct ModelConfigsView: View {
         .task {
             store.send(.onAppear)
         }
+        .zafiroSelectionHaptic(trigger: hapticTrigger)
     }
 
     @ViewBuilder
     private func configRow(_ config: ModelConfigSummary) -> some View {
         let modelId = config.model.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        HStack(spacing: 12) {
+        HStack(spacing: 0) {
             Button {
+                hapticTrigger &+= 1
                 store.send(.activateConfig(config.id))
             } label: {
                 HStack(spacing: 12) {
@@ -144,23 +126,35 @@ struct ModelConfigsView: View {
 
                     Spacer(minLength: 8)
                 }
+                .padding(.leading, ZafiroSettingsRowMetrics.horizontalInset)
+                .padding(.trailing, 8)
+                .padding(.vertical, ZafiroSettingsRowMetrics.verticalInset)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
 
             Button {
+                hapticTrigger &+= 1
                 onEditConfig(config.id)
             } label: {
                 Text("common.edit")
                     .font(.subheadline)
                     .foregroundStyle(Color.accentColor)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 6)
+                    .padding(.leading, 12)
+                    .padding(.trailing, ZafiroSettingsRowMetrics.horizontalInset)
+                    .padding(.vertical, ZafiroSettingsRowMetrics.verticalInset)
+                    .frame(maxHeight: .infinity, alignment: .center)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(.plain)
         }
-        .padding(.vertical, 2)
+        .frame(maxWidth: .infinity, minHeight: ZafiroSettingsRowMetrics.minHeight)
+        .fixedSize(horizontal: false, vertical: true)
+        .listRowInsets(EdgeInsets())
+        .alignmentGuide(.listRowSeparatorLeading) { _ in
+            ZafiroSettingsRowMetrics.horizontalInset
+        }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             if !config.isActive {
                 Button(role: .destructive) {
@@ -170,13 +164,5 @@ struct ModelConfigsView: View {
                 }
             }
         }
-    }
-
-    private var trailingToolbarPlacement: ToolbarItemPlacement {
-        #if os(iOS)
-        .topBarTrailing
-        #else
-        .primaryAction
-        #endif
     }
 }

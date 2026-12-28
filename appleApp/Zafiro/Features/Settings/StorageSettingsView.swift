@@ -44,69 +44,52 @@ struct StorageSettingsView: View {
             SettingsPageDescriptionSection("storage.description")
 
             Section {
-                StorageCategoryRow(
-                    systemImage: "wrench.and.screwdriver",
+                ZafiroSettingsValueRow(
                     titleKey: "storage.tool_output.title",
                     summaryKey: "storage.tool_output.summary",
-                    trailingText: formattedSize(0)
+                    leadingIcon: .system("wrench.and.screwdriver"),
+                    value: formattedSize(0)
                 )
 
-                Button {
+                ZafiroSettingsActionRow(
+                    titleKey: "storage.image_cache.title",
+                    summaryKey: "storage.image_cache.summary",
+                    leadingIcon: .system("photo"),
+                    trailing: (clearingCategory == .imageCache ? "…" : formattedSize(imageCacheBytes))
+                        .map(ZafiroSettingsTrailingAccessory.value) ?? .none,
+                    isDisabled: clearingCategory != nil
+                ) {
                     pendingClearCategory = .imageCache
-                } label: {
-                    StorageCategoryRow(
-                        systemImage: "photo",
-                        titleKey: "storage.image_cache.title",
-                        summaryKey: "storage.image_cache.summary",
-                        trailingText: clearingCategory == .imageCache
-                            ? "…"
-                            : formattedSize(imageCacheBytes)
-                    )
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .disabled(clearingCategory != nil)
 
-                StorageCategoryRow(
-                    systemImage: "arrow.down.circle",
+                ZafiroSettingsValueRow(
                     titleKey: "storage.downloads.title",
                     summaryKey: "storage.downloads.summary",
-                    trailingText: formattedSize(0)
+                    leadingIcon: .system("arrow.down.circle"),
+                    value: formattedSize(0)
                 )
 
-                Button {
+                ZafiroSettingsActionRow(
+                    titleKey: "storage.other_cache.title",
+                    summaryKey: "storage.other_cache.summary",
+                    leadingIcon: .system("folder"),
+                    trailing: (clearingCategory == .otherCache ? "…" : formattedSize(otherCacheBytes))
+                        .map(ZafiroSettingsTrailingAccessory.value) ?? .none,
+                    isDisabled: clearingCategory != nil
+                ) {
                     pendingClearCategory = .otherCache
-                } label: {
-                    StorageCategoryRow(
-                        systemImage: "folder",
-                        titleKey: "storage.other_cache.title",
-                        summaryKey: "storage.other_cache.summary",
-                        trailingText: clearingCategory == .otherCache
-                            ? "…"
-                            : formattedSize(otherCacheBytes)
-                    )
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .disabled(clearingCategory != nil)
 
-                NavigationLink(value: RootRoute.logs) {
-                    StorageCategoryRow(
-                        systemImage: "doc.text",
-                        titleKey: "storage.logs.title",
-                        summaryKey: "storage.logs.summary",
-                        trailingText: formattedSize(logsDirBytes)
-                    )
-                }
+                ZafiroSettingsNavigationRow(
+                    value: RootRoute.logs,
+                    titleKey: "storage.logs.title",
+                    summaryKey: "storage.logs.summary",
+                    leadingIcon: .system("doc.text"),
+                    trailingText: formattedSize(logsDirBytes)
+                )
             }
 
-            if let errorMessage, !errorMessage.isEmpty {
-                Section {
-                    Text(errorMessage)
-                        .font(.footnote)
-                        .foregroundStyle(.red)
-                }
-            }
+            ZafiroSettingsInlineErrorSection(message: errorMessage)
         }
         #if os(iOS)
         .listStyle(.insetGrouped)
@@ -114,11 +97,8 @@ struct StorageSettingsView: View {
         #else
         .listStyle(.inset)
         #endif
-        .modifier(StorageSoftTopScrollEdgeModifier())
+        .zafiroSoftTopScrollEdge()
         .navigationTitle(Text("settings.storage.title"))
-        .refreshable {
-            await measureAllDirectories()
-        }
         .task {
             await measureAllDirectories()
         }
@@ -324,44 +304,6 @@ struct StorageSettingsView: View {
 
         if let firstError {
             throw firstError
-        }
-    }
-}
-
-private struct StorageCategoryRow: View {
-    let systemImage: String
-    let titleKey: String
-    let summaryKey: String
-    let trailingText: String?
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            ZStack {
-                Circle()
-                    .fill(Color.primary.opacity(0.08))
-                    .frame(width: 36, height: 36)
-
-                Image(systemName: systemImage)
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(.secondary)
-            }
-
-            SettingsRowLabel(
-                titleKey: titleKey,
-                summaryKey: summaryKey,
-                trailingText: trailingText
-            )
-        }
-        .padding(.vertical, 2)
-    }
-}
-
-private struct StorageSoftTopScrollEdgeModifier: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, macOS 26.0, *) {
-            content.scrollEdgeEffectStyle(.soft, for: .top)
-        } else {
-            content
         }
     }
 }

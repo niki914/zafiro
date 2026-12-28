@@ -184,7 +184,7 @@ struct ConversationsView: View {
             }
         }
         .applyConversationsListStyle()
-        .applySoftTopScrollEdgeEffect()
+        .zafiroSoftTopScrollEdge()
         .scrollDismissesKeyboard(.interactively)
         .overlay {
             statusOverlay(state: state)
@@ -425,7 +425,7 @@ struct ConversationsView: View {
                     Button {
                         onBackToChat()
                     } label: {
-                        Image(systemName: "arrow.right")
+                        Image(systemName: "chevron.forward")
                     }
                     .accessibilityLabel(Text("common.back"))
                 }
@@ -468,15 +468,6 @@ struct ConversationsView: View {
 }
 
 private extension View {
-    @ViewBuilder
-    func applySoftTopScrollEdgeEffect() -> some View {
-        if #available(iOS 26.0, macOS 26.0, *) {
-            self.scrollEdgeEffectStyle(.soft, for: .top)
-        } else {
-            self
-        }
-    }
-
     @ViewBuilder
     func applyConversationsListStyle() -> some View {
         #if os(iOS)

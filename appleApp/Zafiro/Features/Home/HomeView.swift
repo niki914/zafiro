@@ -16,8 +16,22 @@ struct HomeView: View {
     @State private var isPhotoPickerPresented = false
     @State private var selectedPhotoItems: [PhotosPickerItem] = []
     #if os(iOS)
+    @State private var isHomeVisible = false
     @State private var isCameraPresented = false
     @State private var isCameraUnavailableAlertPresented = false
+
+    private var isAnyModalPresented: Bool {
+        chatStore.isModelSwitchSheetPresented ||
+            chatStore.previewTarget != nil ||
+            isAttachmentMenuPresented ||
+            isPhotoPickerPresented ||
+            isCameraPresented ||
+            chatStore.previewImage != nil
+    }
+
+    private var shouldTrackKeyboard: Bool {
+        isHomeVisible && !isAnyModalPresented
+    }
     #endif
 
     var body: some View {
@@ -26,6 +40,13 @@ struct HomeView: View {
                 chatStore: chatStore,
                 liveComposerHeight: liveComposerHeight,
                 restingComposerHeight: restingComposerHeight,
+                shouldTrackKeyboard: {
+                    #if os(iOS)
+                    shouldTrackKeyboard
+                    #else
+                    true
+                    #endif
+                }(),
                 onContentTap: { isComposerFocused = false }
             )
 
@@ -33,6 +54,13 @@ struct HomeView: View {
                 chatStore: chatStore,
                 isFocused: $isComposerFocused,
                 isExpanded: $isComposerExpanded,
+                shouldTrackKeyboard: {
+                    #if os(iOS)
+                    shouldTrackKeyboard
+                    #else
+                    true
+                    #endif
+                }(),
                 onAttachTap: {
                     isComposerFocused = false
                     isAttachmentMenuPresented = true
@@ -53,6 +81,7 @@ struct HomeView: View {
             }
         }
         #if os(iOS)
+        .ignoresSafeArea(.keyboard)
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .toolbar {
@@ -97,7 +126,13 @@ struct HomeView: View {
                         Label("home.toolbar.settings", systemImage: "gearshape")
                     }
                 } label: {
+                    #if os(iOS)
                     Image(systemName: "ellipsis")
+                        .frame(minWidth: 28, minHeight: 28)
+                        .contentShape(Circle())
+                    #else
+                    Image(systemName: "ellipsis")
+                    #endif
                 }
                 .accessibilityLabel(Text("chat.toolbar.more"))
             }
@@ -125,8 +160,6 @@ struct HomeView: View {
                     chatStore.send(.updateThinkingLevel(configId: configId, wireValue: wire))
                 }
             )
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
         }
         .sheet(
             item: Binding(
@@ -251,6 +284,14 @@ struct HomeView: View {
                 chatStore.send(.warmup)
             }
         }
+        #if os(iOS)
+        .onAppear {
+            isHomeVisible = true
+        }
+        .onDisappear {
+            isHomeVisible = false
+        }
+        #endif
         .task {
             chatStore.send(.onAppear)
         }
@@ -299,6 +340,7 @@ private struct HomeChatContentContainer: View {
     let chatStore: ChatStore
     let liveComposerHeight: CGFloat
     let restingComposerHeight: CGFloat
+    let shouldTrackKeyboard: Bool
     let onContentTap: () -> Void
 
     @State private var containerSize: CGSize = .zero
@@ -318,6 +360,7 @@ private struct HomeChatContentContainer: View {
         } else if chatStore.turnSlots.isEmpty {
             HomeEmptyStateView(
                 bottomComposerPadding: liveComposerHeight,
+                shouldTrackKeyboard: shouldTrackKeyboard,
                 onContentTap: onContentTap
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -337,7 +380,6 @@ private struct HomeChatContentContainer: View {
                 guard newSize != containerSize else { return }
                 containerSize = newSize
             }
-            .ignoresSafeArea(.keyboard)
         }
     }
 }
@@ -370,19 +412,36 @@ private struct HomeTitleChipContainer: View {
 
 private struct HomeComposerContainer: View {
     private static let topPadding: CGFloat = 6
-    private static let bottomPadding: CGFloat = 10
-    private static let verticalPadding: CGFloat = topPadding + bottomPadding
+    private static let restingBottomPadding: CGFloat = 10
+    private static let keyboardGap: CGFloat = 16
+    private static let verticalPadding: CGFloat = topPadding + restingBottomPadding
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let chatStore: ChatStore
     let isFocused: FocusState<Bool>.Binding
     let isExpanded: Binding<Bool>
+    let shouldTrackKeyboard: Bool
     let onAttachTap: () -> Void
     let onBaseComposerHeightChanged: (CGFloat) -> Void
 
+    #if os(iOS)
+    @State private var keyboardObserver = KeyboardInsetObserver()
+    #endif
+
     private var hasAttachments: Bool {
         !chatStore.draftImages.isEmpty || !chatStore.draftFiles.isEmpty
+    }
+
+    private var effectiveBottomPadding: CGFloat {
+        #if os(iOS)
+        if keyboardObserver.isKeyboardVisible {
+            return keyboardObserver.keyboardLiftAboveSafeArea + Self.keyboardGap
+        }
+        return Self.restingBottomPadding
+        #else
+        return Self.restingBottomPadding
+        #endif
     }
 
     var body: some View {
@@ -431,8 +490,29 @@ private struct HomeComposerContainer: View {
         .animation(ComposerMotion.expansionAnimation(reduceMotion: reduceMotion), value: hasAttachments)
         .padding(.horizontal, 16)
         .padding(.top, Self.topPadding)
-        .padding(.bottom, Self.bottomPadding)
+        .padding(.bottom, effectiveBottomPadding)
         .frame(maxWidth: 720)
         .frame(maxWidth: .infinity)
+        #if os(iOS)
+        .background(alignment: .bottom) {
+            WindowHostProbeView { window in
+                keyboardObserver.attachWindow(window)
+            }
+            .frame(width: 0, height: 0)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { notification in
+            guard shouldTrackKeyboard else { return }
+            keyboardObserver.handleKeyboardNotification(notification, isHiding: false)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
+            guard shouldTrackKeyboard else { return }
+            keyboardObserver.handleKeyboardNotification(notification, isHiding: false)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { notification in
+            keyboardObserver.handleKeyboardNotification(notification, isHiding: true)
+        }
+        #endif
     }
 }

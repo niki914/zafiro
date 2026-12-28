@@ -17,28 +17,12 @@ struct MaskingRulesSettingsView: View {
 
     var body: some View {
         List {
-            SettingsPageDescriptionSection(pageDescriptionKey)
+            SettingsPageDescriptionSection("masking_rules.page_description")
 
-            if let inlineError = store.state.inlineError {
-                Section {
-                    HStack(spacing: 10) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red)
-                        Text(inlineError)
-                            .font(.subheadline)
-                            .foregroundStyle(.red)
-                        Spacer()
-                        Button {
-                            store.dismissError()
-                        } label: {
-                            Image(systemName: "xmark")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
+            ZafiroSettingsInlineErrorSection(
+                message: store.state.inlineError,
+                onDismiss: { store.dismissError() }
+            )
 
             if store.state.isLoading && !store.state.hasLoaded {
                 Section {
@@ -51,18 +35,12 @@ struct MaskingRulesSettingsView: View {
                 }
             } else if store.state.items.isEmpty {
                 Section {
-                    ContentUnavailableView {
-                        Label("masking_rules.empty.title", systemImage: "eye.slash")
-                    } description: {
-                        Text("masking_rules.empty.action_hint")
-                    } actions: {
-                        Button("masking_rules.action.add") {
-                            onCreateRule()
-                        }
-                        .buttonStyle(.borderedProminent)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 16)
+                    ZafiroSettingsEmptyStateRow(
+                        titleKey: "masking_rules.empty.title",
+                        messageKey: "masking_rules.empty.action_hint",
+                        actionTitleKey: "masking_rules.action.add",
+                        onAction: onCreateRule
+                    )
                 }
             } else {
                 Section {
@@ -78,13 +56,10 @@ struct MaskingRulesSettingsView: View {
         #else
         .listStyle(.inset)
         #endif
-        .modifier(MaskingSoftTopScrollEdgeModifier())
+        .zafiroSoftTopScrollEdge()
         .navigationTitle(Text("settings.masking_rules.title"))
-        .refreshable {
-            await store.load()
-        }
         .toolbar {
-            ToolbarItem(placement: trailingToolbarPlacement) {
+            ToolbarItem(placement: ZafiroToolbarPlacement.trailing) {
                 Button {
                     onCreateRule()
                 } label: {
@@ -120,82 +95,40 @@ struct MaskingRulesSettingsView: View {
         }
     }
 
-    private var pageDescriptionKey: LocalizedStringKey {
-        if store.state.isLoading || !store.state.items.isEmpty {
-            return "masking_rules.page_description"
-        }
-        return "masking_rules.empty.action_hint"
-    }
-
     @ViewBuilder
     private func ruleRow(_ rule: MaskingRuleItem) -> some View {
-        HStack(alignment: .center, spacing: 12) {
-            Button {
-                onEditRule(rule.id)
-            } label: {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(rule.name)
-                        .font(.body)
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-
-                    HStack(spacing: 8) {
-                        Text(rule.kind)
-                            .font(.caption.monospaced().weight(.medium))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                            .lineLimit(1)
-
-                        Text("masking_rules.pattern_count \(rule.patterns.count)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
+        ZafiroSettingsSplitToggleRow(
+            verbatimTitle: rule.name,
+            isOn: Binding(
+                get: { rule.enabled },
+                set: { enabled in
+                    Task { await store.setRuleEnabled(id: rule.id, enabled: enabled) }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
+            ),
+            isToggleDisabled: store.state.isSaving,
+            onTap: { onEditRule(rule.id) }
+        ) {
+            HStack(spacing: 8) {
+                Text(rule.kind)
+                    .font(.caption.monospaced().weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                    .lineLimit(1)
 
-            Toggle(
-                rule.name,
-                isOn: Binding(
-                    get: { rule.enabled },
-                    set: { enabled in
-                        Task { await store.setRuleEnabled(id: rule.id, enabled: enabled) }
-                    }
-                )
-            )
-            .labelsHidden()
-            .disabled(store.state.isSaving)
+                Text("masking_rules.pattern_count \(rule.patterns.count)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
         }
-        .padding(.vertical, 2)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button(role: .destructive) {
                 store.requestDelete(ruleId: rule.id)
             } label: {
                 Label("common.delete", systemImage: "trash")
             }
-        }
-    }
-
-    private var trailingToolbarPlacement: ToolbarItemPlacement {
-        #if os(iOS)
-        .topBarTrailing
-        #else
-        .primaryAction
-        #endif
-    }
-}
-
-private struct MaskingSoftTopScrollEdgeModifier: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, macOS 26.0, *) {
-            content.scrollEdgeEffectStyle(.soft, for: .top)
-        } else {
-            content
         }
     }
 }

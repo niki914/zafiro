@@ -24,10 +24,13 @@ struct EnvContextVariableDetailView: View {
     @State private var keyErrorKey: String? = nil
     @State private var valueErrorKey: String? = nil
 
-    @State private var isDiscardAlertPresented: Bool = false
     @State private var isDeleteAlertPresented: Bool = false
     @State private var hasInitializedForm: Bool = false
     @State private var isMissingRecord: Bool = false
+    @State private var expandedField: EnvContextEditableField? = nil
+    @State private var focusTask: Task<Void, Never>? = nil
+    @State private var pendingScrollField: EnvContextEditableField? = nil
+    @State private var scrollRequestId: Int = 0
 
     @FocusState private var focusedField: EnvContextEditableField?
 
@@ -65,171 +68,155 @@ struct EnvContextVariableDetailView: View {
     }
 
     var body: some View {
-        Form {
-            SettingsPageDescriptionSection("env_context.variable.description")
+        ScrollViewReader { scrollProxy in
+            Form {
+                SettingsPageDescriptionSection("env_context.variable.description")
 
-            if let inlineError = store.state.inlineError {
-                Section {
-                    HStack(spacing: 10) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red)
-                        Text(inlineError)
-                            .font(.subheadline)
-                            .foregroundStyle(.red)
-                    }
-                }
-            }
+                ZafiroSettingsInlineErrorSection(message: store.state.inlineError)
 
-            if !isCreating && !hasInitializedForm {
-                if store.state.isLoading {
-                    Section {
-                        HStack {
-                            Spacer()
-                            ProgressView()
-                            Spacer()
-                        }
-                        .padding(.vertical, 8)
-                    }
-                } else if isMissingRecord {
-                    Section {
-                        ContentUnavailableView {
-                            Label("env_context.empty_custom", systemImage: "curlybraces")
-                        } actions: {
-                            Button("common.back") {
-                                store.dismissError()
-                                onComplete()
+                if !isCreating && !hasInitializedForm {
+                    if store.state.isLoading {
+                        Section {
+                            HStack {
+                                Spacer()
+                                ProgressView()
+                                Spacer()
                             }
-                            .buttonStyle(.borderedProminent)
+                            .padding(.vertical, 8)
                         }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 16)
+                    } else if isMissingRecord {
+                        Section {
+                            ZafiroSettingsEmptyStateRow(
+                                titleKey: "env_context.empty_custom",
+                                actionTitleKey: "common.back",
+                                actionSystemImage: "chevron.backward",
+                                onAction: {
+                                    store.dismissError()
+                                    onComplete()
+                                }
+                            )
+                        }
+                    } else {
+                        Section {
+                            Button("common.retry") {
+                                Task { await initializeFormIfNeeded() }
+                            }
+                        }
                     }
                 } else {
                     Section {
-                        Button("common.retry") {
-                            Task { await initializeFormIfNeeded() }
+                        ZafiroSettingsExpandableFieldRow(
+                            titleKey: "env_context.field.key",
+                            helperKey: "env_context.field.key_hint",
+                            errorMessage: localizedError(keyErrorKey),
+                            isExpanded: expandedField == .key,
+                            isEnabled: !store.state.isSaving,
+                            onToggle: { toggleField(.key) }
+                        ) {
+                            TextField("role", text: $keyInput)
+                                .font(.body.monospaced())
+                                .autocorrectionDisabled()
+                                #if os(iOS)
+                                .textInputAutocapitalization(.never)
+                                #endif
+                                .focused($focusedField, equals: .key)
+                                .disabled(store.state.isSaving)
+                                .zafiroExpandedEditorFieldStyle()
+                                .onChange(of: keyInput) { _, _ in
+                                    keyErrorKey = nil
+                                    store.dismissError()
+                                }
                         }
+                        .id(EnvContextEditableField.key)
+
+                        ZafiroSettingsToggleRow(
+                            titleKey: "env_context.field.enabled",
+                            isOn: Binding(
+                                get: { enabled },
+                                set: { value in
+                                    collapseExpandedField()
+                                    enabled = value
+                                    store.dismissError()
+                                }
+                            ),
+                            isDisabled: store.state.isSaving
+                        )
                     }
-                }
-            } else {
-                Section {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("env_context.field.key")
-                            .font(.subheadline.weight(.medium))
-                        TextField("role", text: $keyInput)
-                            .font(.body.monospaced())
-                            .autocorrectionDisabled()
-                            #if os(iOS)
-                            .textInputAutocapitalization(.never)
-                            #endif
-                            .focused($focusedField, equals: .key)
+
+                    Section {
+                        ZafiroSettingsExpandableFieldRow(
+                            titleKey: "env_context.field.value",
+                            errorMessage: localizedError(valueErrorKey),
+                            isExpanded: expandedField == .value,
+                            isEnabled: !store.state.isSaving,
+                            onToggle: { toggleField(.value) }
+                        ) {
+                            TextField(
+                                "env_context.field.value_hint",
+                                text: $valueInput,
+                                axis: .vertical
+                            )
+                            .lineLimit(3...8)
+                            .focused($focusedField, equals: .value)
                             .disabled(store.state.isSaving)
-                            .onChange(of: keyInput) { _, _ in
-                                keyErrorKey = nil
+                            .zafiroExpandedEditorFieldStyle()
+                            .onChange(of: valueInput) { _, _ in
+                                valueErrorKey = nil
                                 store.dismissError()
                             }
-                        if let keyErrorKey {
-                            Text(LocalizedStringKey(keyErrorKey))
-                                .font(.caption)
-                                .foregroundStyle(.red)
-                        } else {
-                            Text("env_context.field.key_hint")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
                         }
-                    }
-
-                    Toggle("env_context.field.enabled", isOn: $enabled)
-                        .disabled(store.state.isSaving)
-                        .onChange(of: enabled) { _, _ in
-                            store.dismissError()
-                        }
-                }
-
-                Section {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("env_context.field.value")
-                            .font(.subheadline.weight(.medium))
-                        TextField(
-                            "env_context.field.value_hint",
-                            text: $valueInput,
-                            axis: .vertical
-                        )
-                        .lineLimit(3...8)
-                        .focused($focusedField, equals: .value)
-                        .disabled(store.state.isSaving)
-                        .onChange(of: valueInput) { _, _ in
-                            valueErrorKey = nil
-                            store.dismissError()
-                        }
-                        if let valueErrorKey {
-                            Text(LocalizedStringKey(valueErrorKey))
-                                .font(.caption)
-                                .foregroundStyle(.red)
-                        }
-                    }
-                }
-
-                if !isCreating {
-                    Section {
-                        Button(role: .destructive) {
-                            focusedField = nil
-                            isDeleteAlertPresented = true
-                        } label: {
-                            HStack {
-                                Spacer()
-                                Label("env_context.action.delete", systemImage: "trash")
-                                Spacer()
-                            }
-                        }
-                        .disabled(store.state.isSaving || !hasInitializedForm)
+                        .id(EnvContextEditableField.value)
                     }
                 }
             }
+            .formStyle(.grouped)
+            .scrollDismissesKeyboard(.interactively)
+            .zafiroDismissExpandedFieldOnOutsideTap(
+                isActive: expandedField != nil || focusedField != nil
+            ) {
+                collapseExpandedField()
+            }
+            .onChange(of: focusedField) { oldValue, newValue in
+                if let oldValue, newValue == nil, expandedField == oldValue, focusTask == nil {
+                    collapseExpandedField()
+                }
+            }
+            .onChange(of: scrollRequestId) { _, _ in
+                guard let field = pendingScrollField else { return }
+                withAnimation(.snappy(duration: 0.25)) {
+                    expandedField = field
+                    scrollProxy.scrollTo(field, anchor: .center)
+                }
+                scheduleFocus(for: field)
+            }
         }
-        .formStyle(.grouped)
-        .modifier(EnvContextDetailSoftTopScrollEdgeModifier())
+        .zafiroSoftTopScrollEdge()
         .navigationTitle(navigationTitle)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.large)
         #endif
-        .navigationBarBackButtonHidden(hasUnsavedChanges)
-        .toolbar {
-            if hasUnsavedChanges {
-                ToolbarItem(placement: leadingToolbarPlacement) {
-                    Button {
-                        focusedField = nil
-                        isDiscardAlertPresented = true
-                    } label: {
-                        Label("common.back", systemImage: "chevron.backward")
-                    }
-                }
-            }
-
-            ToolbarItem(placement: trailingToolbarPlacement) {
-                if store.state.isSaving {
-                    ProgressView()
-                } else {
-                    Button("common.save") {
-                        Task { await handleSave() }
-                    }
-                    .fontWeight(.semibold)
-                    .disabled(!hasInitializedForm)
-                }
-            }
-        }
-        .alert(
-            Text("env_context.discard.title"),
-            isPresented: $isDiscardAlertPresented
-        ) {
-            Button("env_context.discard.confirm", role: .destructive) {
+        .zafiroEditableDetailChrome(
+            hasUnsavedChanges: hasUnsavedChanges,
+            isSaving: store.state.isSaving,
+            isSaveDisabled: !hasInitializedForm,
+            discardTitleKey: "env_context.discard.title",
+            discardMessageKey: "env_context.discard.message",
+            discardConfirmKey: "env_context.discard.confirm",
+            discardCancelKey: "env_context.discard.keep_editing",
+            deleteAction: isCreating
+                ? nil
+                : ZafiroSettingsDeleteAction(
+                    titleKey: "env_context.action.delete",
+                    isEnabled: hasInitializedForm && !store.state.isSaving,
+                    onRequestDelete: { isDeleteAlertPresented = true }
+                ),
+            onBeforeToolbarAction: { collapseExpandedField() },
+            onSave: { Task { await handleSave() } },
+            onDiscard: {
                 store.dismissError()
                 onComplete()
             }
-            Button("env_context.discard.keep_editing", role: .cancel) {}
-        } message: {
-            Text("env_context.discard.message")
-        }
+        )
         .alert(
             Text("env_context.delete_dialog.title"),
             isPresented: $isDeleteAlertPresented
@@ -249,6 +236,51 @@ struct EnvContextVariableDetailView: View {
         .task {
             await initializeFormIfNeeded()
         }
+        .onDisappear {
+            focusTask?.cancel()
+            focusTask = nil
+        }
+    }
+
+    private func toggleField(_ field: EnvContextEditableField) {
+        if expandedField == field {
+            collapseExpandedField()
+        } else {
+            withAnimation(.snappy(duration: 0.25)) {
+                expandedField = field
+            }
+            scheduleFocus(for: field)
+        }
+    }
+
+    private func scheduleFocus(for field: EnvContextEditableField) {
+        focusTask?.cancel()
+        focusTask = Task { @MainActor in
+            defer {
+                if !Task.isCancelled {
+                    focusTask = nil
+                }
+            }
+            await Task.yield()
+            try? await Task.sleep(for: .milliseconds(50))
+            guard !Task.isCancelled, expandedField == field else { return }
+            focusedField = field
+        }
+    }
+
+    private func collapseExpandedField() {
+        focusTask?.cancel()
+        focusTask = nil
+        focusedField = nil
+        if expandedField != nil {
+            withAnimation(.snappy(duration: 0.25)) {
+                expandedField = nil
+            }
+        }
+    }
+
+    private func localizedError(_ errorKey: String?) -> String? {
+        errorKey.map { String(localized: String.LocalizationValue($0)) }
     }
 
     private var navigationTitle: Text {
@@ -327,11 +359,12 @@ struct EnvContextVariableDetailView: View {
         valueErrorKey = nextValueError
 
         if nextKeyError != nil || nextValueError != nil {
-            focusedField = nextKeyError != nil ? .key : .value
+            pendingScrollField = nextKeyError != nil ? .key : .value
+            scrollRequestId &+= 1
             return
         }
 
-        focusedField = nil
+        collapseExpandedField()
         let succeeded: Bool
         switch mode {
         case .create:
@@ -360,32 +393,6 @@ struct EnvContextVariableDetailView: View {
         let succeeded = await store.deleteVariable(key: previousKey)
         if succeeded {
             onComplete()
-        }
-    }
-
-    private var leadingToolbarPlacement: ToolbarItemPlacement {
-        #if os(iOS)
-        .topBarLeading
-        #else
-        .navigation
-        #endif
-    }
-
-    private var trailingToolbarPlacement: ToolbarItemPlacement {
-        #if os(iOS)
-        .topBarTrailing
-        #else
-        .confirmationAction
-        #endif
-    }
-}
-
-private struct EnvContextDetailSoftTopScrollEdgeModifier: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, macOS 26.0, *) {
-            content.scrollEdgeEffectStyle(.soft, for: .top)
-        } else {
-            content
         }
     }
 }

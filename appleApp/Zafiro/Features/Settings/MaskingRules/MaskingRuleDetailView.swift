@@ -28,10 +28,13 @@ struct MaskingRuleDetailView: View {
     @State private var kindErrorKey: String? = nil
     @State private var patternsErrorKey: String? = nil
 
-    @State private var isDiscardAlertPresented: Bool = false
     @State private var isDeleteAlertPresented: Bool = false
     @State private var hasInitializedForm: Bool = false
     @State private var isMissingRecord: Bool = false
+    @State private var expandedField: MaskingRuleEditableField? = nil
+    @State private var focusTask: Task<Void, Never>? = nil
+    @State private var pendingScrollField: MaskingRuleEditableField? = nil
+    @State private var scrollRequestId: Int = 0
 
     @FocusState private var focusedField: MaskingRuleEditableField?
 
@@ -70,199 +73,181 @@ struct MaskingRuleDetailView: View {
     }
 
     var body: some View {
-        Form {
-            SettingsPageDescriptionSection("masking_rules.editor.description")
+        ScrollViewReader { scrollProxy in
+            Form {
+                SettingsPageDescriptionSection("masking_rules.editor.description")
 
-            if let inlineError = store.state.inlineError {
-                Section {
-                    HStack(spacing: 10) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red)
-                        Text(inlineError)
-                            .font(.subheadline)
-                            .foregroundStyle(.red)
-                    }
-                }
-            }
+                ZafiroSettingsInlineErrorSection(message: store.state.inlineError)
 
-            if !isCreating && !hasInitializedForm {
-                if store.state.isLoading {
-                    Section {
-                        HStack(spacing: 12) {
-                            ProgressView()
-                            Text("masking_rules.loading")
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(.vertical, 4)
-                    }
-                } else if isMissingRecord {
-                    Section {
-                        ContentUnavailableView {
-                            Label("masking_rules.empty.title", systemImage: "eye.slash")
-                        } actions: {
-                            Button("common.back") {
-                                store.dismissError()
-                                onComplete()
+                if !isCreating && !hasInitializedForm {
+                    if store.state.isLoading {
+                        Section {
+                            HStack(spacing: 12) {
+                                ProgressView()
+                                Text("masking_rules.loading")
+                                    .foregroundStyle(.secondary)
                             }
-                            .buttonStyle(.borderedProminent)
+                            .padding(.vertical, 4)
                         }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 16)
+                    } else if isMissingRecord {
+                        Section {
+                            ZafiroSettingsEmptyStateRow(
+                                titleKey: "masking_rules.empty.title",
+                                actionTitleKey: "common.back",
+                                actionSystemImage: "chevron.backward",
+                                onAction: {
+                                    store.dismissError()
+                                    onComplete()
+                                }
+                            )
+                        }
+                    } else {
+                        Section {
+                            Button("common.retry") {
+                                Task { await initializeFormIfNeeded() }
+                            }
+                        }
                     }
                 } else {
                     Section {
-                        Button("common.retry") {
-                            Task { await initializeFormIfNeeded() }
+                        ZafiroSettingsExpandableFieldRow(
+                            titleKey: "masking_rules.field.name",
+                            errorMessage: localizedError(nameErrorKey),
+                            isExpanded: expandedField == .name,
+                            isEnabled: !store.state.isSaving,
+                            onToggle: { toggleField(.name) }
+                        ) {
+                            TextField("masking_rules.field.name_hint", text: $nameInput)
+                                .focused($focusedField, equals: .name)
+                                .disabled(store.state.isSaving)
+                                .zafiroExpandedEditorFieldStyle()
+                                .onChange(of: nameInput) { _, _ in
+                                    nameErrorKey = nil
+                                    store.dismissError()
+                                }
                         }
-                    }
-                }
-            } else {
-                Section {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("masking_rules.field.name")
-                            .font(.subheadline.weight(.medium))
-                        TextField("masking_rules.field.name_hint", text: $nameInput)
-                            .focused($focusedField, equals: .name)
-                            .disabled(store.state.isSaving)
-                            .onChange(of: nameInput) { _, _ in
-                                nameErrorKey = nil
-                                store.dismissError()
-                            }
-                        if let nameErrorKey {
-                            Text(LocalizedStringKey(nameErrorKey))
-                                .font(.caption)
-                                .foregroundStyle(.red)
-                        }
+                        .id(MaskingRuleEditableField.name)
+
+                        ZafiroSettingsToggleRow(
+                            titleKey: "masking_rules.field.enabled",
+                            isOn: Binding(
+                                get: { enabled },
+                                set: { value in
+                                    collapseExpandedField()
+                                    enabled = value
+                                    store.dismissError()
+                                }
+                            ),
+                            isDisabled: store.state.isSaving
+                        )
                     }
 
-                    Toggle("masking_rules.field.enabled", isOn: $enabled)
-                        .disabled(store.state.isSaving)
-                        .onChange(of: enabled) { _, _ in
-                            store.dismissError()
+                    Section {
+                        ZafiroSettingsExpandableFieldRow(
+                            titleKey: "masking_rules.field.kind",
+                            helperKey: "masking_rules.field.kind_description",
+                            errorMessage: localizedError(kindErrorKey),
+                            isExpanded: expandedField == .kind,
+                            isEnabled: !store.state.isSaving,
+                            onToggle: { toggleField(.kind) }
+                        ) {
+                            TextField("masking_rules.field.kind_hint", text: $kindInput)
+                                .font(.body.monospaced())
+                                .autocorrectionDisabled()
+                                #if os(iOS)
+                                .textInputAutocapitalization(.characters)
+                                #endif
+                                .focused($focusedField, equals: .kind)
+                                .disabled(store.state.isSaving)
+                                .zafiroExpandedEditorFieldStyle()
+                                .onChange(of: kindInput) { _, _ in
+                                    kindErrorKey = nil
+                                    store.dismissError()
+                                }
                         }
-                }
+                        .id(MaskingRuleEditableField.kind)
+                    }
 
-                Section {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("masking_rules.field.kind")
-                            .font(.subheadline.weight(.medium))
-                        TextField("masking_rules.field.kind_hint", text: $kindInput)
+                    Section {
+                        ZafiroSettingsExpandableFieldRow(
+                            titleKey: "masking_rules.field.patterns",
+                            helperKey: "masking_rules.field.patterns_description",
+                            errorMessage: localizedError(patternsErrorKey),
+                            isExpanded: expandedField == .patterns,
+                            isEnabled: !store.state.isSaving,
+                            onToggle: { toggleField(.patterns) }
+                        ) {
+                            TextField(
+                                "masking_rules.field.patterns_hint",
+                                text: $patternsInput,
+                                axis: .vertical
+                            )
+                            .lineLimit(4...10)
                             .font(.body.monospaced())
                             .autocorrectionDisabled()
                             #if os(iOS)
-                            .textInputAutocapitalization(.characters)
+                            .textInputAutocapitalization(.never)
                             #endif
-                            .focused($focusedField, equals: .kind)
+                            .focused($focusedField, equals: .patterns)
                             .disabled(store.state.isSaving)
-                            .onChange(of: kindInput) { _, _ in
-                                kindErrorKey = nil
+                            .zafiroExpandedEditorFieldStyle()
+                            .onChange(of: patternsInput) { _, _ in
+                                patternsErrorKey = nil
                                 store.dismissError()
                             }
-                        if let kindErrorKey {
-                            Text(LocalizedStringKey(kindErrorKey))
-                                .font(.caption)
-                                .foregroundStyle(.red)
-                        } else {
-                            Text("masking_rules.field.kind_description")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
                         }
-                    }
-                }
-
-                Section {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("masking_rules.field.patterns")
-                            .font(.subheadline.weight(.medium))
-                        TextField(
-                            "masking_rules.field.patterns_hint",
-                            text: $patternsInput,
-                            axis: .vertical
-                        )
-                        .lineLimit(4...10)
-                        .font(.body.monospaced())
-                        .autocorrectionDisabled()
-                        #if os(iOS)
-                        .textInputAutocapitalization(.never)
-                        #endif
-                        .focused($focusedField, equals: .patterns)
-                        .disabled(store.state.isSaving)
-                        .onChange(of: patternsInput) { _, _ in
-                            patternsErrorKey = nil
-                            store.dismissError()
-                        }
-                        if let patternsErrorKey {
-                            Text(LocalizedStringKey(patternsErrorKey))
-                                .font(.caption)
-                                .foregroundStyle(.red)
-                        } else {
-                            Text("masking_rules.field.patterns_description")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-
-                if !isCreating {
-                    Section {
-                        Button(role: .destructive) {
-                            focusedField = nil
-                            isDeleteAlertPresented = true
-                        } label: {
-                            HStack {
-                                Spacer()
-                                Label("masking_rules.action.delete", systemImage: "trash")
-                                Spacer()
-                            }
-                        }
-                        .disabled(store.state.isSaving || !hasInitializedForm)
+                        .id(MaskingRuleEditableField.patterns)
                     }
                 }
             }
+            .formStyle(.grouped)
+            .scrollDismissesKeyboard(.interactively)
+            .zafiroDismissExpandedFieldOnOutsideTap(
+                isActive: expandedField != nil || focusedField != nil
+            ) {
+                collapseExpandedField()
+            }
+            .onChange(of: focusedField) { oldValue, newValue in
+                if let oldValue, newValue == nil, expandedField == oldValue, focusTask == nil {
+                    collapseExpandedField()
+                }
+            }
+            .onChange(of: scrollRequestId) { _, _ in
+                guard let field = pendingScrollField else { return }
+                withAnimation(.snappy(duration: 0.25)) {
+                    expandedField = field
+                    scrollProxy.scrollTo(field, anchor: .center)
+                }
+                scheduleFocus(for: field)
+            }
         }
-        .formStyle(.grouped)
-        .modifier(MaskingDetailSoftTopScrollEdgeModifier())
+        .zafiroSoftTopScrollEdge()
         .navigationTitle(navigationTitle)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.large)
         #endif
-        .navigationBarBackButtonHidden(hasUnsavedChanges)
-        .toolbar {
-            if hasUnsavedChanges {
-                ToolbarItem(placement: leadingToolbarPlacement) {
-                    Button {
-                        focusedField = nil
-                        isDiscardAlertPresented = true
-                    } label: {
-                        Label("common.back", systemImage: "chevron.backward")
-                    }
-                }
-            }
-
-            ToolbarItem(placement: trailingToolbarPlacement) {
-                if store.state.isSaving {
-                    ProgressView()
-                } else {
-                    Button("common.save") {
-                        Task { await handleSave() }
-                    }
-                    .fontWeight(.semibold)
-                    .disabled(!hasInitializedForm)
-                }
-            }
-        }
-        .alert(
-            Text("masking_rules.discard.title"),
-            isPresented: $isDiscardAlertPresented
-        ) {
-            Button("masking_rules.discard.confirm", role: .destructive) {
+        .zafiroEditableDetailChrome(
+            hasUnsavedChanges: hasUnsavedChanges,
+            isSaving: store.state.isSaving,
+            isSaveDisabled: !hasInitializedForm,
+            discardTitleKey: "masking_rules.discard.title",
+            discardMessageKey: "masking_rules.discard.message",
+            discardConfirmKey: "masking_rules.discard.confirm",
+            discardCancelKey: "masking_rules.discard.keep_editing",
+            deleteAction: isCreating
+                ? nil
+                : ZafiroSettingsDeleteAction(
+                    titleKey: "masking_rules.action.delete",
+                    isEnabled: hasInitializedForm && !store.state.isSaving,
+                    onRequestDelete: { isDeleteAlertPresented = true }
+                ),
+            onBeforeToolbarAction: { collapseExpandedField() },
+            onSave: { Task { await handleSave() } },
+            onDiscard: {
                 store.dismissError()
                 onComplete()
             }
-            Button("masking_rules.discard.keep_editing", role: .cancel) {}
-        } message: {
-            Text("masking_rules.discard.message")
-        }
+        )
         .alert(
             Text("masking_rules.delete_dialog.title"),
             isPresented: $isDeleteAlertPresented
@@ -282,6 +267,51 @@ struct MaskingRuleDetailView: View {
         .task {
             await initializeFormIfNeeded()
         }
+        .onDisappear {
+            focusTask?.cancel()
+            focusTask = nil
+        }
+    }
+
+    private func toggleField(_ field: MaskingRuleEditableField) {
+        if expandedField == field {
+            collapseExpandedField()
+        } else {
+            withAnimation(.snappy(duration: 0.25)) {
+                expandedField = field
+            }
+            scheduleFocus(for: field)
+        }
+    }
+
+    private func scheduleFocus(for field: MaskingRuleEditableField) {
+        focusTask?.cancel()
+        focusTask = Task { @MainActor in
+            defer {
+                if !Task.isCancelled {
+                    focusTask = nil
+                }
+            }
+            await Task.yield()
+            try? await Task.sleep(for: .milliseconds(50))
+            guard !Task.isCancelled, expandedField == field else { return }
+            focusedField = field
+        }
+    }
+
+    private func collapseExpandedField() {
+        focusTask?.cancel()
+        focusTask = nil
+        focusedField = nil
+        if expandedField != nil {
+            withAnimation(.snappy(duration: 0.25)) {
+                expandedField = nil
+            }
+        }
+    }
+
+    private func localizedError(_ errorKey: String?) -> String? {
+        errorKey.map { String(localized: String.LocalizationValue($0)) }
     }
 
     private var navigationTitle: Text {
@@ -359,16 +389,17 @@ struct MaskingRuleDetailView: View {
 
         if nextNameError != nil || nextKindError != nil || nextPatternsError != nil {
             if nextNameError != nil {
-                focusedField = .name
+                pendingScrollField = .name
             } else if nextKindError != nil {
-                focusedField = .kind
+                pendingScrollField = .kind
             } else {
-                focusedField = .patterns
+                pendingScrollField = .patterns
             }
+            scrollRequestId &+= 1
             return
         }
 
-        focusedField = nil
+        collapseExpandedField()
         let succeeded: Bool
         switch mode {
         case .create:
@@ -399,32 +430,6 @@ struct MaskingRuleDetailView: View {
         let succeeded = await store.deleteRule(id: editingRuleId)
         if succeeded {
             onComplete()
-        }
-    }
-
-    private var leadingToolbarPlacement: ToolbarItemPlacement {
-        #if os(iOS)
-        .topBarLeading
-        #else
-        .navigation
-        #endif
-    }
-
-    private var trailingToolbarPlacement: ToolbarItemPlacement {
-        #if os(iOS)
-        .topBarTrailing
-        #else
-        .confirmationAction
-        #endif
-    }
-}
-
-private struct MaskingDetailSoftTopScrollEdgeModifier: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, macOS 26.0, *) {
-            content.scrollEdgeEffectStyle(.soft, for: .top)
-        } else {
-            content
         }
     }
 }

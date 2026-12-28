@@ -11,7 +11,6 @@ struct PromptEditorView: View {
 
     @State private var draftText: String
     @State private var initialBaseline: String
-    @State private var isDiscardConfirmationPresented = false
     @State private var isSaving = false
     @State private var inlineError: String? = nil
     @FocusState private var isEditorFocused: Bool
@@ -50,17 +49,7 @@ struct PromptEditorView: View {
         Form {
             SettingsPageDescriptionSection(descriptionKey)
 
-            if let inlineError, !inlineError.isEmpty {
-                Section {
-                    HStack(spacing: 10) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red)
-                        Text(inlineError)
-                            .font(.subheadline)
-                            .foregroundStyle(.red)
-                    }
-                }
-            }
+            ZafiroSettingsInlineErrorSection(message: inlineError)
 
             Section {
                 TextField(
@@ -78,41 +67,19 @@ struct PromptEditorView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.large)
         #endif
-        .modelConfigSoftTopScrollEdge()
-        .navigationBarBackButtonHidden(hasUnsavedChanges)
-        .toolbar {
-            if hasUnsavedChanges {
-                ToolbarItem(placement: leadingToolbarPlacement) {
-                    Button {
-                        isDiscardConfirmationPresented = true
-                    } label: {
-                        Label("common.back", systemImage: "chevron.backward")
-                    }
-                }
-            }
-
-            ToolbarItem(placement: trailingToolbarPlacement) {
-                if isSaving {
-                    ProgressView()
-                } else {
-                    Button("common.save") {
-                        handleSave()
-                    }
-                    .fontWeight(.semibold)
-                }
-            }
-        }
-        .alert(
-            Text("model_detail.discard.title"),
-            isPresented: $isDiscardConfirmationPresented
-        ) {
-            Button("model_detail.discard.confirm", role: .destructive) {
-                onDone()
-            }
-            Button("model_detail.discard.keep_editing", role: .cancel) {}
-        } message: {
-            Text("model_detail.discard.message")
-        }
+        .zafiroSoftTopScrollEdge()
+        .zafiroEditableDetailChrome(
+            hasUnsavedChanges: hasUnsavedChanges,
+            isSaving: isSaving,
+            isSaveDisabled: false,
+            discardTitleKey: "model_detail.discard.title",
+            discardMessageKey: "model_detail.discard.message",
+            discardConfirmKey: "model_detail.discard.confirm",
+            discardCancelKey: "model_detail.discard.keep_editing",
+            onBeforeToolbarAction: { isEditorFocused = false },
+            onSave: { handleSave() },
+            onDiscard: { onDone() }
+        )
         .task {
             if case .global(let store) = mode {
                 await store.loadIfNeeded()
@@ -153,22 +120,6 @@ struct PromptEditorView: View {
         case .perConfig:
             return "prompt_editor.description.per_config"
         }
-    }
-
-    private var leadingToolbarPlacement: ToolbarItemPlacement {
-        #if os(iOS)
-        .topBarLeading
-        #else
-        .navigation
-        #endif
-    }
-
-    private var trailingToolbarPlacement: ToolbarItemPlacement {
-        #if os(iOS)
-        .topBarTrailing
-        #else
-        .confirmationAction
-        #endif
     }
 
     private func syncLoadedGlobalPrompt(_ loadedPrompt: String) {

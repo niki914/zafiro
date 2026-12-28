@@ -1,4 +1,59 @@
 import SwiftUI
+#if os(iOS)
+import UIKit
+
+struct ScrollToTopDisablerView: UIViewRepresentable {
+    func makeUIView(context: Context) -> ScrollToTopDisablerUIView {
+        ScrollToTopDisablerUIView()
+    }
+
+    func updateUIView(_ uiView: ScrollToTopDisablerUIView, context: Context) {
+        uiView.disableEnclosingScrollView()
+    }
+}
+
+final class ScrollToTopDisablerUIView: UIView {
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        backgroundColor = .clear
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        isUserInteractionEnabled = false
+        backgroundColor = .clear
+    }
+
+    override func didMoveToSuperview() {
+        super.didMoveToSuperview()
+        disableEnclosingScrollView()
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        disableEnclosingScrollView()
+        if window != nil {
+            Task { @MainActor [weak self] in
+                self?.disableEnclosingScrollView()
+            }
+        }
+    }
+
+    func disableEnclosingScrollView() {
+        var current = superview
+        while let view = current {
+            if let scrollView = view as? UIScrollView {
+                if scrollView.scrollsToTop {
+                    scrollView.scrollsToTop = false
+                }
+                return
+            }
+            current = view.superview
+        }
+    }
+}
+#endif
 
 struct ChatListView: View {
     let chatStore: ChatStore
@@ -26,6 +81,7 @@ struct ChatListView: View {
             turnSlots: chatStore.turnSlots,
             conversationId: chatStore.currentConversationId,
             isLoadingConversation: chatStore.isLoadingConversation,
+            isGenerating: chatStore.isGenerating,
             lastPromotedSteeringTurnId: chatStore.lastPromotedSteeringTurnId,
             pendingViewportAnchor: chatStore.pendingViewportAnchor,
             scrollToBottomToken: chatStore.scrollToBottomToken,
@@ -84,6 +140,7 @@ struct ChatListContentView: View {
     let turnSlots: [ChatTurnSlot]
     let conversationId: String?
     let isLoadingConversation: Bool
+    var isGenerating: Bool = false
     let lastPromotedSteeringTurnId: Int?
     let pendingViewportAnchor: ChatViewportAnchor?
     let scrollToBottomToken: Int
@@ -104,7 +161,6 @@ struct ChatListContentView: View {
     let onUndoSteering: () -> Void
     let onDismissSteering: () -> Void
 
-    @State private var scrollPosition = ScrollPosition(idType: Int.self)
     @State private var scrollPhase: ScrollPhase = .idle
     @State private var shouldFollowBottom: Bool = true
     @State private var isAtBottom: Bool = true
@@ -122,6 +178,7 @@ struct ChatListContentView: View {
     private let contentHorizontalPadding: CGFloat = 18
     private let maxContentColumnWidth: CGFloat = 720
     private let bottomAnchorHeight: CGFloat = 1
+    private static let bottomAnchorID = "bottom_anchor"
 
     private struct ScrollMetrics: Equatable {
         let isNearBottom: Bool
@@ -163,7 +220,7 @@ struct ChatListContentView: View {
         effectiveViewportHeight > 0 ? effectiveViewportHeight * 0.35 : nil
     }
 
-    private var canAutoFollowBottom: Bool {
+    private var canFollowBottomBase: Bool {
         shouldFollowBottom &&
             scrollPhase == .idle &&
             !hasPendingUserScrollDecision &&
@@ -173,30 +230,36 @@ struct ChatListContentView: View {
             !turnSlots.isEmpty
     }
 
+    private var canAutoFollowBottom: Bool {
+        isGenerating && canFollowBottomBase
+    }
+
     private var showScrollToBottomButton: Bool {
         !isLoadingConversation && !turnSlots.isEmpty && !shouldFollowBottom && !isAtBottom
     }
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            scrollViewWithEdgeStyle
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .onGeometryChange(for: CGSize.self) { proxy in
-                    CGSize(width: round(proxy.size.width), height: round(proxy.size.height))
-                } action: { _, newSize in
-                    if localOuterSize != newSize {
-                        localOuterSize = newSize
+        ScrollViewReader { scrollProxy in
+            ZStack(alignment: .bottom) {
+                scrollViewWithEdgeStyle(proxy: scrollProxy)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .onGeometryChange(for: CGSize.self) { proxy in
+                        CGSize(width: round(proxy.size.width), height: round(proxy.size.height))
+                    } action: { _, newSize in
+                        if localOuterSize != newSize {
+                            localOuterSize = newSize
+                        }
                     }
-                }
 
-            if showScrollToBottomButton {
-                scrollToBottomButton
-                    .padding(.bottom, scrollToBottomButtonBottomPadding)
-                    .animation(
-                        ComposerMotion.expansionAnimation(reduceMotion: reduceMotion),
-                        value: scrollToBottomButtonBottomPadding
-                    )
-                    .transition(.scale.combined(with: .opacity))
+                if showScrollToBottomButton {
+                    scrollToBottomButton(proxy: scrollProxy)
+                        .padding(.bottom, scrollToBottomButtonBottomPadding)
+                        .animation(
+                            ComposerMotion.expansionAnimation(reduceMotion: reduceMotion),
+                            value: scrollToBottomButtonBottomPadding
+                        )
+                        .transition(.scale.combined(with: .opacity))
+                }
             }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: showScrollToBottomButton)
@@ -211,20 +274,21 @@ struct ChatListContentView: View {
     }
 
     @ViewBuilder
-    private var scrollViewWithEdgeStyle: some View {
+    private func scrollViewWithEdgeStyle(proxy: ScrollViewProxy) -> some View {
         if #available(iOS 26.0, macOS 26.0, *) {
-            baseScrollView
+            baseScrollView(proxy: proxy)
                 .scrollEdgeEffectStyle(.soft, for: .top)
         } else {
-            baseScrollView
+            baseScrollView(proxy: proxy)
         }
     }
 
-    private var baseScrollView: some View {
+    private func baseScrollView(proxy: ScrollViewProxy) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(turnSlots) { slot in
                     let safeZoneMinHeight = safeZoneMinHeight(for: slot)
+                    let isLastTurn = slot.isLastTurn
 
                     ChatTurnItemView(
                         slot: slot,
@@ -236,7 +300,14 @@ struct ChatListContentView: View {
                         },
                         onContentTap: onContentTap,
                         onToggleActionRow: onToggleActionRow,
-                        onToggleActionKey: onToggleActionKey,
+                        onToggleActionKey: { key, isExpanded in
+                            if isGenerating && !isLastTurn {
+                                shouldFollowBottom = false
+                                followBottomTask?.cancel()
+                                followBottomTask = nil
+                            }
+                            onToggleActionKey(key, isExpanded)
+                        },
                         onCopyText: onCopyText,
                         onRegenerate: onRegenerate,
                         onFork: onFork,
@@ -247,15 +318,16 @@ struct ChatListContentView: View {
                         onUndoSteering: onUndoSteering,
                         onDismissSteering: onDismissSteering
                     )
+                    .id(slot.id)
                 }
 
                 Color.clear
                     .frame(height: bottomAnchorHeight)
+                    .id(Self.bottomAnchorID)
             }
-            .scrollTargetLayout()
             .padding(.horizontal, contentHorizontalPadding)
             .padding(.top, contentTopPadding)
-            .padding(.bottom, contentBottomPadding + restingComposerHeight)
+            .padding(.bottom, contentBottomPadding + max(restingComposerHeight, liveComposerHeight))
             .frame(maxWidth: maxContentColumnWidth)
             .frame(maxWidth: .infinity)
             .background {
@@ -263,9 +335,16 @@ struct ChatListContentView: View {
                     .contentShape(Rectangle())
                     .onTapGesture(perform: onContentTap)
             }
+            #if os(iOS)
+            .background(alignment: .topLeading) {
+                ScrollToTopDisablerView()
+                    .frame(width: 0, height: 0)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+            #endif
         }
         .scrollIndicators(.hidden)
-        .scrollPosition($scrollPosition)
         .scrollDismissesKeyboard(.interactively)
         .onScrollPhaseChange { _, newPhase in
             scrollPhase = newPhase
@@ -309,7 +388,7 @@ struct ChatListContentView: View {
                 oldMetrics.contentHeightPx > 0 &&
                 metrics.contentHeightPx > oldMetrics.contentHeightPx &&
                 canAutoFollowBottom {
-                scheduleFollowBottom()
+                scheduleFollowBottom(proxy: proxy)
             }
         }
         .onChange(
@@ -321,13 +400,13 @@ struct ChatListContentView: View {
                 hasViewportHeight: effectiveViewportHeight > 0
             )
         ) { _, trigger in
-            handleAnchorAndConversationChange(trigger)
+            handleAnchorAndConversationChange(trigger, proxy: proxy)
         }
         .onChange(of: scrollToBottomToken) { _, _ in
             guard !isLoadingConversation, !turnSlots.isEmpty else { return }
             shouldFollowBottom = true
             hasPendingUserScrollDecision = false
-            scheduleFollowBottom(waitForLayoutFrame: true)
+            scheduleFollowBottom(proxy: proxy, waitForLayoutFrame: true, requireGenerating: false)
         }
         .onAppear {
             handleAnchorAndConversationChange(
@@ -337,12 +416,17 @@ struct ChatListContentView: View {
                     isLoading: isLoadingConversation,
                     conversationId: conversationId,
                     hasViewportHeight: effectiveViewportHeight > 0
-                )
+                ),
+                proxy: proxy
             )
         }
     }
 
-    private func scheduleFollowBottom(waitForLayoutFrame: Bool = false) {
+    private func scheduleFollowBottom(
+        proxy: ScrollViewProxy,
+        waitForLayoutFrame: Bool = false,
+        requireGenerating: Bool = true
+    ) {
         if !waitForLayoutFrame, followBottomTask != nil {
             return
         }
@@ -353,18 +437,23 @@ struct ChatListContentView: View {
             if waitForLayoutFrame {
                 try? await Task.sleep(for: .milliseconds(16))
             }
-            guard !Task.isCancelled, canAutoFollowBottom else { return }
-            scrollPosition.scrollTo(edge: .bottom)
+            let allowed = requireGenerating ? canAutoFollowBottom : canFollowBottomBase
+            guard !Task.isCancelled, allowed else { return }
+            proxy.scrollTo(Self.bottomAnchorID, anchor: .bottom)
         }
     }
 
     @ViewBuilder
-    private var scrollToBottomButton: some View {
+    private func scrollToBottomButton(proxy: ScrollViewProxy) -> some View {
         let action = {
             shouldFollowBottom = true
             hasPendingUserScrollDecision = false
-            withAnimation(.easeOut(duration: 0.25)) {
-                scrollPosition.scrollTo(edge: .bottom)
+            if reduceMotion {
+                proxy.scrollTo(Self.bottomAnchorID, anchor: .bottom)
+            } else {
+                withAnimation(.easeOut(duration: 0.25)) {
+                    proxy.scrollTo(Self.bottomAnchorID, anchor: .bottom)
+                }
             }
         }
 
@@ -421,7 +510,7 @@ struct ChatListContentView: View {
         return availableForTurn
     }
 
-    private func handleAnchorAndConversationChange(_ trigger: AnchorTrigger) {
+    private func handleAnchorAndConversationChange(_ trigger: AnchorTrigger, proxy: ScrollViewProxy) {
         if trigger.conversationId != lastFollowedConversationId {
             heightCache.heights.removeAll()
         }
@@ -464,10 +553,10 @@ struct ChatListContentView: View {
                     }
                     try? await Task.sleep(for: .milliseconds(16))
                     guard !Task.isCancelled, scrollPhase != .interacting else { return }
-                    scrollPosition.scrollTo(id: anchor.turnId, anchor: .top)
+                    proxy.scrollTo(anchor.turnId, anchor: .top)
                     try? await Task.sleep(for: .milliseconds(32))
                     guard !Task.isCancelled, scrollPhase != .interacting else { return }
-                    scrollPosition.scrollTo(id: anchor.turnId, anchor: .top)
+                    proxy.scrollTo(anchor.turnId, anchor: .top)
                     onConsumeViewportAnchor(anchor.token)
                 }
             }
@@ -478,7 +567,7 @@ struct ChatListContentView: View {
             lastFollowedConversationId = trigger.conversationId
             shouldFollowBottom = true
             hasPendingUserScrollDecision = false
-            scheduleFollowBottom(waitForLayoutFrame: true)
+            scheduleFollowBottom(proxy: proxy, waitForLayoutFrame: true, requireGenerating: false)
         }
     }
 }

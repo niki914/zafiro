@@ -47,7 +47,7 @@ struct MarkdownScaleSettingsView: View {
                 .frame(maxWidth: .infinity)
         }
         .background(pageBackground)
-        .modifier(MarkdownScaleSoftTopScrollEdgeModifier())
+        .zafiroSoftTopScrollEdge()
         .navigationTitle(Text("settings.appearance.markdown_scale.title"))
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -146,15 +146,5 @@ struct MarkdownScaleSettingsView: View {
         #else
         Color(nsColor: .controlBackgroundColor)
         #endif
-    }
-}
-
-private struct MarkdownScaleSoftTopScrollEdgeModifier: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, macOS 26.0, *) {
-            content.scrollEdgeEffectStyle(.soft, for: .top)
-        } else {
-            content
-        }
     }
 }

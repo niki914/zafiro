@@ -16,64 +16,58 @@ struct AppearanceSettingsView: View {
     var body: some View {
         List {
             Section {
-                Picker(
-                    "settings.appearance.theme_mode.title",
-                    selection: Binding(
-                        get: { store.themeMode },
-                        set: { store.setThemeMode($0) }
-                    )
-                ) {
-                    ForEach(AppThemeMode.allCases) { mode in
-                        Text(LocalizedStringKey(mode.localizationKey)).tag(mode)
-                    }
-                }
-            }
-
-            Section {
-                Picker(
-                    "settings.appearance.model_chooser.title",
-                    selection: Binding(
-                        get: { store.modelChooserStyle },
-                        set: { store.setModelChooserStyle($0) }
-                    )
-                ) {
-                    ForEach(ModelChooserStyleOption.allCases) { style in
-                        Text(LocalizedStringKey(style.localizationKey)).tag(style)
-                    }
-                }
-            } footer: {
-                Text("settings.appearance.model_chooser.footer")
-            }
-
-            Section {
-                NavigationLink(value: RootRoute.markdownScale) {
-                    SettingsRowLabel(
-                        titleKey: "settings.appearance.markdown_scale.title",
-                        trailingText: "\(store.markdownScalePercent)%"
-                    )
-                }
-            }
-
-            Section {
                 #if os(iOS)
-                Button {
+                ZafiroSettingsActionRow(
+                    titleKey: "settings.appearance.language.title",
+                    leadingIcon: .system("globe"),
+                    trailing: .value(currentLocaleDisplayName)
+                ) {
                     if let url = URL(string: UIApplication.openSettingsURLString) {
                         openURL(url)
                     }
-                } label: {
-                    SettingsRowLabel(
-                        titleKey: "settings.appearance.language.title",
-                        trailingText: currentLocaleDisplayName
-                    )
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
                 #else
-                LabeledContent(
-                    "settings.appearance.language.title",
+                ZafiroSettingsValueRow(
+                    titleKey: "settings.appearance.language.title",
+                    leadingIcon: .system("globe"),
                     value: currentLocaleDisplayName
                 )
                 #endif
+
+                ZafiroSettingsNavigationRow(
+                    value: RootRoute.markdownScale,
+                    titleKey: "settings.appearance.markdown_scale.title",
+                    leadingIcon: .system("textformat.size"),
+                    trailingText: "\(store.markdownScalePercent)%"
+                )
+
+                ZafiroMenuPickerRow(
+                    titleKey: "settings.appearance.model_chooser.title",
+                    leadingSystemImage: "slider.horizontal.3",
+                    selection: store.modelChooserStyle,
+                    options: ModelChooserStyleOption.allCases.map {
+                        ZafiroMenuPickerOption(
+                            value: $0,
+                            localizationKey: $0.localizationKey
+                        )
+                    },
+                    onSelect: { store.setModelChooserStyle($0) }
+                )
+            }
+
+            Section {
+                ZafiroMenuPickerRow(
+                    titleKey: "settings.appearance.theme_mode.title",
+                    leadingSystemImage: themeModeIcon,
+                    selection: store.themeMode,
+                    options: AppThemeMode.allCases.map {
+                        ZafiroMenuPickerOption(
+                            value: $0,
+                            localizationKey: $0.localizationKey
+                        )
+                    },
+                    onSelect: { store.setThemeMode($0) }
+                )
             }
         }
         #if os(iOS)
@@ -82,12 +76,20 @@ struct AppearanceSettingsView: View {
         #else
         .listStyle(.inset)
         #endif
-        .modifier(AppearanceSoftTopScrollEdgeModifier())
+        .zafiroSoftTopScrollEdge()
         .navigationTitle(Text("settings.appearance.title"))
         .task {
             if !store.isLoaded {
                 await store.load()
             }
+        }
+    }
+
+    private var themeModeIcon: String {
+        switch store.themeMode {
+        case .system: "iphone"
+        case .light: "sun.max"
+        case .dark: "moon"
         }
     }
 
@@ -99,15 +101,5 @@ struct AppearanceSettingsView: View {
             return localized
         }
         return String(localized: "settings.appearance.language.system")
-    }
-}
-
-private struct AppearanceSoftTopScrollEdgeModifier: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, macOS 26.0, *) {
-            content.scrollEdgeEffectStyle(.soft, for: .top)
-        } else {
-            content
-        }
     }
 }

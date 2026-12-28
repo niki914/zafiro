@@ -23,87 +23,67 @@ struct EnvContextSettingsView: View {
         List {
             SettingsPageDescriptionSection("env_context.description")
 
-            if let inlineError = store.state.inlineError {
-                Section {
-                    HStack(spacing: 10) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red)
-                        Text(inlineError)
-                            .font(.subheadline)
-                            .foregroundStyle(.red)
-                        Spacer()
-                        Button {
-                            store.dismissError()
-                        } label: {
-                            Image(systemName: "xmark")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
+            ZafiroSettingsInlineErrorSection(
+                message: store.state.inlineError,
+                onDismiss: { store.dismissError() }
+            )
 
             Section {
-                Toggle(
+                ZafiroSettingsToggleRow(
+                    titleKey: "env_context.master.title",
+                    summaryKey: "env_context.master.summary",
                     isOn: Binding(
                         get: { store.state.enabled },
                         set: { enabled in
                             Task { await store.setMasterEnabled(enabled) }
                         }
-                    )
-                ) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("env_context.master.title")
-                        Text("env_context.master.summary")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .disabled(store.state.isLoading || store.state.isSaving)
+                    ),
+                    isDisabled: store.state.isLoading || store.state.isSaving
+                )
             }
 
             Section("env_context.section.builtin") {
-                Toggle(
-                    "env_context.builtin.date",
+                ZafiroSettingsToggleRow(
+                    titleKey: "env_context.builtin.date",
                     isOn: Binding(
                         get: { store.state.includeDate },
                         set: { enabled in
                             Task { await store.setIncludeDate(enabled) }
                         }
-                    )
+                    ),
+                    isDisabled: !controlsEnabled
                 )
-                .disabled(!controlsEnabled)
 
-                Toggle(
-                    "env_context.builtin.time",
+                ZafiroSettingsToggleRow(
+                    titleKey: "env_context.builtin.time",
                     isOn: Binding(
                         get: { store.state.includeTime },
                         set: { enabled in
                             Task { await store.setIncludeTime(enabled) }
                         }
-                    )
+                    ),
+                    isDisabled: !controlsEnabled
                 )
-                .disabled(!controlsEnabled)
 
-                Toggle(
-                    "env_context.builtin.device",
+                ZafiroSettingsToggleRow(
+                    titleKey: "env_context.builtin.device",
                     isOn: Binding(
                         get: { store.state.includeDevice },
                         set: { enabled in
                             Task { await store.setIncludeDevice(enabled) }
                         }
-                    )
+                    ),
+                    isDisabled: !controlsEnabled
                 )
-                .disabled(!controlsEnabled)
             }
 
             Section("env_context.section.custom") {
                 if store.state.variables.isEmpty {
-                    Text("env_context.empty_custom")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .padding(.vertical, 6)
+                    ZafiroSettingsEmptyStateRow(
+                        titleKey: "env_context.empty_custom",
+                        actionTitleKey: "env_context.action.add",
+                        onAction: onCreateVariable
+                    )
                 } else {
                     ForEach(store.state.variables) { variable in
                         variableRow(variable)
@@ -117,13 +97,10 @@ struct EnvContextSettingsView: View {
         #else
         .listStyle(.inset)
         #endif
-        .modifier(EnvContextSoftTopScrollEdgeModifier())
+        .zafiroSoftTopScrollEdge()
         .navigationTitle(Text("settings.context_injection.title"))
-        .refreshable {
-            await store.load()
-        }
         .toolbar {
-            ToolbarItem(placement: trailingToolbarPlacement) {
+            ToolbarItem(placement: ZafiroToolbarPlacement.trailing) {
                 Button {
                     onCreateVariable()
                 } label: {
@@ -160,63 +137,29 @@ struct EnvContextSettingsView: View {
 
     @ViewBuilder
     private func variableRow(_ variable: EnvContextVariableItem) -> some View {
-        HStack(alignment: .center, spacing: 12) {
-            Button {
-                onEditVariable(variable.key)
-            } label: {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("{{\(variable.key)}}")
-                        .font(.body.monospaced())
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-
-                    Text(variable.value)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
+        ZafiroSettingsSplitToggleRow(
+            verbatimTitle: "{{\(variable.key)}}",
+            isTitleMonospaced: true,
+            isOn: Binding(
+                get: { variable.enabled },
+                set: { enabled in
+                    Task { await store.setVariableEnabled(key: variable.key, enabled: enabled) }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            Toggle(
-                variable.key,
-                isOn: Binding(
-                    get: { variable.enabled },
-                    set: { enabled in
-                        Task { await store.setVariableEnabled(key: variable.key, enabled: enabled) }
-                    }
-                )
-            )
-            .labelsHidden()
-            .disabled(!controlsEnabled)
+            ),
+            isToggleDisabled: !controlsEnabled,
+            onTap: { onEditVariable(variable.key) }
+        ) {
+            Text(variable.value)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
         }
-        .padding(.vertical, 2)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button(role: .destructive) {
                 store.requestDelete(key: variable.key)
             } label: {
                 Label("common.delete", systemImage: "trash")
             }
-        }
-    }
-
-    private var trailingToolbarPlacement: ToolbarItemPlacement {
-        #if os(iOS)
-        .topBarTrailing
-        #else
-        .primaryAction
-        #endif
-    }
-}
-
-private struct EnvContextSoftTopScrollEdgeModifier: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, macOS 26.0, *) {
-            content.scrollEdgeEffectStyle(.soft, for: .top)
-        } else {
-            content
         }
     }
 }

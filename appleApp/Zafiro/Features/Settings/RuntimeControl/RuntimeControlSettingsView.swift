@@ -76,43 +76,27 @@ struct RuntimeControlSettingsView: View {
             }
 
             Section {
-                VStack(alignment: .leading, spacing: 6) {
-                    Picker(
-                        "runtime_control.repetition.title",
-                        selection: Binding(
-                            get: { store.repetitionSensitivity },
-                            set: { store.setRepetitionSensitivity($0) }
+                ZafiroMenuPickerRow(
+                    titleKey: "runtime_control.repetition.title",
+                    summaryKey: "runtime_control.repetition.summary",
+                    selection: store.repetitionSensitivity,
+                    options: RepetitionSensitivityOption.allCases.map {
+                        ZafiroMenuPickerOption(
+                            value: $0.rawValue,
+                            localizationKey: $0.titleKey
                         )
-                    ) {
-                        ForEach(RepetitionSensitivityOption.allCases) { option in
-                            Text(LocalizedStringKey(option.titleKey))
-                                .tag(option.rawValue)
-                        }
-                    }
-                    #if os(iOS)
-                    .pickerStyle(.menu)
-                    #endif
+                    },
+                    onSelect: { store.setRepetitionSensitivity($0) }
+                )
 
-                    Text("runtime_control.repetition.summary")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.vertical, 4)
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Toggle(
-                        "runtime_control.keep_screen_on.title",
-                        isOn: Binding(
-                            get: { store.keepScreenOn },
-                            set: { store.setKeepScreenOn($0) }
-                        )
+                ZafiroSettingsToggleRow(
+                    titleKey: "runtime_control.keep_screen_on.title",
+                    summaryKey: "runtime_control.keep_screen_on.summary",
+                    isOn: Binding(
+                        get: { store.keepScreenOn },
+                        set: { store.setKeepScreenOn($0) }
                     )
-
-                    Text("runtime_control.keep_screen_on.summary")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.vertical, 4)
+                )
             } header: {
                 Text("runtime_control.section.stability")
             }
@@ -159,13 +143,7 @@ struct RuntimeControlSettingsView: View {
                 Text("runtime_control.section.compaction")
             }
 
-            if let errorMessage = store.errorMessage, !errorMessage.isEmpty {
-                Section {
-                    Text(errorMessage)
-                        .font(.footnote)
-                        .foregroundStyle(.red)
-                }
-            }
+            ZafiroSettingsInlineErrorSection(message: store.errorMessage)
         }
         #if os(iOS)
         .listStyle(.insetGrouped)
@@ -173,7 +151,7 @@ struct RuntimeControlSettingsView: View {
         #else
         .listStyle(.inset)
         #endif
-        .modifier(RuntimeControlSoftTopScrollEdgeModifier())
+        .zafiroSoftTopScrollEdge()
         .navigationTitle(Text("settings.runtime_control.title"))
         .task {
             await store.load()
@@ -193,15 +171,5 @@ struct RuntimeControlSettingsView: View {
             return String(localized: "runtime_control.off")
         }
         return "\(store.compactionThresholdPercent)%"
-    }
-}
-
-private struct RuntimeControlSoftTopScrollEdgeModifier: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, macOS 26.0, *) {
-            content.scrollEdgeEffectStyle(.soft, for: .top)
-        } else {
-            content
-        }
     }
 }

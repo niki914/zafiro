@@ -12,9 +12,7 @@ enum HomeAttachmentAction: Sendable {
 struct HomeAttachmentSheet: View {
     let onSelect: (HomeAttachmentAction) -> Void
 
-    @State private var measuredHeight: CGFloat = HomeAttachmentSheet.estimatedHeight
-
-    private static var estimatedHeight: CGFloat {
+    private var minSheetHeight: CGFloat {
         #if os(iOS)
         286
         #else
@@ -23,14 +21,11 @@ struct HomeAttachmentSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("chat.attach.menu.title")
-                .font(.headline.weight(.semibold))
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 24)
-                .padding(.top, 28)
-                .padding(.bottom, 12)
-
+        ZafiroBottomSheet(
+            titleKey: "chat.attach.menu.title",
+            detent: .fitted(minHeight: minSheetHeight),
+            macMinWidth: 340
+        ) {
             VStack(spacing: 2) {
                 optionRow(
                     titleKey: "chat.attach.photo_library",
@@ -65,25 +60,6 @@ struct HomeAttachmentSheet: View {
             .padding(.horizontal, 12)
             .padding(.bottom, 16)
         }
-        .fixedSize(horizontal: false, vertical: true)
-        #if os(macOS)
-        .frame(width: 340, alignment: .leading)
-        #else
-        .frame(maxWidth: .infinity, alignment: .leading)
-        #endif
-        .onGeometryChange(for: CGFloat.self) { proxy in
-            ceil(proxy.size.height)
-        } action: { _, newHeight in
-            guard newHeight > 0, abs(newHeight - measuredHeight) > 1 else { return }
-            measuredHeight = newHeight
-        }
-        #if os(iOS)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .presentationDetents([.height(max(220, measuredHeight + 16)), .medium])
-        #else
-        .presentationDetents([.height(max(220, measuredHeight + 16))])
-        #endif
-        .presentationDragIndicator(.visible)
     }
 
     private func optionRow(

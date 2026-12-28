@@ -9,7 +9,12 @@ struct MemorySettingsView: View {
 
     var body: some View {
         List {
-            SettingsPageDescriptionSection(descriptionKey)
+            SettingsPageDescriptionSection("memory.description")
+
+            ZafiroSettingsInlineErrorSection(
+                message: store.editorValidationError ?? store.errorMessage,
+                onDismiss: { store.dismissError() }
+            )
 
             if store.isLoading && store.memories.isEmpty {
                 Section {
@@ -23,26 +28,22 @@ struct MemorySettingsView: View {
                 }
             } else if store.memories.isEmpty {
                 Section {
-                    Text("memory.empty_state")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .padding(.vertical, 6)
+                    ZafiroSettingsEmptyStateRow(
+                        titleKey: "memory.empty_state",
+                        actionTitleKey: "common.add",
+                        onAction: { store.startAdd() }
+                    )
                 }
             } else {
                 Section {
                     ForEach(Array(store.memories.enumerated()), id: \.offset) { index, item in
-                        Button {
+                        ZafiroSettingsActionRow(
+                            verbatimTitle: item,
+                            titleLineLimit: nil,
+                            isDisabled: store.isSaving
+                        ) {
                             store.startEdit(index: index)
-                        } label: {
-                            Text(item)
-                                .font(.body)
-                                .foregroundStyle(.primary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.vertical, 4)
-                                .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
-                        .disabled(store.isSaving)
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                             Button(role: .destructive) {
                                 store.requestDelete(index: index)
@@ -67,14 +68,6 @@ struct MemorySettingsView: View {
                     }
                 }
             }
-
-            if let errorMessage = store.errorMessage, !errorMessage.isEmpty {
-                Section {
-                    Text(errorMessage)
-                        .font(.footnote)
-                        .foregroundStyle(.red)
-                }
-            }
         }
         #if os(iOS)
         .listStyle(.insetGrouped)
@@ -82,10 +75,10 @@ struct MemorySettingsView: View {
         #else
         .listStyle(.inset)
         #endif
-        .modifier(MemorySoftTopScrollEdgeModifier())
+        .zafiroSoftTopScrollEdge()
         .navigationTitle(Text("settings.memory.title"))
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
+            ToolbarItem(placement: ZafiroToolbarPlacement.trailing) {
                 Button {
                     store.startAdd()
                 } label: {
@@ -95,19 +88,36 @@ struct MemorySettingsView: View {
                 .disabled(store.isSaving)
             }
         }
-        .refreshable {
-            await store.load()
-        }
         .task {
             await store.load()
         }
-        .sheet(
+        .alert(
+            Text(editorTitleKey),
             isPresented: Binding(
                 get: { store.editorMode != nil },
                 set: { if !$0 { store.dismissEditor() } }
+            ),
+            presenting: store.editorMode
+        ) { mode in
+            TextField(
+                "memory.editor.placeholder",
+                text: Binding(
+                    get: { store.draftText },
+                    set: { store.updateDraftText($0) }
+                )
             )
-        ) {
-            MemoryEditorSheet(store: store)
+
+            Button("common.save") {
+                let draft = store.draftText
+                Task {
+                    await store.saveDraft(mode: mode, text: draft)
+                }
+            }
+            .disabled(store.isSaving || store.draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+            Button("common.cancel", role: .cancel) {
+                store.dismissEditor()
+            }
         }
         .alert(
             Text("memory.delete_dialog.title"),
@@ -139,106 +149,12 @@ struct MemorySettingsView: View {
         }
     }
 
-    private var descriptionKey: LocalizedStringKey {
-        if store.isLoading || !store.memories.isEmpty {
-            return "memory.description"
-        }
-        return "memory.empty_description"
-    }
-}
-
-private struct MemoryEditorSheet: View {
-    @Bindable var store: MemorySettingsStore
-    @FocusState private var isFocused: Bool
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField(
-                        "memory.editor.placeholder",
-                        text: Binding(
-                            get: { store.draftText },
-                            set: { store.updateDraftText($0) }
-                        ),
-                        axis: .vertical
-                    )
-                    .lineLimit(5...12)
-                    .focused($isFocused)
-                    .disabled(store.isSaving)
-
-                    if let validationError = store.editorValidationError {
-                        Text(validationError)
-                            .font(.footnote)
-                            .foregroundStyle(.red)
-                    }
-                } header: {
-                    Text("memory.editor.field_title")
-                }
-
-                if let errorMessage = store.errorMessage, !errorMessage.isEmpty {
-                    Section {
-                        Text(errorMessage)
-                            .font(.footnote)
-                            .foregroundStyle(.red)
-                    }
-                }
-            }
-            .navigationTitle(Text(editorTitleKey))
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button {
-                        store.dismissEditor()
-                    } label: {
-                        Text("common.cancel")
-                    }
-                    .disabled(store.isSaving)
-                }
-
-                ToolbarItem(placement: .confirmationAction) {
-                    Button {
-                        Task {
-                            await store.saveDraft()
-                        }
-                    } label: {
-                        if store.isSaving {
-                            ProgressView()
-                        } else {
-                            Text("common.save")
-                        }
-                    }
-                    .disabled(store.isSaving)
-                }
-            }
-            .onAppear {
-                isFocused = true
-            }
-        }
-        #if os(macOS)
-        .frame(minWidth: 420, minHeight: 280)
-        #endif
-        .interactiveDismissDisabled(store.isSaving)
-    }
-
-    private var editorTitleKey: String {
+    private var editorTitleKey: LocalizedStringKey {
         switch store.editorMode {
         case .add, .none:
             return "memory.editor.title_add"
         case .edit:
             return "memory.editor.title_edit"
-        }
-    }
-}
-
-private struct MemorySoftTopScrollEdgeModifier: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, macOS 26.0, *) {
-            content.scrollEdgeEffectStyle(.soft, for: .top)
-        } else {
-            content
         }
     }
 }

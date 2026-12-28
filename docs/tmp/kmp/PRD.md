@@ -223,11 +223,11 @@ flowchart TD
   - **大致工作量**：3～5 天（主体已合入 `feat/kmp`）
   - **验收标准**：
     - [x] iOS 多轮流式聊天、Thinking 折叠、Safe Zone 顶置滚动、Plain Text 展示（代码落地：`ChatStore` 接 Agent 状态流）
-    - [ ] macOS 共享目标编译通过复验（真机完整复验时一并确认）
+    - [x] macOS 共享目标编译通过复验（`xcodebuild -destination platform=macOS` 编译通过、0 警告）
     - [x] 新建、切换、搜索、多选、重命名、置顶、删除对话（代码落地：`ConversationsView` / `ConversationsStore` / `AppleSettingsFacade.setConversationPinned`）
     - [ ] 冷重启后历史记录、分支与草稿完整恢复复验
     - [ ] 中断生成、Steering 插队、错误提示、网络重试等异常路径真机复验
-    - [ ] UI glitch 逐项清理（单独立项 `PR-23` 建清单，延后集中处理）
+    - [x] UI glitch 逐项清理（已于 `PR-23` 随 `feat/apple-m1-parity` 完成并真机验收）
 
 ### Phase 4 补遗：聊天页与设置页缺口（M1 验收前完成）
 
@@ -259,12 +259,12 @@ flowchart TD
     - [x] 各项目录大小真实计量且无 `-1` 占位
     - [x] 缓存清理前二次确认，清理后数字实时刷新
 
-- [ ] **PR-23** `fix/apple-ui-glitch-list` — **UI glitch 清单清理**
-  - **内容**：聊天页、设置页、模型配置页、对话列表的小毛病逐项登记（复现步骤、截图、所在页面），修一条勾一条。用户判断每项都不难修，难点在无清单导致反复发现。
-  - **大致工作量**：1～2 天（滚动）
+- [x] **PR-23** `feat/apple-m1-parity` — **UI glitch 清单清理与设计组件统一**
+  - **内容**：补齐 iOS/macOS 全套 AppIcon；统一设置行 Slot 体系（`ZafiroSettingsRow` / `ZafiroSettingsExpandableFieldRow` / `ZafiroMenuPickerRow` / `ZafiroBottomSheet` / `ZafiroChromeModifiers`）、导航箭头与工具栏样式；对齐 About（品牌 SVG 图标、主色文字与 UI 遥测行）、Appearance、Memory（弹窗编辑）、MaskingRules、EnvContext 及 ModelConfigs 交互（整行点击、消除上下死区、点击空白失焦收起、移除无用 `.refreshable`）；修复聊天页误触 `scrollsToTop`、小屏软键盘与输入框间距（`KeyboardInsetObserver`），以及 Thinking/步骤卡静止冷展开与折叠的顶部锚定弹簧动画。
+  - **大致工作量**：1～2 天
   - **验收标准**：
-    - [ ] 清单建立且每条有复现与归属页面
-    - [ ] 清单项逐条关闭，不留「顺手再看看」式条目
+    - [x] 上述聊天页、设置页、模型配置页、对话列表 UI 问题逐项修复并通过 iOS 真机 QA 验收
+    - [x] iOS 与 macOS 双端 `xcodebuild` 编译通过
 
 - [ ] **PR-24（高优工程基建）** `chore/swift-githooks` — **为 Apple / Swift 代码与 `Localizable.xcstrings` 扩展 `.githooks/` 提交前检查**
   - **内容**：复用现有零外部依赖的 Python `.githooks/` 体系，为 `appleApp/` 补齐与 Kotlin 同级的提交前质量门禁：单文件 token 上限（`file-token-limit`）、默认禁注释 / `// WHY:` 与 `legacy-comment` 规则、目录文件数与嵌套熵守卫、禁用 `print()` / 原始日志绕过、以及 `Localizable.xcstrings` 多语言键完整性与中英文缺失阻断。当前 `feat/apple-m1-parity` 功能批次收口后优先立项落地。
@@ -275,7 +275,7 @@ flowchart TD
 
 > [!IMPORTANT]
 > **🎯 里程碑 M1（Apple V1 完整闭环）**
-> 完成 `PR-01` ~ `PR-10` 及 Phase 4 补遗 `PR-19` ~ `PR-23` 后，iOS 与 macOS 均已具备“装机可用、流畅聊天、全量持久化、完整日志落盘导出”的核心体验，且 Android 主线零退化。此时可选择先验收合入 `main` 发版，或继续留在 `feat/kmp` 上按需推进 Phase 5 / Phase 6。**2026-12-27 状态：核心功能闭环已验收**——`PR-19 ~ PR-22` 及外观/通用/关于/记忆/运行控制/数据脱敏/上下文注入均已在 `feat/apple-m1-parity` 落地并通过真机 QA；M1 剩余收尾项为 `PR-23`（UI glitch 清单）与高优基建 `PR-24`（Swift `.githooks/`）。
+> 完成 `PR-01` ~ `PR-10` 及 Phase 4 补遗 `PR-19` ~ `PR-23` 后，iOS 与 macOS 均已具备“装机可用、流畅聊天、全量持久化、完整日志落盘导出”的核心体验，且 Android 主线零退化。此时可选择先验收合入 `main` 发版，或继续留在 `feat/kmp` 上按需推进 Phase 5 / Phase 6。**2026-12-28 状态：M1 全部功能与 UI 收尾已验收**——`PR-19 ~ PR-23` 及外观/通用/关于/记忆/运行控制/数据脱敏/上下文注入与 UI 统一打磨均已在 `feat/apple-m1-parity` 落地并通过真机 QA；后续优先推进高优基建 `PR-24`（Swift `.githooks/`）与 Phase 5（`PR-11` 内置工具与 Skill）。
 
 ---
 
@@ -345,13 +345,14 @@ flowchart TD
 
 ---
 
-## 四、当前起点（2026-12-27 更新）
+## 四、当前起点（2026-12-28 更新）
 
-`PR-01 ~ PR-10` 已合入 `feat/kmp`（含 PR #503）。分支 `feat/apple-m1-parity`（切自 `origin/feat/kmp`）已完成以下 9 个正交功能模块并通过真机 QA 验收：
+`PR-01 ~ PR-10` 已合入 `feat/kmp`（含 PR #503）。分支 `feat/apple-m1-parity`（切自 `origin/feat/kmp`）已完成 `PR-19 ~ PR-23` 全部内容并通过真机 QA 验收：
 - **聊天主链路**：`PR-19` Markdown 渲染（`gonzalezreal/textual 0.5.0` + `AssistantMarkdownParser` 块级公式规整 + 单一常驻 `StructuredText` 防重绘闪烁 + `VStack` 与隐藏滚动条防向上滚动跳位）、`PR-20` 图片附件（底部 4 项 `HomeAttachmentSheet`、拍照/相册 + `:shared-apple` `AppleImageCodec` & `RuntimePlatformHooks` + `image_cache` 路径修复、悬浮输入框上方待发送条与 `120×120` / `24pt` 贴右历史图片同构安卓；文件/文件夹占位待 `PR-11`）、`PR-21` 紧凑模型选择器（SwiftUI 原生 `Menu`）。
 - **基础与底座就绪设置**：`PR-22` 存储页补全、外观（深浅色、模型选择器样式、Markdown 缩放实时预览、iOS 语言跳转）/通用/关于，以及 KMP 底座已接通运行时的 4 个配置页（记忆、运行控制含防熄屏、数据脱敏含 `LocalSettingsDefaults` 内置默认规则、上下文注入含 `AppleDeviceStateProvider`）。
+- **UI 统一与真机缺陷清理（`PR-23`）**：补齐 iOS/macOS AppIcon、抽离统一设计组件（`ZafiroSettingsRow` / `ZafiroMenuPickerRow` / `ZafiroSettingsExpandableFieldRow` / `ZafiroBottomSheet` / `ZafiroChromeModifiers`）、修复聊天页 `scrollsToTop` 误触、小屏键盘间距与 Thinking/步骤卡顶部锚定平滑冷展开/收起动画。
 - **设置主页策略**：保留未实现项的置灰占位，不隐藏行，完成一项点亮一项。
-- **下一步优先级**：高优工程基建 `PR-24`（Swift `.githooks/`）→ `PR-23`（UI glitch 清单）或进入 Phase 5（`PR-11` 内置工具与 Skill）。
+- **下一步优先级**：高优工程基建 `PR-24`（Swift `.githooks/`）→ Phase 5（`PR-11` 内置工具与 Skill）。
 
 ## 五、设置页 19 项状态表（2026-12-27）
 

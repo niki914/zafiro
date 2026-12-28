@@ -55,7 +55,7 @@ struct LogDetailView: View {
                         }
                         .padding(16)
                     }
-                    .modifier(LogDetailSoftTopScrollEdgeModifier())
+                    .zafiroSoftTopScrollEdge()
                 }
             } else {
                 ContentUnavailableView {
@@ -69,7 +69,7 @@ struct LogDetailView: View {
         #endif
         .sensoryFeedback(.impact(weight: .light), trigger: copyFeedbackCount)
         .toolbar {
-            ToolbarItem(placement: trailingToolbarPlacement) {
+            ToolbarItem(placement: ZafiroToolbarPlacement.trailing) {
                 Menu {
                     Button {
                         copyFeedbackCount += 1
@@ -106,24 +106,6 @@ struct LogDetailView: View {
         }
         .onDisappear {
             store.send(.clearDetail)
-        }
-    }
-
-    private var trailingToolbarPlacement: ToolbarItemPlacement {
-        #if os(iOS)
-        .topBarTrailing
-        #else
-        .primaryAction
-        #endif
-    }
-}
-
-private struct LogDetailSoftTopScrollEdgeModifier: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, macOS 26.0, *) {
-            content.scrollEdgeEffectStyle(.soft, for: .top)
-        } else {
-            content
         }
     }
 }
