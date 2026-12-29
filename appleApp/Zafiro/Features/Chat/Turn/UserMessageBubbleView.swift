@@ -44,8 +44,8 @@ struct UserMessageBubbleView: View {
 
     private var bubbleColor: Color {
         colorScheme == .dark
-            ? Color(red: 10.0 / 255.0, green: 132.0 / 255.0, blue: 1.0) // #0A84FF
-            : Color(red: 0.0, green: 122.0 / 255.0, blue: 1.0)         // #007AFF
+            ? Color(red: 10.0 / 255.0, green: 132.0 / 255.0, blue: 1.0)
+            : Color(red: 0.0, green: 122.0 / 255.0, blue: 1.0)
     }
 
     private var hasTail: Bool {

@@ -2,7 +2,6 @@ import Foundation
 import Observation
 @preconcurrency import ZafiroCore
 
-/// Wire values mirror Kotlin `RepetitionSensitivity` in `store/.../settings/model/RepetitionSensitivity.kt`.
 enum RepetitionSensitivityOption: String, CaseIterable, Identifiable, Sendable {
     case off = "off"
     case relaxed = "relaxed"

@@ -122,7 +122,6 @@ struct NativeSearchBar: UIViewRepresentable {
             guard !isUpdatingFromSwiftUI, !isHandlingCancel else { return }
             let currentText = searchBar.text ?? ""
             guard currentText.isEmpty else {
-                // Keep search mode and Cancel visible so users can browse results or dismiss the keyboard without wiping the query.
                 let shouldAnimate = searchBar.window != nil && !UIAccessibility.isReduceMotionEnabled
                 if !searchBar.showsCancelButton {
                     searchBar.setShowsCancelButton(true, animated: shouldAnimate)

@@ -99,7 +99,6 @@ struct AssistantMarkdownView: View {
     }
 }
 
-/// Leading + trailing throttler that coalesces rapid streaming token deltas (~70ms window).
 @MainActor
 private final class MarkdownStreamThrottler {
     private static let intervalSeconds: TimeInterval = 0.07
