@@ -317,5 +317,242 @@ class CheckUiLanguageRegistrationTest(unittest.TestCase):
         self.assertEqual(len(findings), 0)
 
 
+class XcstringsAlignmentTest(unittest.TestCase):
+    PATH = "appleApp/Zafiro/Resources/Localizable.xcstrings"
+
+    def _run(self, payload):
+        import json
+        from checks.strings_rules import check_xcstrings_file
+
+        content = payload if isinstance(payload, str) else json.dumps(payload)
+        return check_xcstrings_file(self.PATH, content)
+
+    def test_valid_catalog_passes(self):
+        data = {
+            "sourceLanguage": "en",
+            "strings": {
+                "greeting": {
+                    "localizations": {
+                        "en": {"stringUnit": {"state": "translated", "value": "Hello %1$@ (%2$lld) — 50% off 100%%"}},
+                        "zh-Hans": {"stringUnit": {"state": "translated", "value": "%2$lld 人向 %1$@ 打招呼 — 100%%"}},
+                    }
+                },
+                "skip.me": {
+                    "shouldTranslate": False,
+                    "extractionState": "stale",
+                },
+            },
+        }
+        self.assertEqual(self._run(data), [])
+
+    def test_invalid_json_and_bad_structure_blocked(self):
+        self.assertTrue(self._run("{bad json"))
+        self.assertTrue(self._run(["not", "dict"]))
+        self.assertTrue(self._run({"sourceLanguage": "en"}))
+
+    def test_missing_locale_and_states_and_stale_and_empty_blocked(self):
+        data = {
+            "sourceLanguage": "en",
+            "strings": {
+                "a": {
+                    "extractionState": "stale",
+                    "localizations": {
+                        "en": {"stringUnit": {"state": "translated", "value": "A"}},
+                        "zh-Hans": {"stringUnit": {"state": "translated", "value": "甲"}},
+                    },
+                },
+                "b": {
+                    "localizations": {
+                        "en": {"stringUnit": {"state": "translated", "value": "B"}},
+                    },
+                },
+                "c": {
+                    "localizations": {
+                        "en": {"stringUnit": {"state": "new", "value": "C"}},
+                        "zh-Hans": {"stringUnit": {"state": "needs_review", "value": ""}},
+                    },
+                },
+            },
+        }
+        msgs = [f.message for f in self._run(data)]
+        self.assertTrue(any("extractionState" in m and "[a]" in m for m in msgs))
+        self.assertTrue(any("缺少语种 [zh-Hans]" in m and "[b]" in m for m in msgs))
+        self.assertTrue(any("'new'" in m and "[c]" in m for m in msgs))
+        self.assertTrue(any("'needs_review'" in m and "[c]" in m for m in msgs))
+        self.assertTrue(any("译文为空" in m and "[c]" in m for m in msgs))
+
+    def test_format_specifier_mismatch_blocked(self):
+        data = {
+            "sourceLanguage": "en",
+            "strings": {
+                "items": {
+                    "localizations": {
+                        "en": {"stringUnit": {"state": "translated", "value": "%lld items for %.2f"}},
+                        "zh-Hans": {"stringUnit": {"state": "translated", "value": "%d 个项目 %f"}},
+                    }
+                }
+            },
+        }
+        findings = self._run(data)
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].rule, "xcstrings-alignment")
+        self.assertIn("格式占位符不一致", findings[0].message)
+
+    def test_variations_plural_supported(self):
+        valid = {
+            "sourceLanguage": "en",
+            "strings": {
+                "count": {
+                    "localizations": {
+                        "en": {
+                            "variations": {
+                                "plural": {
+                                    "one": {"stringUnit": {"state": "translated", "value": "1 item"}},
+                                    "other": {"stringUnit": {"state": "translated", "value": "%lld items"}},
+                                }
+                            }
+                        },
+                        "zh-Hans": {
+                            "variations": {
+                                "plural": {
+                                    "other": {"stringUnit": {"state": "translated", "value": "%lld 项"}},
+                                }
+                            }
+                        },
+                    }
+                }
+            },
+        }
+        self.assertEqual(self._run(valid), [])
+
+        invalid = {
+            "sourceLanguage": "en",
+            "strings": {
+                "count": {
+                    "localizations": {
+                        "en": {
+                            "variations": {
+                                "plural": {
+                                    "one": {"stringUnit": {"state": "translated", "value": "1 item"}},
+                                    "other": {"stringUnit": {"state": "translated", "value": "%lld items"}},
+                                }
+                            }
+                        },
+                        "zh-Hans": {
+                            "variations": {
+                                "plural": {
+                                    "other": {"stringUnit": {"state": "translated", "value": "多项"}},
+                                }
+                            }
+                        },
+                    }
+                }
+            },
+        }
+        findings = self._run(invalid)
+        self.assertEqual(len(findings), 1)
+        self.assertIn("格式占位符不一致", findings[0].message)
+
+    def test_plural_other_fallback_for_flat_string_unit_and_extra_categories(self):
+        valid = {
+            "sourceLanguage": "en",
+            "strings": {
+                "count": {
+                    "localizations": {
+                        "en": {
+                            "variations": {
+                                "plural": {
+                                    "one": {"stringUnit": {"state": "translated", "value": "1 item"}},
+                                    "other": {"stringUnit": {"state": "translated", "value": "%lld items"}},
+                                }
+                            }
+                        },
+                        "zh-Hans": {"stringUnit": {"state": "translated", "value": "%lld 项"}},
+                        "ru": {
+                            "variations": {
+                                "plural": {
+                                    "few": {"stringUnit": {"state": "translated", "value": "%lld items"}},
+                                    "other": {"stringUnit": {"state": "translated", "value": "%lld items"}},
+                                }
+                            }
+                        },
+                    }
+                }
+            },
+        }
+        self.assertEqual(self._run(valid), [])
+
+        invalid = {
+            "sourceLanguage": "en",
+            "strings": {
+                "count": {
+                    "localizations": {
+                        "en": {
+                            "variations": {
+                                "plural": {
+                                    "one": {"stringUnit": {"state": "translated", "value": "1 item"}},
+                                    "other": {"stringUnit": {"state": "translated", "value": "%lld items"}},
+                                }
+                            }
+                        },
+                        "zh-Hans": {"stringUnit": {"state": "translated", "value": "多项"}},
+                    }
+                }
+            },
+        }
+        findings = self._run(invalid)
+        self.assertEqual(len(findings), 1)
+        self.assertIn("格式占位符不一致", findings[0].message)
+
+    def test_positional_swap_duplicate_and_substitution_tokens(self):
+        from checks.strings_rules import extract_printf_specifiers
+
+        self.assertEqual(extract_printf_specifiers("%#@files@"), {})
+        self.assertEqual(extract_printf_specifiers("%1$#@files@ and %2$@"), {2: "@"})
+
+        data = {
+            "sourceLanguage": "en",
+            "strings": {
+                "swap": {
+                    "localizations": {
+                        "en": {"stringUnit": {"state": "translated", "value": "%1$@ has %2$lld"}},
+                        "zh-Hans": {"stringUnit": {"state": "translated", "value": "%1$lld has %2$@"}},
+                    }
+                },
+                "dup": {
+                    "localizations": {
+                        "en": {"stringUnit": {"state": "translated", "value": "%1$lld of %2$lld"}},
+                        "zh-Hans": {"stringUnit": {"state": "translated", "value": "%1$lld / %1$lld"}},
+                    }
+                },
+                "subst_ok": {
+                    "localizations": {
+                        "en": {"stringUnit": {"state": "translated", "value": "%#@files@ selected"}},
+                        "zh-Hans": {"stringUnit": {"state": "translated", "value": "已选择 %#@files@"}},
+                    }
+                },
+                "subst_mismatch": {
+                    "localizations": {
+                        "en": {"stringUnit": {"state": "translated", "value": "%#@files@ selected"}},
+                        "zh-Hans": {"stringUnit": {"state": "translated", "value": "已选择 %@"}},
+                    }
+                },
+            },
+        }
+        msgs = [f.message for f in self._run(data)]
+        self.assertTrue(any("[swap]" in m for m in msgs))
+        self.assertTrue(any("[dup]" in m for m in msgs))
+        self.assertFalse(any("[subst_ok]" in m for m in msgs))
+        self.assertTrue(any("[subst_mismatch]" in m for m in msgs))
+
+    def test_xcstrings_path_filter_excludes_build_dirs(self):
+        from checks.strings_rules import is_xcstrings_path
+
+        self.assertTrue(is_xcstrings_path("appleApp/Zafiro/Resources/Localizable.xcstrings"))
+        self.assertFalse(is_xcstrings_path("appleApp/build/Localizable.xcstrings"))
+        self.assertFalse(is_xcstrings_path("appleApp/DerivedData/Localizable.xcstrings"))
+        self.assertFalse(is_xcstrings_path("appleApp/Zafiro/Resources/Info.plist"))
+
+
 if __name__ == "__main__":
     unittest.main()

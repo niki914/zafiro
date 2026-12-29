@@ -19,6 +19,7 @@ class CliResolutionTest(unittest.TestCase):
         self.assertIn("monitor-lock", rules)
         self.assertIn("file-token-limit", rules)
         self.assertIn("strings-alignment", rules)
+        self.assertIn("xcstrings-alignment", rules)
         self.assertIn("language-ui-registration", rules)
         self.assertIn("content-description-i18n", rules)
         self.assertIn("rounded-corner-shape", rules)
@@ -27,7 +28,7 @@ class CliResolutionTest(unittest.TestCase):
         self.assertIn("dir-file-count", rules)
         self.assertIn("dir-nesting-depth", rules)
         self.assertIn("module-file-count", rules)
-        self.assertEqual(len(rules), 22)
+        self.assertEqual(len(rules), 23)
 
     def test_category_filter_limits_rules(self):
         rules = resolve_active_rules(["ui"], None)
@@ -66,7 +67,12 @@ class CliResolutionTest(unittest.TestCase):
         i18n_rules = resolve_active_rules(["i18n"], None)
         self.assertEqual(
             i18n_rules,
-            {"strings-alignment", "content-description-i18n", "language-ui-registration"},
+            {
+                "strings-alignment",
+                "xcstrings-alignment",
+                "content-description-i18n",
+                "language-ui-registration",
+            },
         )
 
     def test_specific_rule_filter(self):
@@ -76,7 +82,15 @@ class CliResolutionTest(unittest.TestCase):
     def test_strings_wrapper_rules_resolve_both_alignment_and_verbose_ui(self):
         from check_strings import STRING_RULE_NAMES
         rules = resolve_active_rules(None, [",".join(STRING_RULE_NAMES)])
-        self.assertEqual(rules, {"strings-alignment", "verbose-ui", "language-ui-registration"})
+        self.assertEqual(
+            rules,
+            {
+                "strings-alignment",
+                "verbose-ui",
+                "language-ui-registration",
+                "xcstrings-alignment",
+            },
+        )
 
     def test_code_wrapper_rules_resolve_only_code_rules(self):
         from check import RULE_NAMES

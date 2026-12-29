@@ -15,6 +15,7 @@ from checks.tokens_rules import (
     EXCLUDE_PREFIXES,
     RULE_NAME,
     TARGET_SUFFIX,
+    TARGET_SUFFIXES,
     TOKEN_LIMIT,
     Violation,
     calculate_tokens,
@@ -101,7 +102,8 @@ def inspect_candidates(
         if size <= BYTE_LIMIT:
             continue
         head = content_getter(root, path)
-        if is_codegen_header(head) or is_ignored_file(head):
+        is_swift = path.replace("\\", "/").endswith(".swift")
+        if is_codegen_header(head) or (not is_swift and is_ignored_file(head)):
             skipped += 1
             continue
         tokens = calculate_tokens(size)
@@ -115,10 +117,19 @@ def main(argv: list[str] | None = None) -> int:
     args = list(argv) if argv is not None else sys.argv[1:]
     if "--stat" in args:
         from core.git import get_all_tracked_files, get_repo_root
-        from checks.tokens_rules import check_token_limits, print_stat as tokens_print_stat, TARGET_SUFFIX, EXCLUDE_PREFIXES
+        from checks.tokens_rules import (
+            EXCLUDE_PREFIXES,
+            TARGET_SUFFIXES,
+            print_stat as tokens_print_stat,
+        )
         root = get_repo_root()
         if root:
-            all_kt = get_all_tracked_files(root, TARGET_SUFFIX, EXCLUDE_PREFIXES)
+            all_files = get_all_tracked_files(
+                root,
+                TARGET_SUFFIXES,
+                EXCLUDE_PREFIXES,
+                path_filter=lambda p: p.endswith(TARGET_SUFFIXES) and not is_excluded_prefix(p),
+            )
             def fs_size(p: str) -> int:
                 try:
                     return Path(root, p).stat().st_size
@@ -130,8 +141,8 @@ def main(argv: list[str] | None = None) -> int:
                         return "".join([f.readline() for _ in range(20)])
                 except OSError:
                     return ""
-            violations, _ = inspect_candidates(root, all_kt, lambda r, p: fs_size(p), lambda r, p: fs_content(p))
-            return tokens_print_stat(violations, len(all_kt))
+            violations, _ = inspect_candidates(root, all_files, lambda r, p: fs_size(p), lambda r, p: fs_content(p))
+            return tokens_print_stat(violations, len(all_files))
 
     if not any(a in ("--category", "-c", "--rule", "-r") for a in args):
         args = ["--rule", RULE_NAME, *args]

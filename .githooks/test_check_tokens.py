@@ -29,7 +29,7 @@ class TokenCalculationBoundaryTest(unittest.TestCase):
 
 class CodegenFilteringTest(unittest.TestCase):
     def test_excluded_prefixes_recognized(self):
-        self.assertTrue(is_excluded_prefix("libs/okia/RealAgentLoop.kt"))
+        self.assertTrue(is_excluded_prefix("libs/libterm/RealAgentLoop.kt"))
         self.assertTrue(is_excluded_prefix("build/generated/source/Foo.kt"))
         self.assertFalse(is_excluded_prefix("app/src/main/java/Foo.kt"))
 
@@ -74,7 +74,7 @@ class InspectCandidatesFlowTest(unittest.TestCase):
             "app/HugeIgnored.kt": 30000,
             "app/HugeBinding.kt": 30000,
             "app/HugeGeneratedHeader.kt": 30000,
-            "libs/ThirdPartyHuge.kt": 40000,
+            "libs/shizuku/ThirdPartyHuge.kt": 40000,
         }
 
         files_content = {
@@ -83,7 +83,7 @@ class InspectCandidatesFlowTest(unittest.TestCase):
             "app/HugeIgnored.kt": "// githooks:ignore-file file-token-limit\nclass HugeIgnored",
             "app/HugeBinding.kt": "class HugeBinding",
             "app/HugeGeneratedHeader.kt": "// @generated\nclass HugeGenerated",
-            "libs/ThirdPartyHuge.kt": "class ThirdParty",
+            "libs/shizuku/ThirdPartyHuge.kt": "class ThirdParty",
         }
 
         violations, skipped = inspect_candidates(

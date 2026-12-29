@@ -28,7 +28,7 @@ git config core.hooksPath .githooks
 
 ## 规则分类全集 (Taxonomy)
 
-全体系规则按领域关注点划分为五大类，共 22 条规则：
+全体系规则按领域关注点划分为五大类，共 23 条规则：
 
 ```
                        ┌── Concurrency (monitor-lock)
@@ -46,6 +46,7 @@ git config core.hooksPath .githooks
                        └── Inline Fully Qualified Names (inline-fqn)
 
     4. i18n ───────────┬── Strings Alignment (strings-alignment 键集合一致性)
+                       ├── Xcode String Catalog (xcstrings-alignment 完整性与占位符一致性)
                        ├── Language UI Registration (language-ui-registration 语种注册同步)
                        └── ContentDescription I18n (content-description-i18n 禁多语言资源)
 
@@ -58,28 +59,29 @@ git config core.hooksPath .githooks
 
 | 领域分类 (`--category`) | 规则 ID | 级别 | 核心要求与修复建议 |
 | :--- | :--- | :--- | :--- |
-| **`safety`** (安全规范) | `monitor-lock` | **阻断** | 禁止使用 `synchronized(...)` / `@Synchronized`，改用 `Mutex` 或协程 |
+| **`safety`** (安全规范) | `monitor-lock` | **阻断** | Kotlin 禁止 `synchronized` / `@Synchronized`；Swift 禁止 `NSLock` / `NSRecursiveLock` / `os_unfair_lock` / `OSAllocatedUnfairLock` / `objc_sync_enter` / `objc_sync_exit` / `DispatchSemaphore` / `DispatchQueue.*.sync`（不拦 `@unchecked Sendable`） |
 | | `uncancellable-run-catching` | **阻断** | 禁止调用标准库 `runCatching` / `mapCatching`（会生吞取消），一律改用 `runCatchingCancellable` |
 | | `run-catching-require-service` | **阻断** | 禁止使用 `runCatching` 包裹 `requireService`，可选服务统一改用 `findService<T>()` |
 | | `ctor-service-default` | 警告 | 构造器参数默认值里不要调用 `requireService/findService`，改在成员 getter 或函数体内调用 |
 | | `eager-service-member` | 警告 | 类成员属性不要在构造期急切调用 `requireService/findService`，改用 `get()` 惰性属性 |
 | | `bare-catch` | 警告 | 不写裸 `catch (e: Throwable)` / `catch (e: Exception)`，改用 `runCatchingCancellable` / `tryOrNull` 或捕获具体受检异常 |
-| | `log-api` | **阻断** | 禁止使用 `android.util.Log`、`println` / `print` / `System.out`，一律走 `com.niki914.logging.Logger` |
+| | `log-api` | **阻断** | Kotlin 禁止 `android.util.Log` / `println` / `print` / `System.out`；Swift 禁止 `print` / `debugPrint` / `dump` / `NSLog` / `os_log` / `os.Logger` / `import OSLog` / `import os.log` |
 | | `log-tag` | 警告 | 日志 TAG 必须以 `niki914_zafiro_<ClassName>` 开头 |
 | **`ui`** (界面与文案) | `rounded-corner-shape` | **阻断** | 禁止使用原生 `RoundedCornerShape`，项目要求统一使用 G2 连续圆角（`G2FieldShape` / `G2CardShape` / `G2BubbleShape`） |
 | | `settings-item-divider` | **阻断** | 禁止 `app/src/main` 业务页手写 `SettingsItemDivider`。设置行改用 `SettingsConnectedGroup`。`ui-kit`、`preview/` 和 `*Preview.kt` 不在范围内 |
 | | `verbose-ui` | 警告 | 检测中文 UI 文案中的分号与解释性括号。文案必须简洁专业、拒绝话痨：去掉多余括号解释，分号精简为短句或改用换行 |
-| **`hygiene`** (代码整洁) | `no-comment` | **阻断** | 默认禁止 `.kt`/`.kts`/`.py`/`.sh`/`pre-commit` 的注释、KDoc 与 Python docstring；非显而易见的外部约束/不变量用 `// WHY:` 或 `# WHY:`，工具豁免用 `githooks:ignore` / `ktlint` / `noinspection` / `noqa` / `type: ignore` / `pragma:` |
+| **`hygiene`** (代码整洁) | `no-comment` | **阻断** | 默认禁止 `.kt`/`.kts`/`.swift`/`.py`/`.sh`/`pre-commit` 的注释、KDoc、Swift `///` / `// MARK:` 与 Python docstring；非显而易见的外部约束/不变量用 `// WHY:` 或 `# WHY:`，工具豁免用 `githooks:ignore` / `ktlint` / `noinspection` / `noqa` / `type: ignore` / `pragma:` |
 | | `legacy-comment` | 警告 | 注释只描述代码**现在**是什么样，不描述“曾经/不再/修复了什么”（`WHY:` 内同样受检） |
-| | `inline-fqn` | 警告 | 用到的类要 `import`，不内联写全限定名（同名类刻意消歧义除外） |
+| | `inline-fqn` | 警告 | 用到的类/类型要 `import`，不内联写全限定名（Swift 拦截 `SwiftUI.`、`Foundation.`、`UIKit.`、`AppKit.`、`Combine.`、`ZafiroCore.`、`Observation.`、`CoreGraphics.`、`UniformTypeIdentifiers.`、`OSLog.`，放行 `Swift.`） |
 | **`i18n`** (多语言资源) | `strings-alignment` | **阻断** | 以 `values/strings.xml` 为唯一锚点，所有支持语种严格对齐键集合，缺失或多出未定义 Key 均阻断 |
+| | `xcstrings-alignment` | **阻断** | 校验 `*.xcstrings`（排除 `appleApp/build/`）JSON 结构、语种覆盖、`translated` 状态、非空译文、无 `stale` 条目及 printf 占位符一致性（支持 `variations`，跳过 `shouldTranslate: false`，不适用 `verbose-ui`） |
 | | `language-ui-registration` | **阻断** | 多语言资源目录与 `ThemeSettingsContent.kt` 语言选项保持双向同步 |
 | | `content-description-i18n` | **阻断** | 禁止 `contentDescription` 适配多语言资源（如 `stringResource`）或非英文文案，统一使用纯英文硬编码或 null |
-| **`architecture`** (工程架构) | `file-token-limit` | **阻断** | 限制单文件上限为 5,000 Tokens（20,000 字节），防止大文件导致 AI Agent 注意力衰减与合并冲突 |
+| **`architecture`** (工程架构) | `file-token-limit` | **阻断** | 限制 `.kt` / `.swift` 单文件上限为 5,000 Tokens（20,000 字节），排除 `appleApp/build/` 与代码生成文件；Swift 文件禁止使用 `githooks:ignore-file` 豁免，必须拆分为更小文件 |
 | | `store-backup-pairing` | **阻断** | 新增持久化 `StoreDescriptor` 时需在 `BackupStore` 声明备份映射或显式豁免 |
-| | `dir-file-count` | 警告 | 单目录源文件数上限 12 个（staged / worktree 仅检查新增/重命名触及目录） |
-| | `dir-nesting-depth` | 警告 | 源码目录相对基础包嵌套上限 4 层 |
-| | `module-file-count` | 警告 | 单模块源集文件数上限 80 个 |
+| | `dir-file-count` | 警告 | 单目录源文件数上限 12 个（覆盖 Android 源集与 `appleApp/Zafiro/`，staged / worktree 仅检查新增/重命名触及目录） |
+| | `dir-nesting-depth` | 警告 | 源码目录相对基础包（或 `appleApp/Zafiro/`）嵌套上限 4 层 |
+| | `module-file-count` | 警告 | 单 Kotlin 模块源集文件数上限 80 个（`appleApp/Zafiro/` 单目标跳过该检查） |
 
 ---
 
@@ -87,13 +89,13 @@ git config core.hooksPath .githooks
 
 确有必要放行时，无需关停检查，在源码中添加放行标记即可：
 
-### 1. 代码放行 (`.kt` / `.kts` / `.py` / `.sh`)
+### 1. 代码放行 (`.kt` / `.kts` / `.swift` / `.py` / `.sh`)
 
 ```kotlin
 // 行级放行：写在违规行的同一行，或紧贴其上的上一行（Python/Shell 使用 # githooks:ignore）
 synchronized(lock) { swap() } // githooks:ignore monitor-lock 需要与回调原子交换
 
-// 文件级放行：写在文件任意位置（推荐首部）
+// 文件级放行：写在文件任意位置（推荐首部；Swift 文件禁止豁免 file-token-limit）
 // githooks:ignore-file monitor-lock
 // githooks:ignore-file file-token-limit
 ```
@@ -170,9 +172,9 @@ python3 .githooks/test_check_tokens.py                          # 历史单测�
 │   ├── models.py               # Rule, Finding, Severity, Category 基础模型
 │   └── reporter.py             # 终端格式化、自适应列宽动态统计表
 ├── checks/                     # 各分类规则执行器
-│   ├── code_rules.py           # 13 条 Kotlin 代码规范与注释检查
-│   ├── dir_rules.py            # 目录文件数、包嵌套深度与模块体量检查
-│   ├── strings_rules.py        # 多语言 XML 严格对齐与 UI 文案话痨检查
+│   ├── code_rules.py           # 15 条 Kotlin / Swift / 脚本代码规范与注释检查
+│   ├── dir_rules.py            # 目录文件数、嵌套深度与 Kotlin 模块体量检查
+│   ├── strings_rules.py        # Android XML / Xcode .xcstrings 对齐与 UI 文案话痨检查
 │   └── tokens_rules.py         # 5,000 Tokens 单文件上限与拆分建议
 └── tests/                      # 纯函数单元测试集
     ├── test_cli.py

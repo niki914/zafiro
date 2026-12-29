@@ -23,17 +23,21 @@ from checks.strings_rules import (
     LANGUAGE_UI_RULE,
     STRINGS_PATTERN,
     THEME_SETTINGS_PATH,
+    XCSTRINGS_ALIGNMENT_RULE,
     check_res_dir,
     check_ui_language_registration,
+    check_xcstrings_file,
     discover_locale_files,
     get_effective_locales,
+    is_xcstrings_path,
     reports_to_check_result,
 )
 from checks.tokens_rules import (
     EXCLUDE_PREFIXES as TOKEN_EXCLUDE_PREFIXES,
-    TARGET_SUFFIX as TOKEN_SUFFIX,
+    TARGET_SUFFIXES as TOKEN_SUFFIXES,
     check_token_limits,
     format_splitting_recipes,
+    is_excluded_prefix as is_token_excluded_prefix,
 )
 from core.git import (
     collect_repo_tree_state,
@@ -47,6 +51,7 @@ from core.git import (
     get_worktree_line_candidates,
     git_exec,
     parse_name_status,
+    path_in_scope,
 )
 from core.models import Category, CheckResult, Finding, Severity
 from core.reporter import print_findings, print_rules_catalog, print_stat
@@ -89,6 +94,7 @@ def run_checks(
         r in ("strings-alignment", "verbose-ui", "language-ui-registration")
         for r in active_rules
     )
+    need_xcstrings = XCSTRINGS_ALIGNMENT_RULE.name in active_rules
 
     if need_code or need_tokens:
         if mode == "all":
@@ -103,12 +109,18 @@ def run_checks(
                 if need_code
                 else []
             )
-            all_kt_files = (
-                [p for p in all_code_files if p.endswith(KT_SUFFIX)]
+            all_token_files = (
+                [p for p in all_code_files if p.endswith(TOKEN_SUFFIXES)]
                 if need_code
-                else get_all_tracked_files(root, KT_SUFFIX, CODE_EXCLUDE_PREFIXES, scope)
+                else get_all_tracked_files(
+                    root,
+                    TOKEN_SUFFIXES,
+                    TOKEN_EXCLUDE_PREFIXES,
+                    scope,
+                    path_filter=lambda p: p.endswith(TOKEN_SUFFIXES) and not is_token_excluded_prefix(p),
+                )
             )
-            scanned_count += len(all_code_files) if need_code else len(all_kt_files)
+            scanned_count += len(all_code_files) if need_code else len(all_token_files)
 
             if need_code:
                 files_content: dict[str, str] = {}
@@ -139,7 +151,7 @@ def run_checks(
                     except OSError:
                         return ""
 
-                token_res = check_token_limits(all_kt_files, fs_size, fs_content, active_rules)
+                token_res = check_token_limits(all_token_files, fs_size, fs_content, active_rules)
                 all_findings.extend(token_res.findings)
                 total_ignored += token_res.ignored
 
@@ -173,15 +185,18 @@ def run_checks(
                     root,
                     "-c", "core.quotePath=false",
                     "diff", "HEAD", "--name-only", "--diff-filter=ACMR",
-                    "--", f"*{TOKEN_SUFFIX}",
+                    "--", *[f"*{s}" for s in TOKEN_SUFFIXES],
                 )
                 diff_paths = [
                     p.strip()
                     for p in (res.stdout.splitlines() if isinstance(res.stdout, str) else [])
-                    if p.strip()
+                    if p.strip() and not is_token_excluded_prefix(p.strip())
                 ]
                 untracked_paths = get_untracked_files(
-                    root, TOKEN_SUFFIX, TOKEN_EXCLUDE_PREFIXES
+                    root,
+                    TOKEN_SUFFIXES,
+                    TOKEN_EXCLUDE_PREFIXES,
+                    path_filter=lambda p: p.endswith(TOKEN_SUFFIXES) and not is_token_excluded_prefix(p),
                 )
                 candidate_paths = sorted(set(diff_paths) | set(untracked_paths))
 
@@ -228,12 +243,12 @@ def run_checks(
                     root,
                     "-c", "core.quotePath=false",
                     "diff", "--cached", "--name-only", "--diff-filter=ACMR",
-                    "--", f"*{TOKEN_SUFFIX}",
+                    "--", *[f"*{s}" for s in TOKEN_SUFFIXES],
                 )
                 candidate_paths = [
                     p.strip()
                     for p in (res.stdout.splitlines() if isinstance(res.stdout, str) else [])
-                    if p.strip()
+                    if p.strip() and not is_token_excluded_prefix(p.strip())
                 ]
 
                 def stg_size(p: str) -> int:
@@ -258,7 +273,7 @@ def run_checks(
             for p in Path(root).glob("**/res/values/strings.xml"):
                 try:
                     rel = p.relative_to(Path(root)).as_posix()
-                    if scope and not any(rel.startswith(s) for s in scope):
+                    if not path_in_scope(rel, scope):
                         continue
                     m = STRINGS_PATTERN.match(rel)
                     if m:
@@ -390,6 +405,71 @@ def run_checks(
         if strings_res.notices:
             notices.extend(strings_res.notices)
 
+    if need_xcstrings:
+        xcstrings_paths: list[str] = []
+        xcstrings_contents: dict[str, str] = {}
+
+        if mode == "all":
+            xcstrings_paths = get_all_tracked_files(
+                root,
+                target_suffix=".xcstrings",
+                exclude_prefixes=(),
+                scope=scope,
+                path_filter=is_xcstrings_path,
+            )
+            for p in xcstrings_paths:
+                try:
+                    xcstrings_contents[p] = Path(root, p).read_text(encoding="utf-8", errors="replace")
+                except OSError:
+                    continue
+        elif mode == "worktree":
+            staged_diff = git_exec(
+                root, "-c", "core.quotePath=false", "diff", "--cached", "--name-status", "-z"
+            ).stdout
+            unstaged_diff = git_exec(
+                root, "-c", "core.quotePath=false", "diff", "--name-status", "-z"
+            ).stdout
+            untracked_out = git_exec(
+                root, "-c", "core.quotePath=false", "ls-files", "--others", "--exclude-standard", "-z"
+            ).stdout
+            entries = parse_name_status(staged_diff) + parse_name_status(unstaged_diff)
+            for p in (untracked_out.split("\0") if isinstance(untracked_out, str) else []):
+                if p:
+                    entries.append(("A", p))
+            seen: set[str] = set()
+            for status, path in entries:
+                if status.startswith("D") or not is_xcstrings_path(path) or path in seen:
+                    continue
+                seen.add(path)
+                file_path = Path(root, path)
+                if not file_path.is_file():
+                    continue
+                try:
+                    xcstrings_contents[path] = file_path.read_text(encoding="utf-8", errors="replace")
+                    xcstrings_paths.append(path)
+                except OSError:
+                    continue
+        else:
+            raw_diff = git_exec(
+                root, "-c", "core.quotePath=false", "diff", "--cached", "--name-status", "-z"
+            ).stdout
+            entries = parse_name_status(raw_diff)
+            seen = set()
+            for status, path in entries:
+                if status.startswith("D") or not is_xcstrings_path(path) or path in seen:
+                    continue
+                seen.add(path)
+                content = get_staged_content(root, path)
+                if content is not None:
+                    xcstrings_contents[path] = content
+                    xcstrings_paths.append(path)
+
+        scanned_count += len(xcstrings_paths)
+        for p in sorted(xcstrings_paths):
+            content = xcstrings_contents.get(p)
+            if content is not None:
+                all_findings.extend(check_xcstrings_file(p, content))
+
     if need_dir:
         all_paths, added_paths = collect_repo_tree_state(root, mode)
         dir_res = check_directory_layout(
@@ -399,7 +479,7 @@ def run_checks(
             scope=scope if mode == "all" else None,
         )
         all_findings.extend(dir_res.findings)
-        if not (need_code or need_tokens or need_strings):
+        if not (need_code or need_tokens or need_strings or need_xcstrings):
             scanned_count += dir_res.scanned_count
 
     return CheckResult(
