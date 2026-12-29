@@ -208,34 +208,46 @@ enum ChatConversationMapper {
                     )
                 case .tool(let toolBlock):
                     let invocation = toolBlock.invocation
+                    let resolvedBlockId = toolBlock.id.isEmpty ? fallbackId : toolBlock.id
                     let state: ChatToolState
                     let resultText: String?
                     let failedReason: String?
+                    let images: [ChatImageAttachment]
                     if let outcome = toolBlock.outcome {
                         switch onEnum(of: outcome) {
                         case .succeeded(let succeeded):
                             state = .succeeded
                             resultText = succeeded.resultText
                             failedReason = nil
+                            images = succeeded.images.enumerated().map { imageIndex, image in
+                                ChatImageAttachment(
+                                    id: "\(resolvedBlockId):img:\(imageIndex):\(image.path)",
+                                    path: image.path,
+                                    mimeType: image.mimeType
+                                )
+                            }
                         case .failed(let failed):
                             state = .failed
                             resultText = failed.resultText
                             failedReason = failed.message
+                            images = []
                         }
                     } else {
                         state = .running
                         resultText = nil
                         failedReason = nil
+                        images = []
                     }
                     let displayLabel = invocation.label.trimmingCharacters(in: .whitespacesAndNewlines)
                     return .tool(
-                        id: toolBlock.id.isEmpty ? fallbackId : toolBlock.id,
+                        id: resolvedBlockId,
                         name: invocation.name,
                         label: displayLabel.isEmpty ? invocation.name : displayLabel,
                         state: state,
                         argumentsJson: invocation.argumentsJson,
                         resultText: resultText,
-                        failedReason: failedReason
+                        failedReason: failedReason,
+                        images: images
                     )
                 case .failure(let failureBlock):
                     let display = mapError(

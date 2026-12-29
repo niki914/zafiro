@@ -21,12 +21,39 @@ interface CodeModeSessionHandle {
     suspend fun reset() {}
 }
 
+data class StoredImageFile(
+    val path: String,
+    val mimeType: String,
+    val width: Int,
+    val height: Int,
+    val bytes: Long,
+)
+
+enum class ImageFileIngestFailure {
+    FILE_NOT_FOUND,
+    EMPTY_CONTENT,
+    IMAGE_TOO_LARGE,
+    UNSUPPORTED_FORMAT,
+    DECODE_FAILED,
+    IO_FAILED,
+}
+
+sealed interface ImageFileIngestResult {
+    data class Success(val image: StoredImageFile) : ImageFileIngestResult
+    data class Failure(
+        val reason: ImageFileIngestFailure,
+        val detail: String = "",
+    ) : ImageFileIngestResult
+}
+
 interface RuntimePlatformHooks {
     val imageLoader: ImageLoader? get() = null
 
     suspend fun ensureImageSaver(): ImageSaver? = null
 
     suspend fun ingestUserImage(uriString: String): IngestedImage? = null
+
+    suspend fun ingestImageFile(path: String): ImageFileIngestResult? = null
 
     suspend fun sandboxPaths(): Set<String> = emptySet()
 

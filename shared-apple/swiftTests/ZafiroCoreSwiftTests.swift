@@ -19,7 +19,8 @@ struct ZafiroCoreSwiftTests {
             subsystem: "com.niki914.zafiro.swifttest",
             isDebug: true,
             maxLogBytesPerFile: 1024 * 1024,
-            maxRetainedLogFiles: 4
+            maxRetainedLogFiles: 4,
+            seedSkills: [:]
         )
     }
 

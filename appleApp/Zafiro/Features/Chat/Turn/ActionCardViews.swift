@@ -194,7 +194,7 @@ struct ActionHeaderView: View {
     let onCopyText: (String) -> Void
 
     private var titleColor: Color {
-        action.isExpanded ? Color.secondary : Color.secondary.opacity(0.72)
+        action.isExpanded ? Color.secondary : Color.secondary.opacity(0.7)
     }
 
     private var iconDotFill: Color {
@@ -241,7 +241,7 @@ struct ActionHeaderView: View {
             }
 
             Text(resolvedTitle)
-                .font(.subheadline.weight(.medium))
+                .font(.system(size: 14, weight: .medium))
                 .foregroundStyle(titleColor)
                 .animation(reduceMotion ? nil : ActionRevealMotion.spring, value: action.isExpanded)
                 .lineLimit(1)
@@ -306,8 +306,12 @@ struct ActionHeaderView: View {
                         .controlSize(.mini)
                 } else {
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(titleColor.opacity(0.75))
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(titleColor.opacity(0.6))
+                        .frame(
+                            width: TurnLayoutDimensions.blockRowChevron,
+                            height: TurnLayoutDimensions.blockRowChevron
+                        )
                         .rotationEffect(.degrees(action.isExpanded ? 90 : 0))
                         .animation(reduceMotion ? nil : ActionRevealMotion.spring, value: action.isExpanded)
                 }
@@ -351,7 +355,7 @@ struct StandaloneActionCardView<Content: View>: View {
     }
 
     private var cornerRadius: CGFloat {
-        if isPressed && canToggle { return 28 }
+        if isPressed && canToggle { return 30 }
         return (action.isExpanded || action.nonCollapsible) ? 18 : 24
     }
 
@@ -375,23 +379,22 @@ struct StandaloneActionCardView<Content: View>: View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         let visualAnimation: Animation? = reduceMotion ? nil : ActionRevealMotion.spring
         let pressAnimation: Animation? = reduceMotion ? nil : ActionRevealMotion.press
+        let cardVerticalPad = TurnLayoutDimensions.blockContainerPadY
+        let collapsedFullTap = canToggle && !action.isExpanded
 
         VStack(alignment: .leading, spacing: 0) {
             if canToggle {
                 Button(action: onToggle) {
                     ActionHeaderView(action: action, onCopyText: onCopyText)
                         .padding(.horizontal, headerInset)
-                        .padding(.top, TurnLayoutDimensions.blockContainerPadY)
-                        .padding(.bottom, action.isExpanded ? 0 : TurnLayoutDimensions.blockContainerPadY)
                         .animation(visualAnimation, value: action.isExpanded)
+                        .padding(.vertical, collapsedFullTap ? cardVerticalPad : 0)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(ActionPressTrackingButtonStyle(isPressed: $isPressed))
             } else {
                 ActionHeaderView(action: action, onCopyText: onCopyText)
                     .padding(.horizontal, headerInset)
-                    .padding(.top, TurnLayoutDimensions.blockContainerPadY)
-                    .padding(.bottom, action.isExpanded ? 0 : TurnLayoutDimensions.blockContainerPadY)
                     .animation(visualAnimation, value: action.isExpanded)
             }
 
@@ -406,6 +409,7 @@ struct StandaloneActionCardView<Content: View>: View {
                 .padding(contentInsets)
             }
         }
+        .padding(.vertical, collapsedFullTap ? 0 : cardVerticalPad)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             shape
@@ -414,7 +418,7 @@ struct StandaloneActionCardView<Content: View>: View {
                 .animation(pressAnimation, value: isPressed)
         }
         .clipped()
-        .scaleEffect(isPressed && canToggle ? 0.98 : 1.0)
+        .scaleEffect(isPressed && canToggle ? 0.97 : 1.0)
         .animation(pressAnimation, value: isPressed)
     }
 }

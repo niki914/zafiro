@@ -7,6 +7,7 @@ struct WrappedStepsContainerView: View {
     let onToggleAction: (String, Bool) -> Void
     let onCopyText: (String) -> Void
     let onOpenPreview: (String, String) -> Void
+    let onSelectImage: (ChatImageAttachment) -> Void
 
     private var headerTitle: String {
         if isExpanded {
@@ -54,7 +55,8 @@ struct WrappedStepsContainerView: View {
                                 onToggleAction(step.key, !step.isExpanded)
                             },
                             onCopyText: onCopyText,
-                            onOpenPreview: onOpenPreview
+                            onOpenPreview: onOpenPreview,
+                            onSelectImage: onSelectImage
                         )
                     }
                 }
@@ -70,6 +72,7 @@ struct EmbeddedActionStepView: View {
     let onToggle: () -> Void
     let onCopyText: (String) -> Void
     let onOpenPreview: (String, String) -> Void
+    let onSelectImage: (ChatImageAttachment) -> Void
 
     private var horizontalBodyInset: CGFloat {
         if case .command = action.body {
@@ -100,7 +103,8 @@ struct EmbeddedActionStepView: View {
                     bodyModel: action.body,
                     titleKeyForPreview: action.titleKey ?? "chat.preview.user_message",
                     onCopyText: onCopyText,
-                    onOpenPreview: onOpenPreview
+                    onOpenPreview: onOpenPreview,
+                    onSelectImage: onSelectImage
                 )
                 .padding(.horizontal, horizontalBodyInset)
                 .padding(.top, 4)
@@ -116,6 +120,7 @@ struct ActionBodyView: View {
     let titleKeyForPreview: String
     let onCopyText: (String) -> Void
     let onOpenPreview: (String, String) -> Void
+    let onSelectImage: (ChatImageAttachment) -> Void
 
     var body: some View {
         switch bodyModel {
@@ -151,15 +156,21 @@ struct ActionBodyView: View {
                     color: .secondary,
                     autoScrollToEnd: false
                 )
-                .padding(.horizontal, TurnLayoutDimensions.commandPanelPadX)
-                .padding(.vertical, TurnLayoutDimensions.outputPadY)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.secondary.opacity(0.1), in: shape)
+                .background(Color.secondary.opacity(0.11), in: shape)
                 .contentShape(shape)
                 .onTapGesture {
                     onOpenPreview("chat.preview.user_message", text)
                 }
             }
+
+        case .imagePreview(let paths):
+            ImagePreviewBodyView(
+                paths: paths,
+                onSelectImage: onSelectImage
+            )
 
         case .simple(let isFailed, let isRunning, let reason):
             SimpleStatusBodyView(
@@ -228,6 +239,79 @@ private struct ThinkingBodyView: View {
     }
 }
 
+private struct ClampedResultTextLayout: Layout {
+    struct Cache {
+        var width: CGFloat?
+        var hasValidWidth: Bool = false
+        var naturalWidth: CGFloat = 0
+        var naturalHeight: CGFloat = 0
+    }
+
+    let maxHeight: CGFloat
+
+    func makeCache(subviews: Subviews) -> Cache {
+        Cache()
+    }
+
+    func updateCache(_ cache: inout Cache, subviews: Subviews) {
+        cache = Cache()
+    }
+
+    private func measureProbe(
+        _ probe: LayoutSubview,
+        proposedWidth: CGFloat?,
+        cache: inout Cache
+    ) -> CGSize {
+        if cache.hasValidWidth && cache.width == proposedWidth {
+            return CGSize(width: cache.naturalWidth, height: cache.naturalHeight)
+        }
+        let natural = probe.sizeThatFits(
+            ProposedViewSize(width: proposedWidth, height: nil)
+        )
+        cache.width = proposedWidth
+        cache.hasValidWidth = true
+        cache.naturalWidth = natural.width
+        cache.naturalHeight = natural.height
+        return natural
+    }
+
+    func sizeThatFits(
+        proposal: ProposedViewSize,
+        subviews: Subviews,
+        cache: inout Cache
+    ) -> CGSize {
+        guard let probe = subviews.first else {
+            return .zero
+        }
+        let natural = measureProbe(probe, proposedWidth: proposal.width, cache: &cache)
+        return CGSize(
+            width: proposal.width ?? natural.width,
+            height: min(ceil(natural.height), maxHeight)
+        )
+    }
+
+    func placeSubviews(
+        in bounds: CGRect,
+        proposal: ProposedViewSize,
+        subviews: Subviews,
+        cache: inout Cache
+    ) {
+        guard let probe = subviews.first else { return }
+        let natural = measureProbe(probe, proposedWidth: bounds.width, cache: &cache)
+        probe.place(
+            at: CGPoint(x: bounds.minX, y: bounds.minY),
+            anchor: .topLeading,
+            proposal: ProposedViewSize(width: bounds.width, height: ceil(natural.height))
+        )
+        guard subviews.count > 1 else { return }
+        subviews[1].place(
+            at: CGPoint(x: bounds.minX, y: bounds.minY),
+            anchor: .topLeading,
+            proposal: ProposedViewSize(width: bounds.width, height: bounds.height)
+        )
+    }
+}
+
 struct ScrollableResultTextView: View {
     let text: String
     let font: Font
@@ -240,6 +324,7 @@ struct ScrollableResultTextView: View {
     @State private var hasPendingUserDecision: Bool = false
     @State private var scrollPhase: ScrollPhase = .idle
     @State private var measuredTextHeight: CGFloat = 0
+    @State private var isOverflowing: Bool = false
 
     init(
         text: String,
@@ -255,15 +340,24 @@ struct ScrollableResultTextView: View {
     }
 
     var body: some View {
-        ViewThatFits(in: .vertical) {
+        ClampedResultTextLayout(maxHeight: TurnLayoutDimensions.resultScrollMaxHeight) {
             Text(text)
                 .font(font)
-                .foregroundStyle(color)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
-                .textSelection(.enabled)
+                .hidden()
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .onGeometryChange(for: CGFloat.self) { proxy in
+                    proxy.size.height
+                } action: { _, newHeight in
+                    let overflow = newHeight > TurnLayoutDimensions.resultScrollMaxHeight
+                    if isOverflowing != overflow {
+                        isOverflowing = overflow
+                    }
+                }
 
-            ScrollView(.vertical, showsIndicators: true) {
+            ScrollView(.vertical, showsIndicators: isOverflowing) {
                 Text(text)
                     .font(font)
                     .foregroundStyle(color)
@@ -283,7 +377,8 @@ struct ScrollableResultTextView: View {
                         measuredTextHeight = newHeight
                     }
             }
-            .frame(height: TurnLayoutDimensions.resultScrollMaxHeight)
+            .scrollDisabled(!isOverflowing)
+            .scrollBounceBehavior(.basedOnSize)
             .scrollPosition($scrollPosition)
             .onScrollPhaseChange { _, newPhase in
                 scrollPhase = newPhase
@@ -320,6 +415,6 @@ struct ScrollableResultTextView: View {
                 scrollPosition.scrollTo(edge: .bottom)
             }
         }
-        .frame(maxHeight: TurnLayoutDimensions.resultScrollMaxHeight, alignment: .topLeading)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

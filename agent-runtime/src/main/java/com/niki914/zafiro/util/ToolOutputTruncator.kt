@@ -2,6 +2,7 @@ package com.niki914.zafiro.util
 
 import com.niki914.logging.Logger
 import com.niki914.xposed.api.util.ContextProvider
+import com.niki914.zafiro.util.TextTruncation
 import java.io.File
 import kotlin.random.Random
 
@@ -17,8 +18,8 @@ object ToolOutputTruncator {
         return File(context.filesDir, EXPORT_DIR_NAME)
     }
 
-    const val DEFAULT_MAX_LINES = 2000
-    const val DEFAULT_MAX_BYTES = 50 * 1024
+    const val DEFAULT_MAX_LINES = TextTruncation.DEFAULT_MAX_LINES
+    const val DEFAULT_MAX_BYTES = TextTruncation.DEFAULT_MAX_BYTES
 
     data class Truncation(
         val content: String,
@@ -32,21 +33,13 @@ object ToolOutputTruncator {
         maxLines: Int = DEFAULT_MAX_LINES,
         maxBytes: Int = DEFAULT_MAX_BYTES,
     ): Truncation {
-        val lines = content.split("\n")
-        val totalBytes = content.toByteArray(Charsets.UTF_8).size
-        if (lines.size <= maxLines && totalBytes <= maxBytes) {
-            return Truncation(content, truncated = false, lines.size, totalBytes)
-        }
-        val kept = mutableListOf<String>()
-        var keptBytes = 0
-        for ((index, line) in lines.withIndex()) {
-            if (kept.size >= maxLines) break
-            val lineBytes = line.toByteArray(Charsets.UTF_8).size + if (index > 0) 1 else 0
-            if (keptBytes + lineBytes > maxBytes) break
-            kept += line
-            keptBytes += lineBytes
-        }
-        return Truncation(kept.joinToString("\n"), truncated = true, lines.size, totalBytes)
+        val result = TextTruncation.truncateHead(content, maxLines, maxBytes)
+        return Truncation(
+            content = result.content,
+            truncated = result.truncated,
+            totalLines = result.totalLines,
+            totalBytes = result.totalBytes,
+        )
     }
 
     fun truncateTail(

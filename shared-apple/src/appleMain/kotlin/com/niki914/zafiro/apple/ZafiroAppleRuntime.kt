@@ -10,6 +10,11 @@ import com.niki914.zafiro.business.agent.AgentManagerImpl
 import com.niki914.zafiro.business.agent.ConversationStore
 import com.niki914.zafiro.business.agent.DefaultConversationStore
 import com.niki914.zafiro.chat.RuntimePlatformHooks
+import com.niki914.zafiro.chat.agentic.buildin.BuiltinTool
+import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolsProvider
+import com.niki914.zafiro.chat.agentic.buildin.impl.LoadSkillBuiltin
+import com.niki914.zafiro.chat.agentic.buildin.impl.MemoryBuiltin
+import com.niki914.zafiro.chat.agentic.buildin.impl.ViewImageBuiltin
 import com.niki914.zafiro.conversation.ConversationDatabase
 import com.niki914.zafiro.conversation.ConversationRepository
 import com.niki914.zafiro.conversation.conversationIoDispatcher
@@ -69,12 +74,19 @@ class ZafiroAppleRuntime private constructor(
 
         private val activeInstance = AtomicReference<ZafiroAppleRuntime?>(null)
 
+        internal fun appleBuiltinTools(): List<BuiltinTool> = listOf(
+            MemoryBuiltin(),
+            LoadSkillBuiltin(),
+            ViewImageBuiltin(),
+        )
+
         fun start(
             paths: ZafiroApplePaths = ZafiroApplePaths.defaultSandbox(),
             subsystem: String = DEFAULT_SUBSYSTEM,
             isDebug: Boolean = true,
             maxLogBytesPerFile: Long = DEFAULT_LOG_MAX_BYTES,
             maxRetainedLogFiles: Int = DEFAULT_MAX_LOG_FILES,
+            seedSkills: Map<String, String> = emptyMap(),
         ): ZafiroAppleRuntime {
             activeInstance.exchange(null)?.close()
 
@@ -88,7 +100,14 @@ class ZafiroAppleRuntime private constructor(
             Logger.install(logs.backend)
 
             val configStore = ConfigStore(platformFileSystem(paths.dataDir))
-            val settings = AppleSettingsFacade(configStore)
+            val skillRepository = AppleSkillRepository(paths.skillsDir)
+            skillRepository.seedDefaultsSync(seedSkills)
+            val builtinTools = appleBuiltinTools()
+            val settings = AppleSettingsFacade(
+                configStore = configStore,
+                skillRepository = skillRepository,
+                builtinTools = builtinTools,
+            )
 
             val dbParent = paths.databasePath.substringBeforeLast('/', "")
             if (dbParent.isNotEmpty()) {
@@ -121,6 +140,7 @@ class ZafiroAppleRuntime private constructor(
             installService<RuntimePlatformHooks>(
                 AppleRuntimePlatformHooks(imageCacheDir = paths.imageCacheDir)
             )
+            installService<BuiltinToolsProvider>(BuiltinToolsProvider { builtinTools })
             installService<DeviceStateProvider>(createAppleDeviceStateProvider())
 
             val agentScope = CoroutineScope(

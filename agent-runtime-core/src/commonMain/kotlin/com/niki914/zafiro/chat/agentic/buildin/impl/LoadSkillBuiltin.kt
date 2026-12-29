@@ -1,11 +1,11 @@
 package com.niki914.zafiro.chat.agentic.buildin.impl
 
+import com.niki914.zafiro.api.util.runCatchingCancellable
 import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolRequest
 import com.niki914.zafiro.chat.agentic.buildin.TextResultBuiltinTool
 import com.niki914.zafiro.chat.agentic.buildin.TextToolResult
 import com.niki914.zafiro.settings.RuntimeEnvironment
-import com.niki914.zafiro.util.ToolOutputTruncator
-import com.niki914.zafiro.api.util.runCatchingCancellable
+import com.niki914.zafiro.util.TextTruncation
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -64,7 +64,7 @@ class LoadSkillBuiltin : TextResultBuiltinTool() {
         }.getOrElse { throwable ->
             TextToolResult.failure(
                 code = "SETTINGS_READ_FAILED",
-                message = "Failed to load skill: ${throwable.message ?: throwable::class.java.simpleName}. " +
+                message = "Failed to load skill: ${throwable.message ?: throwable::class.simpleName}. " +
                         "Retry after confirming the settings provider is available.",
             )
         }
@@ -89,7 +89,7 @@ class LoadSkillBuiltin : TextResultBuiltinTool() {
     }
 
     private fun truncateSkillContent(content: String, absolutePath: String): String {
-        val truncation = ToolOutputTruncator.truncateHead(content)
+        val truncation = TextTruncation.truncateHead(content)
         if (!truncation.truncated) return content
         return buildString {
             append(truncation.content)

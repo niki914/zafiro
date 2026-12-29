@@ -3,6 +3,7 @@ package com.niki914.zafiro.apple
 import com.niki914.okia.transport.AppleHttpEngine
 import com.niki914.store.ConfigStore
 import com.niki914.store.StoreDescriptorRegistry
+import com.niki914.zafiro.chat.agentic.buildin.BuiltinTool
 import com.niki914.zafiro.repo.AgentSettingsCodec
 import com.niki914.zafiro.repo.AppStateSettings
 import com.niki914.zafiro.repo.AppStateSettingsCodec
@@ -10,17 +11,23 @@ import com.niki914.zafiro.repo.EndpointInference
 import com.niki914.zafiro.repo.LlmConfigsDocument
 import com.niki914.zafiro.repo.LlmConfigsSettingsCodec
 import com.niki914.zafiro.repo.LocalSettingsDefaults
+import com.niki914.zafiro.repo.McpSettingsCodec
 import com.niki914.zafiro.repo.MemorySettingsCodec
 import com.niki914.zafiro.repo.ModelCatalog
 import com.niki914.zafiro.repo.ModelCatalogClient
 import com.niki914.zafiro.repo.PinnedConversation
 import com.niki914.zafiro.repo.RuleSettingsCodec
 import com.niki914.zafiro.repo.SavedLlmConfig
+import com.niki914.zafiro.repo.ToolSettingsCodec
 import com.niki914.zafiro.settings.model.LlmProtocol
 import com.niki914.zafiro.settings.model.RepetitionSensitivity
 import com.niki914.zafiro.settings.model.RuntimeAgentProfile
+import com.niki914.zafiro.settings.model.RuntimeBuiltinToolSetting
 import com.niki914.zafiro.settings.model.RuntimeEnvContextConfig
+import com.niki914.zafiro.settings.model.RuntimeLoadedSkill
 import com.niki914.zafiro.settings.model.RuntimeMaskingRule
+import com.niki914.zafiro.settings.model.RuntimeMcpServer
+import com.niki914.zafiro.settings.model.RuntimeSkillMetadata
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.time.Clock
@@ -29,11 +36,15 @@ import kotlin.time.ExperimentalTime
 @OptIn(ExperimentalTime::class)
 class AppleSettingsFacade internal constructor(
     private val configStore: ConfigStore,
+    private val skillRepository: AppleSkillRepository,
+    private val builtinTools: List<BuiltinTool>,
 ) {
     private val llmConfigsMutex = Mutex()
     private val appStateMutex = Mutex()
     private val memoriesMutex = Mutex()
     private val maskingRulesMutex = Mutex()
+    private val builtinToolsMutex = Mutex()
+    private val mcpServersMutex = Mutex()
 
     suspend fun loadLlmConfigs(): LlmConfigsDocument {
         val raw = configStore.readJson(StoreDescriptorRegistry.LLM_CONFIGS_ID)
@@ -312,6 +323,132 @@ class AppleSettingsFacade internal constructor(
         val encoded = AgentSettingsCodec.encodeRegistry(profiles)
         configStore.writeJson(StoreDescriptorRegistry.AGENT_REGISTRY_ID, encoded)
         return AgentSettingsCodec.parseRegistry(encoded)
+    }
+
+    suspend fun loadBuiltinTools(): List<RuntimeBuiltinToolSetting> {
+        val flags = ToolSettingsCodec.parseBuiltinEnabled(
+            configStore.readJson(StoreDescriptorRegistry.TOOLS_BUILTIN_ID)
+        )
+        return builtinTools.sortedBy { it.name }.map { tool ->
+            RuntimeBuiltinToolSetting(
+                name = tool.name,
+                description = tool.description,
+                enabled = flags[tool.name] ?: tool.defaultEnabled,
+            )
+        }
+    }
+
+    @Throws(Exception::class)
+    suspend fun setBuiltinToolEnabled(
+        name: String,
+        enabled: Boolean,
+    ): List<RuntimeBuiltinToolSetting> = builtinToolsMutex.withLock {
+        require(builtinTools.any { it.name == name }) {
+            "Builtin tool is not registered: $name"
+        }
+        val knownNames = builtinTools.mapTo(HashSet()) { it.name }
+        val flags = ToolSettingsCodec.parseBuiltinEnabled(
+            configStore.readJson(StoreDescriptorRegistry.TOOLS_BUILTIN_ID)
+        ).filterKeys { it in knownNames }.toMutableMap()
+        flags[name] = enabled
+        configStore.writeJson(
+            StoreDescriptorRegistry.TOOLS_BUILTIN_ID,
+            ToolSettingsCodec.encodeBuiltinEnabled(flags),
+        )
+        loadBuiltinTools()
+    }
+
+    suspend fun loadSkills(): List<RuntimeSkillMetadata> = skillRepository.listAll()
+
+    suspend fun loadSkill(id: String): RuntimeLoadedSkill? = skillRepository.load(id)
+
+    @Throws(Exception::class)
+    suspend fun setSkillEnabled(
+        id: String,
+        enabled: Boolean,
+    ): List<RuntimeSkillMetadata> = skillRepository.setEnabled(id, enabled)
+
+    @Throws(Exception::class)
+    suspend fun saveSkillContent(
+        id: String,
+        content: String,
+    ): RuntimeLoadedSkill = skillRepository.saveContent(id, content)
+
+    @Throws(Exception::class)
+    suspend fun deleteSkill(id: String): List<RuntimeSkillMetadata> = skillRepository.delete(id)
+
+    @Throws(Exception::class)
+    suspend fun importSkill(
+        sourceDirPath: String,
+        overwrite: Boolean = false,
+    ): AppleSkillImportResult = skillRepository.importSkill(sourceDirPath, overwrite)
+
+    suspend fun loadMcpServers(): List<RuntimeMcpServer> {
+        val raw = configStore.readJson(StoreDescriptorRegistry.TOOLS_MCP_SERVERS_ID)
+        return McpSettingsCodec.parseServers(raw)
+    }
+
+    @Throws(Exception::class)
+    suspend fun saveMcpServers(servers: List<RuntimeMcpServer>): List<RuntimeMcpServer> =
+        mcpServersMutex.withLock {
+            saveMcpServersLocked(servers)
+        }
+
+    @Throws(Exception::class)
+    suspend fun upsertMcpServer(
+        previousName: String?,
+        server: RuntimeMcpServer,
+    ): List<RuntimeMcpServer> = mcpServersMutex.withLock {
+        val trimmedName = server.name.trim()
+        val trimmedUrl = server.url.trim()
+        require(trimmedName.isNotBlank()) { "MCP server name must not be blank" }
+        require(trimmedUrl.isNotBlank()) { "MCP server URL must not be blank" }
+        val prevTrimmed = previousName?.trim()?.takeIf(String::isNotBlank)
+        val current = loadMcpServers()
+        val duplicate = current.any { existing ->
+            existing.name == trimmedName && existing.name != prevTrimmed
+        }
+        require(!duplicate) { "MCP server '$trimmedName' already exists" }
+        val normalized = server.copy(
+            name = trimmedName,
+            url = trimmedUrl,
+            headers = server.headers.filterKeys(String::isNotBlank),
+        )
+        val targetIndex = if (prevTrimmed != null) {
+            current.indexOfFirst { it.name == prevTrimmed }
+        } else {
+            -1
+        }
+        val updated = if (targetIndex >= 0) {
+            current.toMutableList().apply { set(targetIndex, normalized) }
+        } else {
+            current + normalized
+        }
+        saveMcpServersLocked(updated)
+    }
+
+    @Throws(Exception::class)
+    suspend fun deleteMcpServer(name: String): List<RuntimeMcpServer> =
+        mcpServersMutex.withLock {
+            val remaining = loadMcpServers().filterNot { it.name == name }
+            saveMcpServersLocked(remaining)
+        }
+
+    @Throws(Exception::class)
+    suspend fun setMcpServerEnabled(
+        name: String,
+        enabled: Boolean,
+    ): List<RuntimeMcpServer> = mcpServersMutex.withLock {
+        val updated = loadMcpServers().map { server ->
+            if (server.name == name) server.copy(enabled = enabled) else server
+        }
+        saveMcpServersLocked(updated)
+    }
+
+    private suspend fun saveMcpServersLocked(servers: List<RuntimeMcpServer>): List<RuntimeMcpServer> {
+        val encoded = McpSettingsCodec.encodeServers(servers)
+        configStore.writeJson(StoreDescriptorRegistry.TOOLS_MCP_SERVERS_ID, encoded)
+        return McpSettingsCodec.parseServers(encoded)
     }
 
     @Throws(Exception::class)

@@ -270,7 +270,8 @@ struct ChatTurnItemView: View {
                     bodyModel: action.body,
                     titleKeyForPreview: action.titleKey ?? "chat.preview.user_message",
                     onCopyText: onCopyText,
-                    onOpenPreview: onOpenPreview
+                    onOpenPreview: onOpenPreview,
+                    onSelectImage: onSelectImage
                 )
             }
 
@@ -281,7 +282,8 @@ struct ChatTurnItemView: View {
                 isExpanded: isExpanded,
                 onToggleAction: onToggleActionKey,
                 onCopyText: onCopyText,
-                onOpenPreview: onOpenPreview
+                onOpenPreview: onOpenPreview,
+                onSelectImage: onSelectImage
             )
 
         case .error(_, let action), .retrying(_, let action):
@@ -294,7 +296,8 @@ struct ChatTurnItemView: View {
                     bodyModel: action.body,
                     titleKeyForPreview: action.titleKey ?? "chat.preview.user_message",
                     onCopyText: onCopyText,
-                    onOpenPreview: onOpenPreview
+                    onOpenPreview: onOpenPreview,
+                    onSelectImage: onSelectImage
                 )
             }
         }

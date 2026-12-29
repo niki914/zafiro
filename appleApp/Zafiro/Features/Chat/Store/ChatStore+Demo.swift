@@ -135,7 +135,8 @@ extension ChatStore {
                 state: .running,
                 argumentsJson: #"{"command":"git status -sb && swift --version"}"#,
                 resultText: nil,
-                failedReason: nil
+                failedReason: nil,
+                images: []
             )
             updateDemoTurn([completedThinking, tool1Running])
             contextProgress = 0.28
@@ -148,7 +149,8 @@ extension ChatStore {
                 state: .succeeded,
                 argumentsJson: #"{"command":"git status -sb && swift --version"}"#,
                 resultText: "## feature/swiftui-chat\nApple Swift version 6.2 (arm64-apple-ios26.0)",
-                failedReason: nil
+                failedReason: nil,
+                images: []
             )
             updateDemoTurn([completedThinking, tool1Done])
             try await Task.sleep(for: .milliseconds(450))
@@ -160,7 +162,8 @@ extension ChatStore {
                 state: .running,
                 argumentsJson: #"{"path":"appleApp/Zafiro/Features/Chat/ChatListView.swift"}"#,
                 resultText: nil,
-                failedReason: nil
+                failedReason: nil,
+                images: []
             )
             updateDemoTurn([completedThinking, tool1Done, tool2Running])
             contextProgress = 0.36
@@ -173,7 +176,8 @@ extension ChatStore {
                 state: .succeeded,
                 argumentsJson: #"{"path":"appleApp/Zafiro/Features/Chat/ChatListView.swift"}"#,
                 resultText: "Verified ScrollPosition + Safe Zone + TurnSectionMapper.",
-                failedReason: nil
+                failedReason: nil,
+                images: []
             )
             updateDemoTurn([completedThinking, tool1Done, tool2Done])
             try await Task.sleep(for: .milliseconds(400))

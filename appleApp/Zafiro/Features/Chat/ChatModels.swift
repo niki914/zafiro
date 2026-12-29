@@ -174,7 +174,8 @@ enum ChatTurnBlock: Identifiable, Equatable, Hashable, Sendable {
         state: ChatToolState,
         argumentsJson: String?,
         resultText: String?,
-        failedReason: String?
+        failedReason: String?,
+        images: [ChatImageAttachment]
     )
     case error(id: String, display: ChatErrorDisplay)
     case retrying(id: String, attempt: Int, maxAttempts: Int, reason: String)
@@ -183,7 +184,7 @@ enum ChatTurnBlock: Identifiable, Equatable, Hashable, Sendable {
         switch self {
         case .text(let id, _),
              .thinking(let id, _, _),
-             .tool(let id, _, _, _, _, _, _),
+             .tool(let id, _, _, _, _, _, _, _),
              .error(let id, _),
              .retrying(let id, _, _, _):
             return id

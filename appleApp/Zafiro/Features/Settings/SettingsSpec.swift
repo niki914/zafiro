@@ -127,17 +127,23 @@ enum SettingsHomeSpec {
                     SettingsRowSpec(
                         id: .tools,
                         titleKey: "settings.tools.title",
-                        summaryKey: "settings.tools.summary"
+                        summaryKey: "settings.tools.summary",
+                        destination: .tools,
+                        isEnabled: true
                     ),
                     SettingsRowSpec(
                         id: .skills,
                         titleKey: "settings.skills.title",
-                        summaryKey: "settings.skills.summary"
+                        summaryKey: "settings.skills.summary",
+                        destination: .skills,
+                        isEnabled: true
                     ),
                     SettingsRowSpec(
                         id: .mcp,
                         titleKey: "settings.mcp.title",
-                        summaryKey: "settings.mcp.summary"
+                        summaryKey: "settings.mcp.summary",
+                        destination: .mcp,
+                        isEnabled: true
                     ),
                     SettingsRowSpec(
                         id: .hook,

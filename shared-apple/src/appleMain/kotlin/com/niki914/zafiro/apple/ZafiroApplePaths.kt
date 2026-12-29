@@ -13,6 +13,7 @@ data class ZafiroApplePaths(
     val imageCacheDir: String,
     val cachesDir: String,
     val databasePath: String,
+    val skillsDir: String = "${dataDir.trimEnd('/').substringBeforeLast('/', dataDir)}/skills",
 ) {
     companion object {
         private const val APP_FOLDER = "Zafiro"
@@ -25,6 +26,7 @@ data class ZafiroApplePaths(
                 imageCacheDir = "$normalized/image_cache",
                 cachesDir = "$normalized/caches",
                 databasePath = "$normalized/conversations.db",
+                skillsDir = "$normalized/skills",
             )
         }
 
@@ -54,6 +56,7 @@ data class ZafiroApplePaths(
                 imageCacheDir = "$cachesDir/image_cache",
                 cachesDir = cachesDir,
                 databasePath = "$baseDir/conversations.db",
+                skillsDir = "$baseDir/skills",
             )
         }
     }

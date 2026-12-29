@@ -47,6 +47,18 @@
 > I suggest we could rewrite the part that is incorrect and upload update the future tasks based on what we have right now.
 >   What do you think? Update a PRD if you want. I don't know how to do it.
 
+### 9
+> Okay, let's choose A and there's some. I'll go with once. You don't think we could have 12 and 11 go at the same time? What do you think? What is BM1? I don't know what is BM1. But for now the biggest problem I have found is there's no skill, no tools in iOS version. And for the skill there's a lot of built-in skills that iOS don't have phone use and app patch.
+>
+> For the tools I think we don't need to provide write and add it to ours. I don't think there's any use of it. Currently, currently. Or we could keep it rise and edit. Let's first make memory load skill view image these three things first and skill creator as the building skill.
+>
+> Right, just to make it clear, MCP itself would not have dialogue, but specific tools would have. So it's possible that MCP would pop out a dialogue but in this future I don't see any dialogue. The one with dialog only is screen operation and shell and code running. Recognizing this, we could start this work tree now.And also the MCP page should look a line looks the same as the Android version. And I remember in the previous pull request we have make some setting role so that you could reuse,
+>
+> For the tool name, align with Android, okay? For the plus button for the skills, only import no new skill.
+
+### 10
+> You know what, let's remove importing skills on OS. It's not gonna work. For the other part, no issues so far. Now fix this. And then update PRD.
+
 ---
 
 ## 一、既定架构与技术选型基线
@@ -283,18 +295,17 @@ flowchart TD
 
 > 本阶段各 PR 彼此松耦合，按兴趣与 ROI 逐个推进，难做或不适用的端直接不做。
 
-- [ ] **PR-11** `feat/kmp-builtin-tools` — **通用 Built-in Tools 与 Skill 体系同构**
-  - **内容**：同构沙箱文件读写、Web Search / Web Read、记忆、规则与快捷提示词，以及 `SkillFrontmatterParser` / `SkillFileRepository`。入口条件（2026-12-26 修正）：工具卡片 UI 已在聊天页落地（tool block → `ActionCardViews`，含 Demo 流式样例），真实缺口是 Apple 运行时注册内置工具——现 `AppleRuntimeSettingsGateway` 的 `listBuiltinToolSettings()` 返回空列表并报「Builtin tools are not registered yet on Apple」；先注册工具让真实对话产生 tool block，再补审批弹窗。
-  - **大致工作量**：3～5 天
+- [x] **PR-11 + PR-12（合并交付）** `feat/apple-tools-skills-mcp` — **Apple Built-in Tools、Skills 与 MCP Client 同构**
+  - **内容**：
+    - **Built-in Tools**：将 `MemoryBuiltin`、`LoadSkillBuiltin`、`ViewImageBuiltin`、`TextTruncation` 与 `SkillFrontmatterParser` 迁入 KMP `commonMain` 与 Android 共享；`RuntimePlatformHooks` 新增 `ingestImageFile(path)` 并接通 `AppleImageCodec` / `AppleImageTranscoder`；Apple 注册 3 个内置工具（`load_skill`、`memory`、`view_image`，暂不含 `write`/`edit`/Android 专属工具），Tools 设置页严格对齐 Android 独立工具列表。
+    - **Skills**：在 `shared-apple` 实现 `AppleSkillRepository`（1~2 级目录校验、`status.json`、`.seed` SHA-256 不覆盖修改/不复活已删）；内置 1 个适配 Apple 的种子技能 `skill-creator`（不含 Android 专属技能）；SwiftUI 实现 Skills 列表与 `SKILL.md` 全文编辑/删除页。因 iOS 系统文件夹选择器限制，**iOS 端移除文件夹导入入口**（macOS 端保留 `.fileImporter` 目录导入）。
+    - **MCP Client**：在 `AppleSettingsFacade` 与 SwiftUI 实现严格对齐 Android 的 MCP 设置页与 4 字段详情表单（名称、启用、URL、自定义 Headers JSON 校验），无额外审批弹窗；`Zafiro-Info.plist` 配置 `NSAllowsArbitraryLoads` 对齐 Android 明文 HTTP 能力。
+    - **对话工具卡片对齐 Android**：补通 `ToolOutcome.Succeeded.images` → 96pt 圆角缩略图 + 全屏灯箱预览、本地化工具显示名、`ui_intent` 与按工具副标题提取、`formatConciseOutput`，并用 `ClampedResultTextLayout` 修复 102pt 裁切问题、逐项对齐 Android `StandaloneActionCard` / `DetailedResultBody` / `CodeToolBody` / `SkillBody` 视觉尺寸。
+  - **大致工作量**：合并交付，实际 ~1 天
   - **验收标准**：
-    - [ ] iOS 与 macOS 可正常调用通用 Built-in Tools 并展示执行状态与结果
-    - [ ] 本地导入 Skill 后可被正确解析并注入会话
-
-- [ ] **PR-12** `feat/kmp-mcp-client` — **MCP Client 同构与工具发现**
-  - **内容**：同构 Streamable HTTP / SSE MCP 客户端（macOS 可选追加本地 stdio MCP）。
-  - **大致工作量**：2～3 天
-  - **验收标准**：
-    - [ ] iOS 与 macOS 可添加远端 MCP 服务、拉取工具列表并在对话中成功调用
+    - [x] iOS 与 macOS 可正常开关并调用 `memory`、`load_skill`、`view_image` 及远端 Streamable HTTP/HTTPS MCP 工具，对话卡片排版对齐 Android
+    - [x] `skill-creator` 自动种入且支持编辑、开关、删除（重启不复活/不覆盖）；iOS 不展示不可用的文件夹导入按钮
+    - [x] Android 构建与单测、KMP `macosArm64Test`、`swift test`、iOS IPA 与 macOS `xcodebuild`、`.githooks` 检查全绿
 
 - [ ] **PR-13** `feat/kmp-codemode-apple` — **`libs:codemode` 适配 Apple（`JavaScriptCore`）**
   - **内容**：抽象 `libs:codemode` 的 JS 执行引擎：Android 维持 `quickjs-kt`，Apple 侧接入系统内置 `JavaScriptCore.framework`。
@@ -345,18 +356,18 @@ flowchart TD
 
 ---
 
-## 四、当前起点（2026-12-28 更新）
+## 四、当前起点（2026-12-30 更新）
 
-`PR-01 ~ PR-10` 已合入 `feat/kmp`（含 PR #503）。分支 `feat/apple-m1-parity`（切自 `origin/feat/kmp`）已完成 `PR-19 ~ PR-23` 全部内容并通过真机 QA 验收：
-- **聊天主链路**：`PR-19` Markdown 渲染（`gonzalezreal/textual 0.5.0` + `AssistantMarkdownParser` 块级公式规整 + 单一常驻 `StructuredText` 防重绘闪烁 + `VStack` 与隐藏滚动条防向上滚动跳位）、`PR-20` 图片附件（底部 4 项 `HomeAttachmentSheet`、拍照/相册 + `:shared-apple` `AppleImageCodec` & `RuntimePlatformHooks` + `image_cache` 路径修复、悬浮输入框上方待发送条与 `120×120` / `24pt` 贴右历史图片同构安卓；文件/文件夹占位待 `PR-11`）、`PR-21` 紧凑模型选择器（SwiftUI 原生 `Menu`）。
-- **基础与底座就绪设置**：`PR-22` 存储页补全、外观（深浅色、模型选择器样式、Markdown 缩放实时预览、iOS 语言跳转）/通用/关于，以及 KMP 底座已接通运行时的 4 个配置页（记忆、运行控制含防熄屏、数据脱敏含 `LocalSettingsDefaults` 内置默认规则、上下文注入含 `AppleDeviceStateProvider`）。
-- **UI 统一与真机缺陷清理（`PR-23`）**：补齐 iOS/macOS AppIcon、抽离统一设计组件（`ZafiroSettingsRow` / `ZafiroMenuPickerRow` / `ZafiroSettingsExpandableFieldRow` / `ZafiroBottomSheet` / `ZafiroChromeModifiers`）、修复聊天页 `scrollsToTop` 误触、小屏键盘间距与 Thinking/步骤卡顶部锚定平滑冷展开/收起动画。
+`PR-01 ~ PR-10`、`PR-19 ~ PR-24` 已合入 `feat/kmp`。分支 `feat/apple-tools-skills-mcp`（切自 `origin/feat/kmp`）已合并完成 **PR-11（Built-in Tools & Skills）+ PR-12（MCP Client）** 并通过真机 QA：
+- **Built-in Tools & Skills**：`memory`、`load_skill`、`view_image` 与 `SkillFrontmatterParser` 迁入 KMP `commonMain`；Apple 注册 3 个内置工具与 1 个内置种子技能 `skill-creator`（支持开关、编辑、删除及 `.seed` 防覆写/防复活；iOS 端移除系统不可用的文件夹导入入口，macOS 端保留）；点亮设置页「工具」「技能」。
+- **MCP Client**：对齐 Android 的 MCP 列表与 4 字段详情表单（含 JSON Headers 校验）及 `NSAppTransportSecurity` 明文 HTTP 放行，点亮设置页「MCP」。
+- **对话工具卡片对齐**：补通工具图片结果（96pt 缩略图 + 灯箱）、本地化工具名、`ui_intent`/副标题与简洁输出解包，修复 `ClampedResultTextLayout` 102pt 裁切问题并逐项对齐 Android 卡片布局与间距。
 - **设置主页策略**：保留未实现项的置灰占位，不隐藏行，完成一项点亮一项。
-- **下一步优先级**：高优工程基建 `PR-24`（Swift `.githooks/`）→ Phase 5（`PR-11` 内置工具与 Skill）。
+- **下一步优先级**：Phase 5 其余能力（`PR-13` CodeMode JSC、`PR-14` SSH/macOS PTY、`PR-15` macOS 原生控制）或 Phase 6（iOS 回环操控实验模块）按需推进。
 
-## 五、设置页 19 项状态表（2026-12-27）
+## 五、设置页 19 项状态表（2026-12-30）
 
-> 实测依据：`SettingsSpec.swift` 中已有 **9 项点亮可用**，其余 **10 项保留置灰占位**（不隐藏行，按后续 PR 逐项点亮）。
+> 实测依据：`SettingsSpec.swift` 中已有 **12 项点亮可用**，其余 **7 项保留置灰占位**（不隐藏行，按后续 PR 逐项点亮）。
 
 | 分组 | 项 | 当前状态 | 归属 / 裁决 |
 | :--- | :--- | :--- | :--- |
@@ -367,9 +378,9 @@ flowchart TD
 | 通用 | 外观 | 已落地 | `feat/apple-m1-parity` 完成（主题模式、模型选择器样式、Markdown 缩放、iOS 系统语言跳转） |
 | 通用 | 备份 | 置灰 | 延后（Android 侧备份引擎尚未 KMP 化） |
 | 通用 | 通用设置 | 已落地 | `feat/apple-m1-parity` 完成（启动加载上次对话、常显消息操作栏、常显详细工具输出） |
-| 能力 | 工具 | 置灰 | 挂 PR-11（Apple 运行时内置工具注册） |
-| 能力 | 技能 | 置灰 | 挂 PR-11（Skill 同构） |
-| 能力 | MCP | 置灰 | 挂 PR-12（MCP Client 同构） |
+| 能力 | 工具 | 已落地 | `feat/apple-tools-skills-mcp` 完成（`load_skill`、`memory`、`view_image`） |
+| 能力 | 技能 | 已落地 | `feat/apple-tools-skills-mcp` 完成（`skill-creator` 种子、开关/编辑/删除；iOS 不提供文件夹导入，macOS 保留） |
+| 能力 | MCP | 已落地 | `feat/apple-tools-skills-mcp` 完成（Streamable HTTP/HTTPS Client，4 字段表单对齐 Android） |
 | 能力 | Hooks | 置灰 | 待裁决 |
 | 扩展 | 快捷提示词 | 置灰 | 延后（待 Composer `/` 补全交互与存储齐备） |
 | 扩展 | 动作 | 置灰 | 待裁决 |
