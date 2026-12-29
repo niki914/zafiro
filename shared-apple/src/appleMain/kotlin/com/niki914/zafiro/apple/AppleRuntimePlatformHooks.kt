@@ -2,6 +2,7 @@ package com.niki914.zafiro.apple
 
 import com.niki914.okia.ImageLoader
 import com.niki914.okia.ImageSaver
+import com.niki914.zafiro.chat.ImageFileIngestResult
 import com.niki914.zafiro.chat.RuntimePlatformHooks
 import com.niki914.zafiro.chat.agentic.IngestedImage
 
@@ -22,6 +23,9 @@ internal class AppleRuntimePlatformHooks(
 
     override suspend fun ingestUserImage(uriString: String): IngestedImage? =
         codec.ingestUserImage(uriString)
+
+    override suspend fun ingestImageFile(path: String): ImageFileIngestResult =
+        codec.ingestImageFile(path)
 
     override suspend fun sandboxPaths(): Set<String> = setOf(imageCacheDir)
 }

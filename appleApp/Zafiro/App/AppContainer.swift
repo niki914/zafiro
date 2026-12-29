@@ -63,6 +63,9 @@ final class AppContainer {
     let runtimeControlSettingsStore: RuntimeControlSettingsStore
     let maskingRulesSettingsStore: MaskingRulesSettingsStore
     let envContextSettingsStore: EnvContextSettingsStore
+    let toolsSettingsStore: ToolsSettingsStore
+    let skillsSettingsStore: SkillsSettingsStore
+    let mcpSettingsStore: McpSettingsStore
 
     var runtime: ZafiroAppleRuntime {
         runtimeBox.runtime
@@ -93,12 +96,19 @@ final class AppContainer {
 
         let subsystem = Bundle.main.bundleIdentifier ?? "com.niki914.zafiro"
         let paths = ZafiroApplePaths.companion.defaultSandbox()
+        var seedSkills: [String: String] = [:]
+        if let seedUrl = Bundle.main.url(forResource: "skill-creator.skill", withExtension: "md"),
+           let seedText = try? String(contentsOf: seedUrl, encoding: .utf8) {
+            seedSkills["skill-creator"] = seedText
+        }
+
         let startedRuntime = ZafiroAppleRuntime.companion.start(
             paths: paths,
             subsystem: subsystem,
             isDebug: isDebugBuild,
             maxLogBytesPerFile: 2 * 1024 * 1024,
-            maxRetainedLogFiles: 8
+            maxRetainedLogFiles: 8,
+            seedSkills: seedSkills
         )
         self.runtimeBox = RuntimeBox(runtime: startedRuntime)
 
@@ -150,6 +160,9 @@ final class AppContainer {
         )
         let maskingRulesSettingsStore = MaskingRulesSettingsStore(runtime: startedRuntime)
         let envContextSettingsStore = EnvContextSettingsStore(runtime: startedRuntime)
+        let toolsSettingsStore = ToolsSettingsStore(runtime: startedRuntime)
+        let skillsSettingsStore = SkillsSettingsStore(runtime: startedRuntime)
+        let mcpSettingsStore = McpSettingsStore(runtime: startedRuntime)
 
         self.homeStore = homeStore
         self.chatStore = chatStore
@@ -163,6 +176,9 @@ final class AppContainer {
         self.runtimeControlSettingsStore = runtimeControlSettingsStore
         self.maskingRulesSettingsStore = maskingRulesSettingsStore
         self.envContextSettingsStore = envContextSettingsStore
+        self.toolsSettingsStore = toolsSettingsStore
+        self.skillsSettingsStore = skillsSettingsStore
+        self.mcpSettingsStore = mcpSettingsStore
     }
 
     func makeModelConfigDetailStore(

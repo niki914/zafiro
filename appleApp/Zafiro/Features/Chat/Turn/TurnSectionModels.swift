@@ -14,6 +14,7 @@ enum ChatActionBody: Equatable, Hashable, Sendable {
     case thinking(text: String, isComplete: Bool, autoScrollToEnd: Bool)
     case command(command: String, copyText: String, output: String, isError: Bool, isRunning: Bool)
     case skillContent(text: String)
+    case imagePreview(paths: [String])
     case simple(isFailed: Bool, isRunning: Bool, reason: String?)
     case detailed(text: String, isError: Bool, showCopyButton: Bool)
     case errorDetail(bodyKey: String?, rawDetail: String?, isMonospace: Bool, showCopyButton: Bool)
@@ -105,19 +106,6 @@ enum TurnSectionMapper {
         "codemode",
     ]
 
-    private static let phoneUseTools: Set<String> = [
-        "screen_operation",
-        "screens",
-        "screen_operation_accessibility",
-        "screen_operation_shell",
-    ]
-
-    private static let openTools: Set<String> = [
-        "open",
-        "launch_app",
-        "open_uri",
-    ]
-
     static func map(
         turn: ChatTurn,
         alwaysShowDetailed: Bool = false,
@@ -176,7 +164,7 @@ enum TurnSectionMapper {
 
         for (blockIndex, block) in blocks.enumerated() {
             switch block {
-            case .tool(let id, let name, let label, let state, let argumentsJson, let resultText, let failedReason):
+            case .tool(let id, let name, let label, let state, let argumentsJson, let resultText, let failedReason, let images):
                 let stableId = id.isEmpty ? "\(blockIndex)" : id
                 let actionKey = "\(turn.id)_tool_\(stableId)"
                 let isRunning = state == .running
@@ -191,16 +179,19 @@ enum TurnSectionMapper {
                     argumentsJson: argumentsJson,
                     resultText: resultText,
                     failedReason: failedReason,
+                    images: images,
                     alwaysShowDetailed: alwaysShowDetailed
                 )
-                let subtitle = extractToolSubtitle(name: name, argumentsJson: argumentsJson)
+                let subtitle = TurnToolPresentation.subtitle(forTool: name, argumentsJson: argumentsJson)
+                let displayTitleKey = TurnToolPresentation.displayNameKey(forTool: name)
+                let fallbackTitle = label.isEmpty ? name : label
 
                 currentSteps.append(
                     ChatActionModel(
                         key: actionKey,
-                        icon: icon(forTool: name),
-                        title: label.isEmpty ? name : label,
-                        titleKey: nil,
+                        icon: TurnToolPresentation.icon(forTool: name),
+                        title: displayTitleKey == nil ? fallbackTitle : nil,
+                        titleKey: displayTitleKey,
                         subtitlePreview: subtitle,
                         isRunning: isRunning,
                         isFailed: isFailed,
@@ -334,21 +325,34 @@ enum TurnSectionMapper {
         argumentsJson: String?,
         resultText: String?,
         failedReason: String?,
+        images: [ChatImageAttachment],
         alwaysShowDetailed: Bool
     ) -> ChatActionBody {
+        if !images.isEmpty {
+            return .imagePreview(paths: images.map(\.path))
+        }
+
         let isRunning = state == .running
         let isFailed = state == .failed
-        let commandInput = extractCommandInput(name: name, argumentsJson: argumentsJson)
+        let commandInput = TurnToolPresentation.commandInput(forTool: name, argumentsJson: argumentsJson)
+        let isCustomPy = name == "py_meta_tools" && !(commandInput?.isEmpty ?? true)
 
-        if (commandToolNames.contains(name) || name == "py_meta_tools"),
+        if (commandToolNames.contains(name) || isCustomPy),
            let commandInput,
            !commandInput.isEmpty {
-            let preview = ChatConversationMapper.thinkingPreview(of: commandInput, maxLength: 80) ?? commandInput
-            let rawOutput = (resultText ?? failedReason)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let preview = TurnToolPresentation.preview(of: commandInput) ?? ""
+            let rawText: String?
+            if alwaysShowDetailed {
+                rawText = resultText ?? failedReason
+            } else {
+                rawText = TurnToolPresentation.formatConciseOutput(name: name, rawResult: resultText)
+                    ?? failedReason
+            }
+            let output = rawText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             return .command(
                 command: preview,
                 copyText: commandInput,
-                output: rawOutput,
+                output: output,
                 isError: isFailed,
                 isRunning: isRunning
             )
@@ -368,19 +372,21 @@ enum TurnSectionMapper {
             )
         }
 
-        let trimmedResult = resultText?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let conciseText = TurnToolPresentation.formatConciseOutput(name: name, rawResult: resultText)
+            ?? failedReason
+        let conciseTrimmed = conciseText?.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedReason = failedReason?.trimmingCharacters(in: .whitespacesAndNewlines)
 
         if isFailed {
             return .simple(
                 isFailed: true,
                 isRunning: false,
-                reason: (trimmedReason?.isEmpty == false ? trimmedReason : trimmedResult)
+                reason: (trimmedReason?.isEmpty == false ? trimmedReason : conciseTrimmed)
             )
         }
-        if let trimmedResult, !trimmedResult.isEmpty {
+        if let conciseTrimmed, !conciseTrimmed.isEmpty {
             return .detailed(
-                text: trimmedResult,
+                text: conciseTrimmed,
                 isError: false,
                 showCopyButton: false
             )
@@ -390,67 +396,5 @@ enum TurnSectionMapper {
             isRunning: isRunning,
             reason: nil
         )
-    }
-
-    private static func extractCommandInput(name: String, argumentsJson: String?) -> String? {
-        guard let argumentsJson else { return nil }
-        let trimmed = argumentsJson.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        if let data = trimmed.data(using: .utf8),
-           let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-            for key in ["command", "cmd", "code", "script", "source"] {
-                if let value = dict[key] as? String {
-                    let clean = value.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !clean.isEmpty { return clean }
-                }
-            }
-        }
-        return commandToolNames.contains(name) ? trimmed : nil
-    }
-
-    private static func extractToolSubtitle(name: String, argumentsJson: String?) -> String? {
-        guard let argumentsJson else { return nil }
-        let trimmed = argumentsJson.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty,
-              let data = trimmed.data(using: .utf8),
-              let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-        else {
-            return nil
-        }
-        let candidateKeys = ["command", "cmd", "path", "file", "skill", "name", "query", "url"]
-        for key in candidateKeys {
-            if let value = dict[key] as? String,
-               let preview = ChatConversationMapper.thinkingPreview(of: value, maxLength: 48) {
-                return preview
-            }
-        }
-        return nil
-    }
-
-    private static func icon(forTool name: String) -> ChatActionIcon {
-        if phoneUseTools.contains(name) || name == "screenshot" {
-            return .system("iphone")
-        }
-        if openTools.contains(name) {
-            return .system("arrow.up.right.square")
-        }
-        if name.localizedCaseInsensitiveContains("python") {
-            return .asset("PythonLogo")
-        }
-        if name == "codemode"
-            || name.localizedCaseInsensitiveContains("shell")
-            || name.localizedCaseInsensitiveContains("ssh") {
-            return .system("terminal")
-        }
-        if name == "view_image" {
-            return .system("photo")
-        }
-        if name == "write" || name == "edit" {
-            return .system("pencil")
-        }
-        if name.localizedCaseInsensitiveContains("skill") {
-            return .system("book")
-        }
-        return .system("wrench.fill")
     }
 }

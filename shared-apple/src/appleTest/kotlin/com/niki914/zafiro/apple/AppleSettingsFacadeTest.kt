@@ -6,8 +6,10 @@ import com.niki914.store.StoreDescriptorRegistry
 import com.niki914.store.platformFileSystem
 import com.niki914.zafiro.repo.LocalSettingsDefaults
 import com.niki914.zafiro.repo.SavedLlmConfig
+import com.niki914.zafiro.repo.ToolSettingsCodec
 import com.niki914.zafiro.settings.model.RuntimeEnvContextConfig
 import com.niki914.zafiro.settings.model.RuntimeMaskingRule
+import com.niki914.zafiro.settings.model.RuntimeMcpServer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.cstr
 import kotlinx.cinterop.memScoped
@@ -41,9 +43,17 @@ class AppleSettingsFacadeTest {
         NSFileManager.defaultManager.removeItemAtPath(tempDir, null)
     }
 
+    private fun newFacade(
+        store: ConfigStore = ConfigStore(platformFileSystem(tempDir)),
+    ): AppleSettingsFacade = AppleSettingsFacade(
+        configStore = store,
+        skillRepository = AppleSkillRepository("$tempDir/skills"),
+        builtinTools = ZafiroAppleRuntime.appleBuiltinTools(),
+    )
+
     @Test
     fun persistsMultiProviderConfigsAcrossColdRestart() = runTest {
-        val writer = AppleSettingsFacade(ConfigStore(platformFileSystem(tempDir)))
+        val writer = newFacade()
         writer.upsertLlmConfig(
             sampleConfig(id = "openai-main", provider = "openai", model = "gpt-5", apiKey = "sk-openai"),
             activate = true,
@@ -53,7 +63,7 @@ class AppleSettingsFacadeTest {
             activate = false,
         )
 
-        val reader = AppleSettingsFacade(ConfigStore(platformFileSystem(tempDir)))
+        val reader = newFacade()
         val reloaded = reader.loadLlmConfigs()
         assertEquals("openai-main", reloaded.activeId)
         assertEquals(listOf("openai-main", "claude-alt"), reloaded.configs.map { it.id })
@@ -62,7 +72,7 @@ class AppleSettingsFacadeTest {
 
     @Test
     fun recoversFromCorruptedJsonUsingGoodSnapshotOnRealDisk() = runTest {
-        val facade = AppleSettingsFacade(ConfigStore(platformFileSystem(tempDir)))
+        val facade = newFacade()
         facade.upsertLlmConfig(
             sampleConfig(id = "openai-main", provider = "openai", model = "gpt-5", apiKey = "sk-good"),
             activate = true,
@@ -71,14 +81,14 @@ class AppleSettingsFacadeTest {
         val relPath = StoreDescriptorRegistry.require(StoreDescriptorRegistry.LLM_CONFIGS_ID).relativePath
         overwriteRawFile("$tempDir/$relPath", "{broken-json")
 
-        val recovered = AppleSettingsFacade(ConfigStore(platformFileSystem(tempDir))).loadLlmConfigs()
+        val recovered = newFacade().loadLlmConfigs()
         assertEquals("openai-main", recovered.activeId)
         assertEquals("sk-good", recovered.activeConfig()?.apiKey)
     }
 
     @Test
     fun deleteActiveConfigFallsBackToFirstRemaining() = runTest {
-        val facade = AppleSettingsFacade(ConfigStore(platformFileSystem(tempDir)))
+        val facade = newFacade()
         facade.upsertLlmConfig(sampleConfig(id = "first", provider = "openai", model = "m1", apiKey = "k1"), activate = true)
         facade.upsertLlmConfig(sampleConfig(id = "second", provider = "anthropic", model = "m2", apiKey = "k2"))
 
@@ -92,7 +102,7 @@ class AppleSettingsFacadeTest {
 
     @Test
     fun setActiveRejectsUnknownConfigId() = runTest {
-        val facade = AppleSettingsFacade(ConfigStore(platformFileSystem(tempDir)))
+        val facade = newFacade()
         facade.upsertLlmConfig(sampleConfig(id = "first", provider = "openai", model = "m1", apiKey = "k1"))
 
         assertFailsWith<IllegalArgumentException> {
@@ -102,7 +112,7 @@ class AppleSettingsFacadeTest {
 
     @Test
     fun updateConfigModelAndThinkingLevelPersistAndIgnoreUnknownTarget() = runTest {
-        val facade = AppleSettingsFacade(ConfigStore(platformFileSystem(tempDir)))
+        val facade = newFacade()
         facade.upsertLlmConfig(sampleConfig(id = "first", provider = "openai", model = "gpt-5", apiKey = "k1"), activate = true)
 
         facade.updateConfigModel(configId = "missing", modelId = "gpt-5-mini", nowMs = 10L)
@@ -112,14 +122,14 @@ class AppleSettingsFacadeTest {
 
         assertEquals("gpt-5.4", afterModel.activeConfig()?.model)
         assertEquals("high", afterThinking.activeConfig()?.thinkingLevel)
-        val reloaded = AppleSettingsFacade(ConfigStore(platformFileSystem(tempDir))).loadLlmConfigs()
+        val reloaded = newFacade().loadLlmConfigs()
         assertEquals("gpt-5.4", reloaded.activeConfig()?.model)
         assertEquals("high", reloaded.activeConfig()?.thinkingLevel)
     }
 
     @Test
     fun setConversationPinnedDeduplicatesAndRemovesOnUnpin() = runTest {
-        val facade = AppleSettingsFacade(ConfigStore(platformFileSystem(tempDir)))
+        val facade = newFacade()
         facade.setConversationPinned(conversationId = "conv-1", pinned = true, nowMs = 100L)
         facade.setConversationPinned(conversationId = "conv-2", pinned = true, nowMs = 200L)
         val repinned = facade.setConversationPinned(conversationId = "conv-1", pinned = true, nowMs = 300L)
@@ -133,7 +143,7 @@ class AppleSettingsFacadeTest {
 
     @Test
     fun appearanceUpdatesSanitizeInvalidValuesAndPreserveSiblings() = runTest {
-        val facade = AppleSettingsFacade(ConfigStore(platformFileSystem(tempDir)))
+        val facade = newFacade()
         facade.updateDraftText("keep-me")
 
         facade.updateModelChooserStyle("invalid-style")
@@ -155,7 +165,7 @@ class AppleSettingsFacadeTest {
 
     @Test
     fun runtimeControlClampsBoundsAndPreservesGeneralPreferences() = runTest {
-        val facade = AppleSettingsFacade(ConfigStore(platformFileSystem(tempDir)))
+        val facade = newFacade()
         facade.updateGeneralPreferences(
             loadLastConversationOnStartup = false,
             alwaysShowMessageActions = false,
@@ -181,17 +191,17 @@ class AppleSettingsFacadeTest {
 
     @Test
     fun saveMemoriesTrimsDropsBlankAndRoundTripsAcrossReload() = runTest {
-        val writer = AppleSettingsFacade(ConfigStore(platformFileSystem(tempDir)))
+        val writer = newFacade()
         val saved = writer.saveMemories(listOf("  prefers Swift  ", "", "   ", "uses dark mode"), nowMs = 500L)
         assertEquals(listOf("prefers Swift", "uses dark mode"), saved)
 
-        val reloaded = AppleSettingsFacade(ConfigStore(platformFileSystem(tempDir))).loadMemories()
+        val reloaded = newFacade().loadMemories()
         assertEquals(listOf("prefers Swift", "uses dark mode"), reloaded)
     }
 
     @Test
     fun saveEnvContextPreservesLlmConfigsActiveIdAndPrompt() = runTest {
-        val facade = AppleSettingsFacade(ConfigStore(platformFileSystem(tempDir)))
+        val facade = newFacade()
         val seeded = facade.upsertLlmConfig(
             sampleConfig(id = "primary", provider = "openai", model = "gpt-5", apiKey = "sk-1"),
             activate = true,
@@ -213,7 +223,7 @@ class AppleSettingsFacadeTest {
     @Test
     fun freshStoreAndRuntimeGatewayReturnDefaultMaskingRule() = runTest {
         val store = ConfigStore(platformFileSystem(tempDir))
-        val facade = AppleSettingsFacade(store)
+        val facade = newFacade(store)
         val gateway = AppleRuntimeSettingsGateway(store, facade)
 
         assertEquals(LocalSettingsDefaults.defaultMaskingRules, facade.loadMaskingRules())
@@ -222,11 +232,11 @@ class AppleSettingsFacadeTest {
 
     @Test
     fun savingEmptyMaskingRulesPersistsExplicitEmptyAcrossReload() = runTest {
-        val writer = AppleSettingsFacade(ConfigStore(platformFileSystem(tempDir)))
+        val writer = newFacade()
         assertEquals(emptyList(), writer.saveMaskingRules(emptyList()))
 
         val reloadedStore = ConfigStore(platformFileSystem(tempDir))
-        val reloadedFacade = AppleSettingsFacade(reloadedStore)
+        val reloadedFacade = newFacade(reloadedStore)
         val reloadedGateway = AppleRuntimeSettingsGateway(reloadedStore, reloadedFacade)
 
         assertEquals(emptyList(), reloadedFacade.loadMaskingRules())
@@ -235,7 +245,7 @@ class AppleSettingsFacadeTest {
 
     @Test
     fun saveMaskingRulesPersistsAndRoundTripsAcrossReload() = runTest {
-        val writer = AppleSettingsFacade(ConfigStore(platformFileSystem(tempDir)))
+        val writer = newFacade()
         val rules = listOf(
             RuntimeMaskingRule(
                 id = "r1",
@@ -254,8 +264,82 @@ class AppleSettingsFacadeTest {
         )
         writer.saveMaskingRules(rules)
 
-        val reloaded = AppleSettingsFacade(ConfigStore(platformFileSystem(tempDir))).loadMaskingRules()
+        val reloaded = newFacade().loadMaskingRules()
         assertEquals(rules, reloaded)
+    }
+
+    @Test
+    fun builtinToolsDefaultSortedPruneStaleKeysAndRejectUnknown() = runTest {
+        val store = ConfigStore(platformFileSystem(tempDir))
+        store.writeJson(
+            StoreDescriptorRegistry.TOOLS_BUILTIN_ID,
+            ToolSettingsCodec.encodeBuiltinEnabled(mapOf("shell" to false, "memory" to true)),
+        )
+        val facade = newFacade(store)
+        assertEquals(
+            listOf("load_skill", "memory", "view_image"),
+            facade.loadBuiltinTools().map { it.name },
+        )
+
+        val updated = facade.setBuiltinToolEnabled("memory", false)
+        assertEquals(false, updated.first { it.name == "memory" }.enabled)
+        assertEquals(
+            setOf("memory"),
+            ToolSettingsCodec.parseBuiltinEnabled(
+                store.readJson(StoreDescriptorRegistry.TOOLS_BUILTIN_ID)
+            ).keys,
+        )
+        assertFailsWith<IllegalArgumentException> {
+            facade.setBuiltinToolEnabled("shell", true)
+        }
+    }
+
+    @Test
+    fun upsertMcpServerValidatesBlankDuplicatesAndReplacesInPlace() = runTest {
+        val facade = newFacade()
+        assertFailsWith<IllegalArgumentException> {
+            facade.upsertMcpServer(null, RuntimeMcpServer(name = "  ", url = "https://a.test"))
+        }
+        assertFailsWith<IllegalArgumentException> {
+            facade.upsertMcpServer(null, RuntimeMcpServer(name = "alpha", url = "  "))
+        }
+
+        facade.upsertMcpServer(
+            null,
+            RuntimeMcpServer(name = "  alpha ", url = " https://a.test/mcp ", headers = mapOf("X-Key" to "1", "" to "drop")),
+        )
+        facade.upsertMcpServer(null, RuntimeMcpServer(name = "beta", url = "https://b.test/mcp"))
+        assertFailsWith<IllegalArgumentException> {
+            facade.upsertMcpServer(null, RuntimeMcpServer(name = "alpha", url = "https://dup.test"))
+        }
+        assertFailsWith<IllegalArgumentException> {
+            facade.upsertMcpServer("alpha", RuntimeMcpServer(name = "beta", url = "https://dup.test"))
+        }
+
+        val renamed = facade.upsertMcpServer(
+            "alpha",
+            RuntimeMcpServer(name = "alpha-2", url = "https://a2.test/mcp", enabled = false),
+        )
+        assertEquals(listOf("alpha-2", "beta"), renamed.map { it.name })
+        assertEquals(false, renamed.first().enabled)
+    }
+
+    @Test
+    fun mcpToggleAndDeletePersistAcrossReload() = runTest {
+        val writer = newFacade()
+        writer.saveMcpServers(
+            listOf(
+                RuntimeMcpServer(name = "one", url = "https://1.test/mcp", enabled = true),
+                RuntimeMcpServer(name = "two", url = "https://2.test/mcp", enabled = true),
+            )
+        )
+        writer.setMcpServerEnabled("one", false)
+        writer.deleteMcpServer("two")
+
+        val reloaded = newFacade().loadMcpServers()
+        assertEquals(1, reloaded.size)
+        assertEquals("one", reloaded.first().name)
+        assertEquals(false, reloaded.first().enabled)
     }
 
     private fun sampleConfig(

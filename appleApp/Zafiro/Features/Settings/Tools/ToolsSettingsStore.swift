@@ -1,0 +1,130 @@
+import Foundation
+import Observation
+@preconcurrency import ZafiroCore
+
+struct ToolSettingItem: Identifiable, Equatable, Sendable {
+    var id: String { name }
+    let name: String
+    let description: String
+    let enabled: Bool
+
+    init(name: String, description: String, enabled: Bool) {
+        self.name = name
+        self.description = description
+        self.enabled = enabled
+    }
+
+    init(runtime: RuntimeBuiltinToolSetting) {
+        self.name = runtime.name
+        self.description = runtime.description_
+        self.enabled = runtime.enabled
+    }
+}
+
+@MainActor
+@Observable
+final class ToolsSettingsStore {
+    struct State: Equatable {
+        var items: [ToolSettingItem] = []
+        var isLoading: Bool = false
+        var hasLoaded: Bool = false
+        var isSaving: Bool = false
+        var inlineError: String? = nil
+    }
+
+    private let runtime: ZafiroAppleRuntime
+    private static let logTag = "niki914_zafiro_ToolsSettingsStore"
+
+    private(set) var state = State()
+
+    init(runtime: ZafiroAppleRuntime) {
+        self.runtime = runtime
+    }
+
+    func dismissError() {
+        state.inlineError = nil
+    }
+
+    func load() async {
+        guard !state.isLoading else { return }
+        state.isLoading = true
+        state.inlineError = nil
+        do {
+            let loaded = try await runtime.settings.loadBuiltinTools()
+                .map(ToolSettingItem.init(runtime:))
+                .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            state.items = loaded
+            state.hasLoaded = true
+            state.isLoading = false
+        } catch {
+            runtime.logs.log(
+                level: .warn,
+                tag: Self.logTag,
+                message: "load failed: \(error.localizedDescription)"
+            )
+            state.isLoading = false
+            state.inlineError = formatError(
+                genericKey: "tools.error.load_failed_generic",
+                detailedKey: "tools.error.load_failed",
+                error: error
+            )
+        }
+    }
+
+    func setToolEnabled(name: String, enabled: Bool) async {
+        guard let index = state.items.firstIndex(where: { $0.name == name }) else { return }
+        let previousItems = state.items
+        let current = state.items[index]
+        guard current.enabled != enabled else { return }
+
+        state.items[index] = ToolSettingItem(
+            name: current.name,
+            description: current.description,
+            enabled: enabled
+        )
+        state.isSaving = true
+        state.inlineError = nil
+
+        do {
+            let updated = try await runtime.settings.setBuiltinToolEnabled(
+                name: name,
+                enabled: enabled
+            )
+            .map(ToolSettingItem.init(runtime:))
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            state.items = updated
+            state.hasLoaded = true
+            state.isSaving = false
+            runtime.logs.log(
+                level: .info,
+                tag: Self.logTag,
+                message: "setToolEnabled name=\(name) enabled=\(enabled)"
+            )
+        } catch {
+            runtime.logs.log(
+                level: .warn,
+                tag: Self.logTag,
+                message: "setToolEnabled failed name=\(name): \(error.localizedDescription)"
+            )
+            state.items = previousItems
+            state.isSaving = false
+            state.inlineError = formatError(
+                genericKey: "tools.error.save_failed_generic",
+                detailedKey: "tools.error.save_failed",
+                error: error
+            )
+        }
+    }
+
+    private func formatError(
+        genericKey: String.LocalizationValue,
+        detailedKey: String.LocalizationValue,
+        error: Error
+    ) -> String {
+        let message = error.localizedDescription.trimmingCharacters(in: .whitespacesAndNewlines)
+        if message.isEmpty {
+            return String(localized: genericKey)
+        }
+        return String(format: String(localized: detailedKey), message)
+    }
+}

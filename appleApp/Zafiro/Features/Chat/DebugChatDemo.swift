@@ -71,7 +71,8 @@ enum DebugChatDemo {
                         state: .succeeded,
                         argumentsJson: #"{"command":"uname -a && df -h ."}"#,
                         resultText: "Darwin Zafiro-iOS 26.0 arm64\nFilesystem   Size   Used  Avail Capacity\n/dev/disk3  256Gi   92Gi  164Gi    36%",
-                        failedReason: nil
+                        failedReason: nil,
+                        images: []
                     ),
                     .tool(
                         id: "demo_t0_tool_read",
@@ -80,7 +81,8 @@ enum DebugChatDemo {
                         state: .succeeded,
                         argumentsJson: #"{"path":"sandbox/state/app.json"}"#,
                         resultText: #"{"sandbox":"ready","activeBranch":1,"turns":5}"#,
-                        failedReason: nil
+                        failedReason: nil,
+                        images: []
                     ),
                     .text(
                         id: "demo_t0_text",
@@ -137,9 +139,10 @@ enum DebugChatDemo {
                         name: "load_skill",
                         label: "Load Skill",
                         state: .succeeded,
-                        argumentsJson: #"{"skill":"diagnostics"}"#,
+                        argumentsJson: #"{"id":"diagnostics"}"#,
                         resultText: "Loaded diagnostics checklist: inspect HTTP status, retry budget, and JSON error payload.",
-                        failedReason: nil
+                        failedReason: nil,
+                        images: []
                     ),
                     .error(
                         id: "demo_t4_err",

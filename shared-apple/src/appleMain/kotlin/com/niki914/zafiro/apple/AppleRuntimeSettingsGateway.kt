@@ -18,8 +18,10 @@ import com.niki914.zafiro.settings.model.RuntimeBuiltinToolSetting
 import com.niki914.zafiro.settings.model.RuntimeCustomPyTool
 import com.niki914.zafiro.settings.model.RuntimeExecutionRule
 import com.niki914.zafiro.settings.model.RuntimeLlmConfig
+import com.niki914.zafiro.settings.model.RuntimeLoadedSkill
 import com.niki914.zafiro.settings.model.RuntimeMaskingRule
 import com.niki914.zafiro.settings.model.RuntimeMcpServer
+import com.niki914.zafiro.settings.model.RuntimeSkillMetadata
 import com.niki914.zafiro.settings.model.RuntimeToolValidation
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
@@ -76,6 +78,12 @@ internal class AppleRuntimeSettingsGateway(
         )
     }
 
+    override suspend fun listEnabledSkills(): List<RuntimeSkillMetadata> =
+        settings.loadSkills().filter { it.enabled }
+
+    override suspend fun loadSkill(id: String): RuntimeLoadedSkill? =
+        settings.loadSkill(id)
+
     override suspend fun listMcpServers(): List<RuntimeMcpServer> {
         val raw = configStore.readJson(StoreDescriptorRegistry.TOOLS_MCP_SERVERS_ID)
         return McpSettingsCodec.parseServers(raw)
@@ -86,6 +94,7 @@ internal class AppleRuntimeSettingsGateway(
         if (trimmed.isEmpty()) return
         settings.withMemoriesLock {
             val current = readMainMemories()
+            if (trimmed in current) return@withMemoriesLock
             val nowMs = Clock.System.now().toEpochMilliseconds()
             val encoded = MemorySettingsCodec.encodeMemories(current + trimmed, nowMs)
             configStore.writeJson(StoreDescriptorRegistry.AGENT_MAIN_MEMORY_ID, encoded)
@@ -98,16 +107,17 @@ internal class AppleRuntimeSettingsGateway(
         return settings.withMemoriesLock {
             val current = readMainMemories()
             val matches = current.indices.filter { current[it].contains(needle, ignoreCase = true) }
-            when (matches.size) {
-                0 -> MemoryMutationResult.NotFound
-                1 -> {
-                    val updated = current.filterIndexed { index, _ -> index != matches.first() }
+            when {
+                matches.isEmpty() -> MemoryMutationResult.NotFound
+                matches.map { current[it] }.distinct().size > 1 -> MemoryMutationResult.Ambiguous
+                else -> {
+                    val matchIndices = matches.toSet()
+                    val updated = current.filterIndexed { index, _ -> index !in matchIndices }
                     val nowMs = Clock.System.now().toEpochMilliseconds()
                     val encoded = MemorySettingsCodec.encodeMemories(updated, nowMs)
                     configStore.writeJson(StoreDescriptorRegistry.AGENT_MAIN_MEMORY_ID, encoded)
                     MemoryMutationResult.Ok
                 }
-                else -> MemoryMutationResult.Ambiguous
             }
         }
     }
@@ -119,16 +129,19 @@ internal class AppleRuntimeSettingsGateway(
         return settings.withMemoriesLock {
             val current = readMainMemories()
             val matches = current.indices.filter { current[it].contains(needle, ignoreCase = true) }
-            when (matches.size) {
-                0 -> MemoryMutationResult.NotFound
-                1 -> {
-                    val updated = current.toMutableList().apply { set(matches.first(), replacement) }
+            when {
+                matches.isEmpty() -> MemoryMutationResult.NotFound
+                matches.map { current[it] }.distinct().size > 1 -> MemoryMutationResult.Ambiguous
+                else -> {
+                    val matchIndices = matches.toSet()
+                    val updated = current.mapIndexed { index, item ->
+                        if (index in matchIndices) replacement else item
+                    }
                     val nowMs = Clock.System.now().toEpochMilliseconds()
                     val encoded = MemorySettingsCodec.encodeMemories(updated, nowMs)
                     configStore.writeJson(StoreDescriptorRegistry.AGENT_MAIN_MEMORY_ID, encoded)
                     MemoryMutationResult.Ok
                 }
-                else -> MemoryMutationResult.Ambiguous
             }
         }
     }
@@ -146,20 +159,32 @@ internal class AppleRuntimeSettingsGateway(
 
     override suspend fun setCustomPyToolEnabled(name: String, enabled: Boolean) = Unit
 
-    override suspend fun listBuiltinToolSettings(): List<RuntimeBuiltinToolSetting> = emptyList()
+    override suspend fun listBuiltinToolSettings(): List<RuntimeBuiltinToolSetting> =
+        settings.loadBuiltinTools()
 
     override suspend fun setBuiltinToolEnabled(
         name: String,
         enabled: Boolean,
-    ): RuntimeToolValidation {
-        return RuntimeToolValidation(field = "platform", message = "Builtin tools are not registered yet on Apple")
+    ): RuntimeToolValidation? {
+        return try {
+            settings.setBuiltinToolEnabled(name, enabled)
+            null
+        } catch (e: IllegalArgumentException) {
+            RuntimeToolValidation(
+                field = "name",
+                message = e.message ?: "Builtin tool is not registered.",
+            )
+        }
     }
 
     override suspend fun setBuiltinToolGroupEnabled(
         groupId: String,
         enabled: Boolean,
     ): RuntimeToolValidation {
-        return RuntimeToolValidation(field = "platform", message = "Builtin tools are not registered yet on Apple")
+        return RuntimeToolValidation(
+            field = "groupId",
+            message = "Builtin tool groups are not supported on Apple",
+        )
     }
 
     override suspend fun listExecutionRules(): List<RuntimeExecutionRule> {

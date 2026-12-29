@@ -82,23 +82,27 @@ struct CommandBodyView: View {
         let displayOutput = hasOutput ? output : (isRunning ? runningPlaceholder : "")
 
         VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 6) {
+            HStack(alignment: .center, spacing: TurnLayoutDimensions.copyBtnGap) {
                 Text(command)
-                    .font(.caption.monospaced())
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .environment(\.layoutDirection, .leftToRight)
 
-                CopyFeedbackButton(size: 24, iconSize: 11, tint: .secondary) {
+                CopyFeedbackButton(
+                    size: TurnLayoutDimensions.copyBtnSize,
+                    iconSize: 11,
+                    tint: .secondary
+                ) {
                     onCopyText(copyText)
                 }
             }
             .padding(.top, TurnLayoutDimensions.commandRowPadOuter)
             .padding(.bottom, TurnLayoutDimensions.commandRowPadInner)
             .padding(.leading, TurnLayoutDimensions.commandPanelPadX)
-            .padding(.trailing, 6)
+            .padding(.trailing, TurnLayoutDimensions.copyBtnGap)
             .background(surface, in: topShape)
             .contentShape(topShape)
             .onTapGesture {
@@ -107,36 +111,46 @@ struct CommandBodyView: View {
                 }
             }
 
-            if !displayOutput.isEmpty {
-                HStack(alignment: .top, spacing: 6) {
+            HStack(alignment: .center, spacing: TurnLayoutDimensions.copyBtnGap) {
+                if displayOutput.isEmpty {
+                    Text(verbatim: " ")
+                        .font(.subheadline)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityHidden(true)
+                } else {
                     Text(displayOutput)
-                        .font(.caption.monospaced())
+                        .font(.subheadline)
                         .foregroundStyle(
                             isError
                                 ? Color.red
-                                : (!hasOutput && isRunning ? Color.secondary.opacity(0.55) : Color.secondary)
+                                : (!hasOutput && isRunning ? Color.secondary.opacity(0.5) : Color.secondary)
                         )
                         .lineLimit(6)
                         .truncationMode(.tail)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .textSelection(.enabled)
+                }
 
-                    if hasOutput {
-                        CopyFeedbackButton(size: 24, iconSize: 11, tint: .secondary) {
-                            onCopyText(output)
-                        }
+                if hasOutput {
+                    CopyFeedbackButton(
+                        size: TurnLayoutDimensions.copyBtnSize,
+                        iconSize: 11,
+                        tint: .secondary
+                    ) {
+                        onCopyText(output)
                     }
                 }
-                .padding(.top, TurnLayoutDimensions.commandRowPadInner)
-                .padding(.bottom, TurnLayoutDimensions.commandRowPadOuter)
-                .padding(.leading, TurnLayoutDimensions.commandPanelPadX)
-                .padding(.trailing, 6)
-                .background(surface, in: bottomShape)
-                .contentShape(bottomShape)
-                .onTapGesture {
-                    if !isRunning && hasOutput {
-                        onOpenPreview(output)
-                    }
+            }
+            .padding(.top, TurnLayoutDimensions.commandRowPadInner)
+            .padding(.bottom, TurnLayoutDimensions.commandRowPadOuter)
+            .padding(.leading, TurnLayoutDimensions.commandPanelPadX)
+            .padding(.trailing, TurnLayoutDimensions.copyBtnGap)
+            .background(surface, in: bottomShape)
+            .contentShape(bottomShape)
+            .onTapGesture {
+                if !isRunning && hasOutput {
+                    onOpenPreview(output)
                 }
             }
         }
@@ -166,17 +180,24 @@ struct SimpleStatusBodyView: View {
                 return String(localized: isFailed ? "chat.tool.status.failed" : "chat.tool.status.success")
             }()
 
-            HStack(alignment: .top, spacing: 6) {
+            ZStack(alignment: .topTrailing) {
                 Text(displayText)
                     .font(hasCopyableReason ? .caption.monospaced() : .footnote)
                     .foregroundStyle(isFailed ? Color.red : Color.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.trailing, hasCopyableReason ? TurnLayoutDimensions.outputBtnInset : 0)
                     .textSelection(.enabled)
 
                 if hasCopyableReason, let trimmedReason {
-                    CopyFeedbackButton(size: 24, iconSize: 11, tint: .secondary) {
+                    CopyFeedbackButton(
+                        size: TurnLayoutDimensions.copyBtnSize,
+                        iconSize: 11,
+                        tint: .secondary
+                    ) {
                         onCopyText(trimmedReason)
                     }
+                    .padding(.top, TurnLayoutDimensions.copyBtnGap)
+                    .padding(.trailing, TurnLayoutDimensions.copyBtnGap)
                 }
             }
             .contentShape(Rectangle())
@@ -197,24 +218,33 @@ struct DetailedResultBodyView: View {
     let onOpenPreview: () -> Void
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-        HStack(alignment: .top, spacing: 6) {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        let hasCopy = showCopyButton && !text.isEmpty
+        ZStack(alignment: .topTrailing) {
             ScrollableResultTextView(
                 text: text,
                 font: .caption.monospaced(),
                 color: isError ? .red : .secondary,
                 autoScrollToEnd: false
             )
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, TurnLayoutDimensions.commandPanelPadX)
+            .padding(.trailing, hasCopy ? TurnLayoutDimensions.outputBtnInset : TurnLayoutDimensions.commandPanelPadX)
+            .padding(.vertical, TurnLayoutDimensions.outputPadY)
 
-            if showCopyButton && !text.isEmpty {
-                CopyFeedbackButton(size: 24, iconSize: 11, tint: .secondary) {
+            if hasCopy {
+                CopyFeedbackButton(
+                    size: TurnLayoutDimensions.copyBtnSize,
+                    iconSize: 11,
+                    tint: .secondary
+                ) {
                     onCopyText(text)
                 }
+                .padding(.top, TurnLayoutDimensions.copyBtnGap)
+                .padding(.trailing, TurnLayoutDimensions.copyBtnGap)
             }
         }
-        .padding(.horizontal, TurnLayoutDimensions.commandPanelPadX)
-        .padding(.vertical, TurnLayoutDimensions.outputPadY)
-        .background(Color.secondary.opacity(0.1), in: shape)
+        .background(Color.secondary.opacity(0.11), in: shape)
         .contentShape(shape)
         .onTapGesture {
             if !text.isEmpty {
@@ -262,10 +292,47 @@ struct RetryingBodyView: View {
     var body: some View {
         let countText = String(localized: "chat.retrying.attempt \(attempt) \(maxAttempts)")
         let trimmedReason = reason.trimmingCharacters(in: .whitespacesAndNewlines)
-        Text(trimmedReason.isEmpty ? countText : "\(countText): \(trimmedReason)")
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .textSelection(.enabled)
+        ScrollableResultTextView(
+            text: trimmedReason.isEmpty ? countText : "\(countText): \(trimmedReason)",
+            font: .footnote,
+            color: .secondary,
+            autoScrollToEnd: false
+        )
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct ImagePreviewBodyView: View {
+    let paths: [String]
+    let onSelectImage: (ChatImageAttachment) -> Void
+
+    private let thumbnailSize: CGFloat = 96
+    private let cornerRadius: CGFloat = 18
+    private let spacing: CGFloat = 12
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        HStack(spacing: spacing) {
+            ForEach(Array(paths.enumerated()), id: \.offset) { index, path in
+                let attachment = ChatImageAttachment(id: "tool_img:\(index):\(path)", path: path)
+                Button {
+                    onSelectImage(attachment)
+                } label: {
+                    AttachmentAsyncImage(
+                        pathOrUri: path,
+                        maxPixelSize: 360,
+                        contentMode: .fill
+                    )
+                    .frame(width: thumbnailSize, height: thumbnailSize)
+                    .clipShape(shape)
+                    .overlay(
+                        shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.75)
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("chat.attach.view_image"))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .center)
     }
 }

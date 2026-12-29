@@ -9,11 +9,13 @@ import com.niki914.zafiro.api.model.Attachment
 import com.niki914.zafiro.api.model.FileRef
 import com.niki914.zafiro.api.model.SteeringMessage
 import com.niki914.zafiro.chat.RuntimePlatformHooks
+import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolRegistry
 import com.niki914.zafiro.conversation.ConversationFormatter
 import com.niki914.zafiro.conversation.ForkKind
 import com.niki914.zafiro.envcontext.DeviceStateProvider
 import com.niki914.zafiro.repo.SavedLlmConfig
 import com.niki914.zafiro.service.findService
+import com.niki914.zafiro.settings.MemoryMutationResult
 import com.niki914.zafiro.settings.RuntimeEnvironment
 import com.niki914.zafiro.settings.model.RuntimeAgentMemoryMode
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -110,6 +112,36 @@ class AppleRuntimeIntegrationTest {
 
         val resolved = gateway.readLlmConfig(agentId = "main")
         assertEquals(emptyList(), resolved.memories)
+    }
+
+    @Test
+    fun gatewayDeduplicatesMemoryAndResolvesIdenticalDuplicates() = runTest {
+        val runtime = ZafiroAppleRuntime.start(paths = ZafiroApplePaths.under(tempDir))
+            .also { activeRuntime = it }
+        val gateway = RuntimeEnvironment.requireSettingsGateway()
+
+        gateway.addMemory("User likes tea")
+        gateway.addMemory("User likes tea")
+        assertEquals(listOf("User likes tea"), runtime.settings.loadMemories())
+
+        runtime.settings.saveMemories(listOf("dup entry", "dup entry", "other"))
+        assertEquals(
+            MemoryMutationResult.Ok,
+            gateway.replaceMemory("dup entry", "updated entry"),
+        )
+        assertEquals(listOf("updated entry", "updated entry", "other"), runtime.settings.loadMemories())
+
+        assertEquals(
+            MemoryMutationResult.Ok,
+            gateway.removeMemory("updated entry"),
+        )
+        assertEquals(listOf("other"), runtime.settings.loadMemories())
+
+        runtime.settings.saveMemories(listOf("match alpha", "match beta"))
+        assertEquals(
+            MemoryMutationResult.Ambiguous,
+            gateway.removeMemory("match"),
+        )
     }
 
     @Test
@@ -289,5 +321,29 @@ class AppleRuntimeIntegrationTest {
         assertTrue(hooks != null && hooks.sandboxPaths().contains(paths.imageCacheDir))
         val deviceState = findService<DeviceStateProvider>()?.getDeviceState()
         assertTrue(!deviceState?.model.isNullOrBlank())
+    }
+
+    @Test
+    fun runtimeSeedsSkillsAndWiresBuiltinToolsThroughGateway() = runTest {
+        val paths = ZafiroApplePaths.under(tempDir)
+        val seed = "---\nname: Skill Creator\ndescription: Helps create skills\n---\n# Body"
+        val runtime = ZafiroAppleRuntime.start(
+            paths = paths,
+            seedSkills = mapOf("skill-creator" to seed),
+        ).also { activeRuntime = it }
+
+        assertEquals("$tempDir/skills", paths.skillsDir)
+        assertEquals(
+            setOf("memory", "load_skill", "view_image"),
+            BuiltinToolRegistry.defaultNames,
+        )
+        val gateway = RuntimeEnvironment.requireSettingsGateway()
+        assertEquals(
+            listOf("load_skill", "memory", "view_image"),
+            gateway.listBuiltinToolSettings().map { it.name },
+        )
+        assertEquals(listOf("skill-creator"), gateway.listEnabledSkills().map { it.id })
+        assertEquals(seed, gateway.loadSkill("skill-creator")?.content)
+        assertEquals(listOf("skill-creator"), runtime.settings.loadSkills().map { it.id })
     }
 }

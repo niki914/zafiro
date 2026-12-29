@@ -1,8 +1,8 @@
 import SwiftUI
 
 struct ZafiroSettingsToggleRow: View {
-    private let titleKey: LocalizedStringKey
-    private let summaryKey: LocalizedStringKey?
+    private let title: ZafiroSettingsText
+    private let summary: ZafiroSettingsText?
     private let leadingIcon: ZafiroSettingsLeadingIcon
     private let isOn: Binding<Bool>
     private let isDisabled: Bool
@@ -16,8 +16,22 @@ struct ZafiroSettingsToggleRow: View {
         isOn: Binding<Bool>,
         isDisabled: Bool = false
     ) {
-        self.titleKey = titleKey
-        self.summaryKey = summaryKey
+        self.title = .localized(titleKey)
+        self.summary = summaryKey.map(ZafiroSettingsText.localized)
+        self.leadingIcon = leadingIcon
+        self.isOn = isOn
+        self.isDisabled = isDisabled
+    }
+
+    init(
+        verbatimTitle: String,
+        verbatimSummary: String? = nil,
+        leadingIcon: ZafiroSettingsLeadingIcon = .none,
+        isOn: Binding<Bool>,
+        isDisabled: Bool = false
+    ) {
+        self.title = .verbatim(verbatimTitle)
+        self.summary = verbatimSummary.map(ZafiroSettingsText.verbatim)
         self.leadingIcon = leadingIcon
         self.isOn = isOn
         self.isDisabled = isDisabled
@@ -26,12 +40,15 @@ struct ZafiroSettingsToggleRow: View {
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             ZafiroSettingsRowContent(
-                titleKey: titleKey,
-                summaryKey: summaryKey,
-                leadingIcon: leadingIcon
+                title: title,
+                summary: summary,
+                leadingIcon: leadingIcon,
+                trailing: .none,
+                titleLineLimit: 2,
+                summaryLineLimit: 2
             )
 
-            Toggle(titleKey, isOn: isOn)
+            toggleControl
                 .labelsHidden()
                 .fixedSize()
                 .disabled(isDisabled)
@@ -64,14 +81,35 @@ struct ZafiroSettingsToggleRow: View {
     }
 
     @ViewBuilder
+    private var toggleControl: some View {
+        switch title {
+        case .localized(let key):
+            Toggle(key, isOn: isOn)
+        case .verbatim(let string):
+            Toggle(isOn: isOn) {
+                Text(verbatim: string)
+            }
+        }
+    }
+
+    @ViewBuilder
     private var accessibilityToggleRepresentation: some View {
-        if let summaryKey {
-            Toggle(titleKey, isOn: isOn)
+        if let summary {
+            toggleControl
                 .disabled(isDisabled)
-                .accessibilityHint(Text(summaryKey))
+                .accessibilityHint(summaryTextView(summary))
         } else {
-            Toggle(titleKey, isOn: isOn)
+            toggleControl
                 .disabled(isDisabled)
+        }
+    }
+
+    private func summaryTextView(_ text: ZafiroSettingsText) -> Text {
+        switch text {
+        case .localized(let key):
+            Text(key)
+        case .verbatim(let string):
+            Text(verbatim: string)
         }
     }
 }
@@ -231,6 +269,27 @@ extension ZafiroSettingsSplitToggleRow where Subtitle == EmptyView {
             summaryKey: summaryKey,
             leadingIcon: leadingIcon,
             accessibilityToggleLabel: nil,
+            isOn: isOn,
+            isToggleDisabled: isToggleDisabled,
+            isRowDisabled: isRowDisabled,
+            onTap: onTap,
+            subtitle: { EmptyView() }
+        )
+    }
+
+    init(
+        verbatimTitle: String,
+        isTitleMonospaced: Bool = false,
+        leadingIcon: ZafiroSettingsLeadingIcon = .none,
+        isOn: Binding<Bool>,
+        isToggleDisabled: Bool = false,
+        isRowDisabled: Bool = false,
+        onTap: @escaping () -> Void
+    ) {
+        self.init(
+            verbatimTitle: verbatimTitle,
+            isTitleMonospaced: isTitleMonospaced,
+            leadingIcon: leadingIcon,
             isOn: isOn,
             isToggleDisabled: isToggleDisabled,
             isRowDisabled: isRowDisabled,

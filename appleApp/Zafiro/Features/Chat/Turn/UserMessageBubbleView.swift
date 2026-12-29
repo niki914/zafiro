@@ -18,12 +18,16 @@ enum TurnLayoutDimensions {
     static let blockIconDot: CGFloat = 24
     static let blockRowGap: CGFloat = 8
     static let blockRowIcon: CGFloat = 13
+    static let blockRowChevron: CGFloat = 18
     static let blockContentInset: CGFloat = blockHeaderInsetExpanded + blockIconDot / 2
     static let commandPanelPadX: CGFloat = 12
     static let commandRowPadOuter: CGFloat = 6
-    static let commandRowPadInner: CGFloat = 4
+    static let commandRowPadInner: CGFloat = 2
     static let outputPadY: CGFloat = 6
     static let resultScrollMaxHeight: CGFloat = 102
+    static let copyBtnSize: CGFloat = 24
+    static let copyBtnGap: CGFloat = 4
+    static let outputBtnInset: CGFloat = 32
     static let userBubbleOuterCorner: CGFloat = 24
     static let userBubbleInnerCorner: CGFloat = 2
 }

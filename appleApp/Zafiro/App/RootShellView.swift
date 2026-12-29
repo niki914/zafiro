@@ -11,6 +11,11 @@ enum RootRoute: Hashable {
     case about
     case memory
     case runtimeControl
+    case tools
+    case skills
+    case skillDetail(skillId: String, skillTitle: String)
+    case mcp
+    case mcpServerDetail(McpServerDetailMode)
     case maskingRules
     case maskingRuleDetail(MaskingRuleDetailMode)
     case contextInjection
@@ -74,6 +79,40 @@ struct RootShellView: View {
                             MemorySettingsView(store: container.memorySettingsStore)
                         case .runtimeControl:
                             RuntimeControlSettingsView(store: container.runtimeControlSettingsStore)
+                        case .tools:
+                            ToolsSettingsView(store: container.toolsSettingsStore)
+                        case .skills:
+                            SkillsSettingsView(
+                                store: container.skillsSettingsStore,
+                                onOpenSkill: { skillId, skillTitle in
+                                    homeStore.send(.navigate(.skillDetail(skillId: skillId, skillTitle: skillTitle)))
+                                }
+                            )
+                        case .skillDetail(let skillId, let skillTitle):
+                            SkillDetailView(
+                                skillId: skillId,
+                                skillTitle: skillTitle,
+                                store: container.skillsSettingsStore,
+                                onComplete: { homeStore.send(.popLast) }
+                            )
+                            .id(skillId)
+                        case .mcp:
+                            McpSettingsView(
+                                store: container.mcpSettingsStore,
+                                onCreateServer: {
+                                    homeStore.send(.navigate(.mcpServerDetail(.create)))
+                                },
+                                onEditServer: { serverName in
+                                    homeStore.send(.navigate(.mcpServerDetail(.edit(serverName: serverName))))
+                                }
+                            )
+                        case .mcpServerDetail(let mode):
+                            McpServerDetailView(
+                                mode: mode,
+                                store: container.mcpSettingsStore,
+                                onComplete: { homeStore.send(.popLast) }
+                            )
+                            .id(mode)
                         case .maskingRules:
                             MaskingRulesSettingsView(
                                 store: container.maskingRulesSettingsStore,

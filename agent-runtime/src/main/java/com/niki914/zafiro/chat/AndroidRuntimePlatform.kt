@@ -5,7 +5,10 @@ import com.niki914.okia.ImageSaver
 import com.niki914.okia.tooling.ToolRegistry
 import com.niki914.xposed.api.util.LockState
 import com.niki914.zafiro.chat.agentic.IngestedImage
+import com.niki914.zafiro.chat.agentic.SharedImageCodec
 import com.niki914.zafiro.chat.agentic.buildin.BuiltinTool
+import com.niki914.zafiro.chat.agentic.image.IngestError
+import com.niki914.zafiro.chat.agentic.image.IngestResult
 import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolRegistry
 import com.niki914.zafiro.chat.agentic.buildin.impl.AppPatchBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.CodeModeBuiltin
@@ -68,6 +71,38 @@ class AndroidRuntimePlatformHooks : RuntimePlatformHooks {
 
     override suspend fun ingestUserImage(uriString: String): IngestedImage? =
         imageManager.ingestUserImage(uriString)
+
+    override suspend fun ingestImageFile(path: String): ImageFileIngestResult? {
+        val codec = SharedImageCodec.get() ?: return null
+        return when (val result = codec.ingestFile(path)) {
+            is IngestResult.Ok -> ImageFileIngestResult.Success(
+                StoredImageFile(
+                    path = result.image.path,
+                    mimeType = result.image.mimeType,
+                    width = result.image.width,
+                    height = result.image.height,
+                    bytes = result.image.bytes.toLong(),
+                )
+            )
+
+            is IngestResult.Err -> {
+                val (reason, detail) = when (val error = result.error) {
+                    IngestError.FileNotFound -> ImageFileIngestFailure.FILE_NOT_FOUND to ""
+                    IngestError.EmptyContent -> ImageFileIngestFailure.EMPTY_CONTENT to ""
+                    is IngestError.TooLarge -> ImageFileIngestFailure.IMAGE_TOO_LARGE to
+                        "Image exceeds size limit (${error.bytes / 1024 / 1024}MB)."
+
+                    IngestError.UnsupportedFormat -> ImageFileIngestFailure.UNSUPPORTED_FORMAT to ""
+                    is IngestError.DecodeFailed -> ImageFileIngestFailure.DECODE_FAILED to
+                        (error.cause?.message ?: "unknown")
+
+                    is IngestError.IoFailed -> ImageFileIngestFailure.IO_FAILED to
+                        (error.cause?.message ?: "unknown")
+                }
+                ImageFileIngestResult.Failure(reason = reason, detail = detail)
+            }
+        }
+    }
 
     override suspend fun sandboxPaths(): Set<String> =
         imageManager.sandboxPaths()

@@ -98,7 +98,7 @@ class MemoryBuiltin : BuiltinTool(), RawJsonBuiltinTool {
         } catch (error: Throwable) {
             BuiltinToolResult.failure(
                 code = "SETTINGS_WRITE_FAILED",
-                message = "Failed to access memory: ${error.message ?: error::class.java.simpleName}.",
+                message = "Failed to access memory: ${error.message ?: error::class.simpleName}.",
                 hint = "Retry after confirming the settings provider is available.",
             ).toJsonString()
         }
