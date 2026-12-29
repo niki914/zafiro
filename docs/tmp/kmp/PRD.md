@@ -266,12 +266,12 @@ flowchart TD
     - [x] 上述聊天页、设置页、模型配置页、对话列表 UI 问题逐项修复并通过 iOS 真机 QA 验收
     - [x] iOS 与 macOS 双端 `xcodebuild` 编译通过
 
-- [ ] **PR-24（高优工程基建）** `chore/swift-githooks` — **为 Apple / Swift 代码与 `Localizable.xcstrings` 扩展 `.githooks/` 提交前检查**
-  - **内容**：复用现有零外部依赖的 Python `.githooks/` 体系，为 `appleApp/` 补齐与 Kotlin 同级的提交前质量门禁：单文件 token 上限（`file-token-limit`）、默认禁注释 / `// WHY:` 与 `legacy-comment` 规则、目录文件数与嵌套熵守卫、禁用 `print()` / 原始日志绕过、以及 `Localizable.xcstrings` 多语言键完整性与中英文缺失阻断。当前 `feat/apple-m1-parity` 功能批次收口后优先立项落地。
+- [x] **PR-24（高优工程基建）** `chore/swift-githooks` — **为 Apple / Swift 代码与 `Localizable.xcstrings` 扩展 `.githooks/` 提交前检查**
+  - **内容**：复用现有零外部依赖的 Python `.githooks/` 体系，为 `appleApp/` 补齐与 Kotlin 同级的提交前质量门禁：单文件 token 上限（`file-token-limit`，Swift 禁止豁免）、默认禁注释 / `// WHY:`（含禁 `// MARK:`）与 `legacy-comment` 规则、目录文件数与嵌套熵守卫、禁用 `print()` / 原始日志绕过与阻塞锁、以及 `Localizable.xcstrings` 多语言键完整性、状态与占位符阻断；同步完成 `appleApp/Zafiro/` 存量 8 个超大 Swift 文件拆分与全部非 `WHY:` 注释清理，并补充根目录 `build-ipa.sh` 打包脚本。
   - **大致工作量**：0.5～1 天
   - **验收标准**：
-    - [ ] `python3 .githooks/cli.py --worktree` 与 `pre-commit` 对 `appleApp/**/*.swift` 和 `Localizable.xcstrings` 增量生效
-    - [ ] 新增对应纯函数单测并纳入 `.githooks/tests/` 套件全部通过
+    - [x] `python3 .githooks/cli.py --worktree`、`--all appleApp .githooks` 与 `pre-commit` 对 `appleApp/**/*.swift` 和 `Localizable.xcstrings` 生效且全量 0 违规
+    - [x] 新增对应纯函数单测并纳入 `.githooks/tests/` 套件全部通过（139/139 + 兼容测试全绿）
 
 > [!IMPORTANT]
 > **🎯 里程碑 M1（Apple V1 完整闭环）**

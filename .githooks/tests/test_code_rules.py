@@ -540,5 +540,233 @@ class IgnoreMarkerTest(unittest.TestCase):
         self.assertEqual(ignored, 2)
 
 
+def swift_findings_for(source: str, active_rules: set[str] | None = None):
+    lines = list(range(1, len(source.splitlines()) + 1))
+    res = check_code_files({"appleApp/Zafiro/Demo.swift": source}, {"appleApp/Zafiro/Demo.swift": lines}, active_rules)
+    return res.findings, res.ignored
+
+
+def swift_rules_hit(source: str, active_rules: set[str] | None = None) -> list[str]:
+    return [f.rule for f in swift_findings_for(source, active_rules)[0]]
+
+
+class SwiftCodeRulesTest(unittest.TestCase):
+    def test_swift_comments_mark_doc_and_why(self):
+        src = (
+            "// plain comment\n"
+            "// MARK: - Section\n"
+            "/// doc comment\n"
+            "/// WHY: doc comment still banned\n"
+            "/* block\n"
+            " * inside\n"
+            " */\n"
+            "// WHY: keeps SwiftUI identity stable\n"
+            "// githooks:ignore-file legacy-comment\n"
+            'let url = "https://example.invalid/a/b"\n'
+            'let rawComment = #"// not a comment /* also not */"#\n'
+            'let rawTrailing = #"ok"# // trailing\n'
+        )
+        findings, _ = swift_findings_for(src)
+        self.assertEqual(
+            [(f.lineno, f.rule) for f in findings],
+            [
+                (1, "no-comment"),
+                (2, "no-comment"),
+                (3, "no-comment"),
+                (4, "no-comment"),
+                (5, "no-comment"),
+                (6, "no-comment"),
+                (7, "no-comment"),
+                (12, "no-comment"),
+            ],
+        )
+
+    def test_swift_legacy_comment(self):
+        self.assertEqual(
+            swift_rules_hit("// WHY: previously used NSLock, fixed crash\n"),
+            ["legacy-comment"],
+        )
+        self.assertEqual(
+            swift_rules_hit("// WHY: 不再走旧路径\n"),
+            ["legacy-comment"],
+        )
+
+    def test_swift_raw_string_and_block_comment_do_not_pollute_context(self):
+        src = (
+            'let md = #"""\n'
+            "import OSLog\n"
+            'let q = DispatchQueue(label: "sample")\n'
+            '"""#\n'
+            "/*\n"
+            "import os\n"
+            "let bq: DispatchQueue\n"
+            "*/\n"
+            "let logger = Logger()\n"
+            "q.sync { }\n"
+            "bq.sync { }\n"
+        )
+        findings, _ = swift_findings_for(src, {"log-api", "monitor-lock"})
+        self.assertEqual(findings, [])
+
+    def test_swift_string_interpolation_with_nested_quotes(self):
+        src = (
+            'let msg = "error: \\(ok ? "ok" : "https://example.invalid")"\n'
+            'let raw = #"error: \\#(ok ? "ok" : "https://example.invalid")"#\n'
+            'let nested = "a \\(b("c \\(ok ? "x" : "//nope")"))"\n'
+            'let after = "ok \\(flag ? "a" : "b")" // trailing\n'
+        )
+        findings, _ = swift_findings_for(src)
+        self.assertEqual([(f.lineno, f.rule) for f in findings], [(4, "no-comment")])
+
+    def test_swift_raw_multiline_strings_ignored(self):
+        src = (
+            'let md = #"""\n'
+            '```python\n'
+            'print(hello)\n'
+            '```\n'
+            '// not a comment\n'
+            'NSLock()\n'
+            'SwiftUI.Text("hi")\n'
+            '"""#\n'
+            'let nested = ##"""\n'
+            '"""#\n'
+            'print("still inside")\n'
+            '"""##\n'
+            'let singleLine = #"""print(hello)"""#\n'
+            'let singleWithComment = #"""print(hello)"""# // bad\n'
+        )
+        findings, _ = swift_findings_for(src)
+        self.assertEqual([(f.lineno, f.rule) for f in findings], [(14, "no-comment")])
+
+    def test_swift_log_api(self):
+        src = (
+            "import OSLog\n"
+            "import os.log\n"
+            'print("a")\n'
+            'debugPrint("b")\n'
+            'dump(x)\n'
+            'NSLog("c")\n'
+            'os_log("d")\n'
+            "let l = os.Logger()\n"
+            "let l2 = Logger()\n"
+            'foo.print("ok")\n'
+            "printer.dump(x)\n"
+            'Foundation.NSLog("e")\n'
+            'Swift.print("f")\n'
+            'Swift.debugPrint("g")\n'
+            "Swift.dump(x)\n"
+            "let l3 = OSLog.Logger()\n"
+        )
+        findings, _ = swift_findings_for(src)
+        self.assertEqual(
+            [(f.lineno, f.rule) for f in findings],
+            [
+                (1, "log-api"),
+                (2, "log-api"),
+                (3, "log-api"),
+                (4, "log-api"),
+                (5, "log-api"),
+                (6, "log-api"),
+                (7, "log-api"),
+                (8, "log-api"),
+                (9, "log-api"),
+                (12, "log-api"),
+                (12, "inline-fqn"),
+                (13, "log-api"),
+                (14, "log-api"),
+                (15, "log-api"),
+                (16, "log-api"),
+                (16, "inline-fqn"),
+            ],
+        )
+
+    def test_swift_logger_without_oslog_import_allowed(self):
+        self.assertEqual(swift_rules_hit("let l = Logger()\n"), [])
+
+    def test_swift_logger_with_import_os_blocked(self):
+        src = "import os\nlet l = Logger()\n"
+        findings, _ = swift_findings_for(src)
+        self.assertEqual([(f.lineno, f.rule) for f in findings], [(2, "log-api")])
+
+    def test_swift_monitor_lock_and_unchecked_sendable(self):
+        src = (
+            "final class Box: @unchecked Sendable {}\n"
+            "let a = NSLock()\n"
+            "let b = NSRecursiveLock()\n"
+            "var c = os_unfair_lock()\n"
+            "let d = OSAllocatedUnfairLock(initialState: 0)\n"
+            "objc_sync_enter(self)\n"
+            "objc_sync_exit(self)\n"
+            "let e = DispatchSemaphore(value: 0)\n"
+            "DispatchQueue.main.sync { work() }\n"
+            "DispatchQueue.global().sync(execute: work)\n"
+            "let q = DispatchQueue(label: \"x\")\n"
+            "q.sync { work() }\n"
+            "repo.sync()\n"
+            "DispatchQueue.main.async { work() }\n"
+            "DispatchQueue.main.async { store.sync() }\n"
+            "DispatchQueue.global().async { repo.sync { } }\n"
+            "DispatchQueue.global(qos: .utility).sync { work() }\n"
+            'DispatchQueue(label: "y").sync { work() }\n'
+        )
+        findings, _ = swift_findings_for(src)
+        self.assertEqual(
+            [(f.lineno, f.rule) for f in findings],
+            [
+                (2, "monitor-lock"),
+                (3, "monitor-lock"),
+                (4, "monitor-lock"),
+                (5, "monitor-lock"),
+                (6, "monitor-lock"),
+                (7, "monitor-lock"),
+                (8, "monitor-lock"),
+                (9, "monitor-lock"),
+                (10, "monitor-lock"),
+                (12, "monitor-lock"),
+                (17, "monitor-lock"),
+                (18, "monitor-lock"),
+            ],
+        )
+
+    def test_swift_inline_fqn(self):
+        src = (
+            "import SwiftUI\n"
+            "@testable import ZafiroCore\n"
+            'let t = SwiftUI.Text("hi")\n'
+            'let u = Foundation.URL(string: "https://example.invalid")\n'
+            "let f = ZafiroCore.AppleSettingsFacade.self\n"
+            "let m = Swift.min(Swift.max(1, 0), 2)\n"
+            'let s = "SwiftUI.Text"\n'
+            "let c: CoreGraphics.CGFloat = 1\n"
+        )
+        findings, _ = swift_findings_for(src)
+        self.assertEqual(
+            [(f.lineno, f.rule) for f in findings],
+            [
+                (3, "inline-fqn"),
+                (4, "inline-fqn"),
+                (5, "inline-fqn"),
+                (8, "inline-fqn"),
+            ],
+        )
+
+    def test_kotlin_only_rules_do_not_trigger_on_swift(self):
+        src = (
+            "runCatching { work() }\n"
+            "let shape = RoundedCornerShape(12)\n"
+            "SettingsItemDivider()\n"
+            'let TAG = "BadTag"\n'
+        )
+        self.assertEqual(swift_rules_hit(src), [])
+
+    def test_swift_build_path_excluded_from_general_code_path(self):
+        from checks.code_rules import is_general_code_path
+
+        self.assertTrue(is_general_code_path("appleApp/Zafiro/App.swift"))
+        self.assertFalse(is_general_code_path("appleApp/build/DerivedData/Gen.swift"))
+        self.assertFalse(is_general_code_path("appleApp/SourcePackages/checkouts/A.swift"))
+        self.assertFalse(is_general_code_path("appleApp/.swiftpm/xcode/A.swift"))
+
+
 if __name__ == "__main__":
     unittest.main()

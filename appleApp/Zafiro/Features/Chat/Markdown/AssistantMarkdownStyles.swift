@@ -1,8 +1,6 @@
 import SwiftUI
 import Textual
 
-// MARK: - Typography & Color Tokens
-
 enum AssistantMarkdownMetrics {
     static let baseBodySize: CGFloat = 17.0
     static let baseCodeSize: CGFloat = 15.0
@@ -31,13 +29,10 @@ enum AssistantMarkdownMetrics {
         level <= 3 ? .semibold : .medium
     }
 
-    /// Extra line spacing approximating Android's `26sp` line height over `17sp` body font.
     static func bodyLineSpacing(scale: CGFloat) -> CGFloat {
         5.7 * scale
     }
 
-    /// Opaque code plate matching Android's `surfaceContainerLow` so the trailing copy fade gradient
-    /// blends seamlessly without alpha ghosting.
     static let codePlateDynamicColor = DynamicColor(
         light: Color(red: 0.953, green: 0.953, blue: 0.961),
         dark: Color(red: 0.122, green: 0.122, blue: 0.137)
@@ -76,8 +71,6 @@ enum AssistantMarkdownMetrics {
     static let copyContentTrailingInset: CGFloat = 44
 }
 
-// MARK: - Tap Coordination
-
 @MainActor
 final class MarkdownTapCoordinator {
     private var lastInteractiveTapUptime: TimeInterval = 0
@@ -97,7 +90,6 @@ final class MarkdownTapCoordinator {
         pendingContentTapTask?.cancel()
         pendingContentTapTask = Task { @MainActor [weak self] in
             defer { self?.pendingContentTapTask = nil }
-            // Give UIKit's link tap handler and SwiftUI Button actions a brief turn to claim the tap.
             try? await Task.sleep(for: .milliseconds(35))
             guard !Task.isCancelled, let self else { return }
             if ProcessInfo.processInfo.systemUptime - self.lastInteractiveTapUptime < 0.25 {
@@ -112,8 +104,6 @@ final class MarkdownTapCoordinator {
         pendingContentTapTask = nil
     }
 }
-
-// MARK: - Bundled Style
 
 struct AssistantMarkdownStyle: StructuredText.Style {
     let scale: CGFloat
@@ -165,8 +155,6 @@ struct AssistantMarkdownStyle: StructuredText.Style {
 
     let thematicBreakStyle: StructuredText.DividerThematicBreakStyle = .divider
 }
-
-// MARK: - Block Styles
 
 struct AssistantParagraphStyle: StructuredText.ParagraphStyle {
     let scale: CGFloat
@@ -227,7 +215,6 @@ struct AssistantCodeBlockStyle: StructuredText.CodeBlockStyle {
         let shape = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
         let showCopy = !hideCopyButton
 
-        // Use Textual's Overflow container so touch/selection exclusion rects stay intact.
         Overflow {
             configuration.label
                 .font(.system(size: AssistantMarkdownMetrics.codeSize(scale: scale)).monospaced())

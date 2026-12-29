@@ -72,6 +72,51 @@ class TokenLimitCheckTest(unittest.TestCase):
         self.assertEqual(len(res.findings), 0)
         self.assertEqual(res.ignored, 1)
 
+    def test_swift_oversized_file_is_blocked_without_bypass(self):
+        paths = [
+            "appleApp/Zafiro/Big.swift",
+            "appleApp/Zafiro/BigIgnoreRule.swift",
+            "appleApp/Zafiro/BigIgnoreAll.swift",
+            "appleApp/Zafiro/Big.generated.swift",
+            "appleApp/Zafiro/Big__generated__.swift",
+            "appleApp/Zafiro/Big.pb.swift",
+            "appleApp/Zafiro/BigHeaderGen.swift",
+            "appleApp/build/Gen.swift",
+        ]
+        sizes = {p: 24000 for p in paths}
+        contents = {
+            "appleApp/Zafiro/Big.swift": "struct Big {}\n",
+            "appleApp/Zafiro/BigIgnoreRule.swift": "// githooks:ignore-file file-token-limit\nstruct Big {}\n",
+            "appleApp/Zafiro/BigIgnoreAll.swift": "// githooks:ignore-file all\nstruct Big {}\n",
+            "appleApp/Zafiro/Big.generated.swift": "struct Gen {}\n",
+            "appleApp/Zafiro/Big__generated__.swift": "struct Gen {}\n",
+            "appleApp/Zafiro/Big.pb.swift": "struct Proto {}\n",
+            "appleApp/Zafiro/BigHeaderGen.swift": "// @generated\nstruct Gen {}\n",
+            "appleApp/build/Gen.swift": "struct Build {}\n",
+        }
+
+        res = check_token_limits(paths, lambda p: sizes[p], lambda p: contents[p])
+        self.assertEqual(
+            [f.path for f in res.findings],
+            [
+                "appleApp/Zafiro/Big.swift",
+                "appleApp/Zafiro/BigIgnoreRule.swift",
+                "appleApp/Zafiro/BigIgnoreAll.swift",
+            ],
+        )
+        for f in res.findings:
+            self.assertEqual(f.severity, "block")
+            self.assertIn("Swift", f.hint)
+            self.assertIn("禁止", f.hint)
+        self.assertEqual(res.ignored, 5)
+
+    def test_swift_excluded_build_prefixes(self):
+        self.assertTrue(is_excluded_prefix("appleApp/build/DerivedData/Foo.swift"))
+        self.assertTrue(is_excluded_prefix("appleApp/DerivedData/Foo.swift"))
+        self.assertTrue(is_excluded_prefix("appleApp/SourcePackages/Pkg/Foo.swift"))
+        self.assertTrue(is_excluded_prefix("appleApp/.swiftpm/Foo.swift"))
+        self.assertFalse(is_excluded_prefix("appleApp/Zafiro/Foo.swift"))
+
 
 if __name__ == "__main__":
     unittest.main()

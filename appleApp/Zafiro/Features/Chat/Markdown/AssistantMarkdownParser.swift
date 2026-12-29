@@ -11,9 +11,6 @@ struct AssistantMarkdownParser: MarkupParser {
         try baseParser.attributedString(for: Self.normalizeDisplayMath(input))
     }
 
-    /// Normalizes standalone `$$...$$` display math blocks (outside fenced code blocks) into
-    /// Textual's native ` ```math ` fenced code block so Foundation CommonMark does not split
-    /// multi-line formulas or parse `_`/`*` emphasis inside LaTeX.
     nonisolated static func normalizeDisplayMath(_ markdown: String) -> String {
         guard markdown.contains("$$") else { return markdown }
 
@@ -110,7 +107,6 @@ struct AssistantMarkdownParser: MarkupParser {
             lastEmittedWasBlank = false
         }
 
-        // Preserve unclosed streaming `$$` blocks verbatim until the closing fence arrives.
         if let unclosed = pendingMathRaw {
             if needsBlankLineBeforeNext {
                 output.append("\n")
@@ -123,8 +119,6 @@ struct AssistantMarkdownParser: MarkupParser {
         return output
     }
 
-    /// Returns `true` when the markdown contains at least one non-math fenced code block and every
-    /// such block is blank/whitespace-only. Used to hide copy affordances on empty code blocks.
     nonisolated static func containsOnlyBlankCodeBlocks(in markdown: String) -> Bool {
         guard markdown.contains("```") || markdown.contains("~~~") else { return false }
 
@@ -166,8 +160,6 @@ struct AssistantMarkdownParser: MarkupParser {
 
         return foundCodeFence
     }
-
-    // MARK: - Helpers
 
     private struct FenceState {
         let character: Character

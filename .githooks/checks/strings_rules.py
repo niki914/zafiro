@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 import xml.etree.ElementTree as ET
 from collections import Counter
@@ -53,6 +54,25 @@ LANGUAGE_UI_RULE = Rule(
     severity=Severity.BLOCK,
     description="多语言资源目录与 UI 语言选项 (ThemeSettingsContent.kt) 未保持双向同步",
     hint="请在 ThemeSettingsContent.kt 的 languageOptions() 中注册新增语言，或使用 <!-- githooks:ignore-file language-ui-registration --> 放行",
+)
+
+XCSTRINGS_ALIGNMENT_RULE = Rule(
+    name="xcstrings-alignment",
+    category=Category.I18N,
+    severity=Severity.BLOCK,
+    description="Xcode String Catalog (.xcstrings) 存在结构错误、缺失语种、未翻译/过期条目或格式占位符不一致",
+    hint="修复 JSON 结构与过期/未翻译条目，补齐所有语种翻译并保持 printf 格式占位符一致",
+)
+
+XCSTRINGS_EXCLUDE_SEGMENTS = ("/build/", "/DerivedData/", "/SourcePackages/", "/.swiftpm/")
+
+XCSTRINGS_SUBSTITUTION_RE = re.compile(r"%(?:\d+\$)?#@\w+@")
+
+PRINTF_SPEC_RE = re.compile(
+    r"%%"
+    r"|%(?:(?P<pos>\d+)\$)?[-+#0]*(?:\d+|\*)?(?P<prec>\.(?:\d+|\*))?"
+    r"(?P<len>hh|ll|h|l|q|j|z|t|L)?"
+    r"(?P<conv>[@dDiIuUxXoOfFeEgGaAcCsSp])"
 )
 
 
@@ -779,3 +799,232 @@ def reports_to_check_result(
         scanned_count=len(reports),
         notices=notices,
     )
+
+
+def is_xcstrings_path(path: str) -> bool:
+    normalized = path.replace("\\", "/")
+    if not normalized.endswith(".xcstrings"):
+        return False
+    return not any(seg in f"/{normalized}" for seg in XCSTRINGS_EXCLUDE_SEGMENTS)
+
+
+def extract_printf_specifiers(text: str) -> dict[int, str]:
+    cleaned = XCSTRINGS_SUBSTITUTION_RE.sub("", text)
+    specs: dict[int, str] = {}
+    next_pos = 1
+    for m in PRINTF_SPEC_RE.finditer(cleaned):
+        if m.group(0) == "%%":
+            continue
+        prec = m.group("prec") or ""
+        length = m.group("len") or ""
+        conv = m.group("conv")
+        spec = f"{prec}{length}{conv}"
+        pos_raw = m.group("pos")
+        if pos_raw is not None:
+            pos = int(pos_raw)
+        else:
+            pos = next_pos
+            next_pos += 1
+        specs[pos] = spec
+    return specs
+
+
+def _collect_string_units(
+    loc_node: dict,
+    path_prefix: str = "",
+) -> list[tuple[str, dict]]:
+    units: list[tuple[str, dict]] = []
+    unit = loc_node.get("stringUnit")
+    if isinstance(unit, dict):
+        units.append((path_prefix or "stringUnit", unit))
+    variations = loc_node.get("variations")
+    if isinstance(variations, dict):
+        for var_kind, cases in variations.items():
+            if not isinstance(cases, dict):
+                continue
+            for case_name, case_node in cases.items():
+                if not isinstance(case_node, dict):
+                    continue
+                sub_prefix = (
+                    f"{path_prefix}/{var_kind}.{case_name}"
+                    if path_prefix
+                    else f"{var_kind}.{case_name}"
+                )
+                units.extend(_collect_string_units(case_node, sub_prefix))
+    return units
+
+
+def _xcstrings_finding(path: str, message: str) -> Finding:
+    return Finding(
+        path=path,
+        lineno=None,
+        rule=XCSTRINGS_ALIGNMENT_RULE.name,
+        category=XCSTRINGS_ALIGNMENT_RULE.category.value,
+        severity=XCSTRINGS_ALIGNMENT_RULE.severity.value,
+        message=message,
+        hint=XCSTRINGS_ALIGNMENT_RULE.hint,
+    )
+
+
+def _format_spec_counter(specs: dict[int, str]) -> str:
+    if not specs:
+        return "无"
+    return ", ".join(f"%{pos}${spec}" for pos, spec in sorted(specs.items()))
+
+
+def check_xcstrings_file(path: str, content: str) -> list[Finding]:
+    try:
+        data = json.loads(content)
+    except json.JSONDecodeError as e:
+        return [_xcstrings_finding(path, f"JSON 解析失败: {e}")]
+
+    if not isinstance(data, dict):
+        return [_xcstrings_finding(path, "根节点必须是 JSON 对象")]
+
+    strings_map = data.get("strings")
+    if not isinstance(strings_map, dict):
+        return [_xcstrings_finding(path, "缺少有效的 strings 对象")]
+
+    source_lang = data.get("sourceLanguage")
+    expected_locales: set[str] = set()
+    if isinstance(source_lang, str) and source_lang:
+        expected_locales.add(source_lang)
+
+    active_entries: list[tuple[str, dict]] = []
+    for key, entry in sorted(strings_map.items()):
+        if not isinstance(entry, dict):
+            active_entries.append((key, {}))
+            continue
+        if entry.get("shouldTranslate") is False:
+            continue
+        active_entries.append((key, entry))
+        locs = entry.get("localizations")
+        if isinstance(locs, dict):
+            for loc in locs:
+                if isinstance(loc, str) and loc:
+                    expected_locales.add(loc)
+
+    findings: list[Finding] = []
+    sorted_locales = sorted(expected_locales)
+
+    for key, entry in active_entries:
+        if entry.get("extractionState") == "stale":
+            findings.append(
+                _xcstrings_finding(path, f"条目 [{key}] 的 extractionState 为 stale")
+            )
+
+        locs = entry.get("localizations")
+        if not isinstance(locs, dict):
+            findings.append(
+                _xcstrings_finding(path, f"条目 [{key}] 缺少 localizations 对象")
+            )
+            continue
+
+        anchor_locale: str | None = None
+        if isinstance(source_lang, str) and source_lang in locs and isinstance(locs[source_lang], dict):
+            anchor_locale = source_lang
+        elif "en" in locs and isinstance(locs["en"], dict):
+            anchor_locale = "en"
+        else:
+            for loc in sorted_locales:
+                if isinstance(locs.get(loc), dict):
+                    anchor_locale = loc
+                    break
+
+        anchor_units: list[tuple[str, dict]] = (
+            _collect_string_units(locs[anchor_locale])
+            if anchor_locale is not None
+            else []
+        )
+        anchor_by_path: dict[str, str] = {}
+        anchor_specs_by_path: dict[str, dict[int, str]] = {}
+        for unit_path, unit in anchor_units:
+            val = unit.get("value")
+            if isinstance(val, str):
+                anchor_by_path[unit_path] = val
+                anchor_specs_by_path[unit_path] = extract_printf_specifiers(val)
+
+        if anchor_by_path:
+            any_anchor_non_empty = any(bool(v) for v in anchor_by_path.values())
+        else:
+            any_anchor_non_empty = bool(key)
+
+        default_anchor_specs: dict[int, str] | None = None
+        if anchor_specs_by_path:
+            if "plural.other" in anchor_specs_by_path:
+                default_anchor_specs = anchor_specs_by_path["plural.other"]
+            else:
+                other_key = next(
+                    (k for k in anchor_specs_by_path if k.endswith(".other")),
+                    None,
+                )
+                if other_key is not None:
+                    default_anchor_specs = anchor_specs_by_path[other_key]
+                elif "stringUnit" in anchor_specs_by_path:
+                    default_anchor_specs = anchor_specs_by_path["stringUnit"]
+                else:
+                    default_anchor_specs = next(iter(anchor_specs_by_path.values()))
+
+        for loc in sorted_locales:
+            loc_node = locs.get(loc)
+            if not isinstance(loc_node, dict):
+                findings.append(
+                    _xcstrings_finding(path, f"条目 [{key}] 缺少语种 [{loc}]")
+                )
+                continue
+
+            units = _collect_string_units(loc_node)
+            if not units:
+                findings.append(
+                    _xcstrings_finding(path, f"条目 [{key}] ({loc}) 缺少有效的 stringUnit")
+                )
+                continue
+
+            for unit_path, unit in units:
+                state = unit.get("state")
+                if state != "translated":
+                    findings.append(
+                        _xcstrings_finding(
+                            path,
+                            f"条目 [{key}] ({loc}/{unit_path}) 状态为 {state!r}，必须为 'translated'",
+                        )
+                    )
+
+                value = unit.get("value")
+                if not isinstance(value, str):
+                    findings.append(
+                        _xcstrings_finding(
+                            path,
+                            f"条目 [{key}] ({loc}/{unit_path}) 缺少有效的 stringUnit.value",
+                        )
+                    )
+                    continue
+
+                if unit_path in anchor_by_path:
+                    source_non_empty = bool(anchor_by_path[unit_path])
+                else:
+                    source_non_empty = any_anchor_non_empty
+
+                if source_non_empty and value == "":
+                    findings.append(
+                        _xcstrings_finding(
+                            path,
+                            f"条目 [{key}] ({loc}/{unit_path}) 译文为空",
+                        )
+                    )
+
+                if anchor_locale is not None and loc != anchor_locale:
+                    expected_specs = anchor_specs_by_path.get(unit_path, default_anchor_specs)
+                    if expected_specs is not None:
+                        actual_specs = extract_printf_specifiers(value)
+                        if actual_specs != expected_specs:
+                            findings.append(
+                                _xcstrings_finding(
+                                    path,
+                                    f"条目 [{key}] ({loc}/{unit_path}) 格式占位符不一致: "
+                                    f"基准 ({anchor_locale}) [{_format_spec_counter(expected_specs)}]，"
+                                    f"当前 [{_format_spec_counter(actual_specs)}]",
+                                )
+                            )
+
+    return findings

@@ -312,7 +312,6 @@ struct HomeView: View {
             }
         #endif
         case .file, .folder:
-            // Intentionally no-op until PR-11 builtin file tools are available on Apple.
             break
         }
     }

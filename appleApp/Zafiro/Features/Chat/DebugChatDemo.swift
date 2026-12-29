@@ -223,8 +223,6 @@ enum DebugChatDemo {
     ]
 }
 
-// MARK: - SwiftUI Previews
-
 private struct StaticChatPreviewHost: View {
     @State private var expandedTurnId: Int? = 0
     @State private var expandedSource: ChatActionSource? = .agent

@@ -253,7 +253,6 @@ enum ConversationTimelineGrouping {
 
     private static func mondayStartOfWeekMillis(for now: Date, calendar: Calendar) -> Int64 {
         let startOfToday = calendar.startOfDay(for: now)
-        // Sunday = 1, Monday = 2 ... Saturday = 7; (weekday + 5) % 7 yields days since Monday.
         let weekday = calendar.component(.weekday, from: startOfToday)
         let daysSinceMonday = (weekday + 5) % 7
         let weekStart = calendar.date(byAdding: .day, value: -daysSinceMonday, to: startOfToday) ?? startOfToday

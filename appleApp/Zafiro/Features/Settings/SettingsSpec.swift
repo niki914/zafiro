@@ -1,34 +1,28 @@
 import SwiftUI
 
 enum SettingsGroupID: String, CaseIterable, Identifiable, Hashable, Sendable {
-    // Model
     case modelConfig
     case memory
     case contextInjection
     case runtimeControl
 
-    // General
     case appearance
     case backup
     case generalSettings
 
-    // Ability
     case tools
     case skills
     case mcp
     case hook
 
-    // Extensions
     case quickPrompts
     case actions
     case mcpService
 
-    // Rules
     case takeover
     case executionRules
     case maskingRules
 
-    // App
     case storage
     case about
 

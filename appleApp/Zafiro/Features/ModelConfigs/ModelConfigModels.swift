@@ -121,7 +121,6 @@ struct ProviderPresetItem: Identifiable, Equatable, Hashable, Sendable {
 }
 
 extension LlmProtocol {
-    // DeepSeek shares openai-chat-completions; excluded from new selections while kept valid for legacy stored configs.
     static var selectableCases: [LlmProtocol] {
         [
             .openAiChatCompletions,
