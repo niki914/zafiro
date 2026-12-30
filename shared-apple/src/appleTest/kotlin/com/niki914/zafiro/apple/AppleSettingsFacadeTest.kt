@@ -277,7 +277,7 @@ class AppleSettingsFacadeTest {
         )
         val facade = newFacade(store)
         assertEquals(
-            listOf("load_skill", "memory", "view_image"),
+            listOf("codemode", "load_skill", "memory", "view_image"),
             facade.loadBuiltinTools().map { it.name },
         )
 

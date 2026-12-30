@@ -2,7 +2,6 @@ package com.niki914.zafiro.util
 
 import com.niki914.logging.Logger
 import com.niki914.xposed.api.util.ContextProvider
-import com.niki914.zafiro.util.TextTruncation
 import java.io.File
 import kotlin.random.Random
 
@@ -47,39 +46,17 @@ object ToolOutputTruncator {
         maxLines: Int = DEFAULT_MAX_LINES,
         maxBytes: Int = DEFAULT_MAX_BYTES,
     ): Truncation {
-        val lines = content.split("\n")
-        val totalBytes = content.toByteArray(Charsets.UTF_8).size
-        if (lines.size <= maxLines && totalBytes <= maxBytes) {
-            return Truncation(content, truncated = false, lines.size, totalBytes)
-        }
-        val kept = ArrayDeque<String>()
-        var keptBytes = 0
-        for (index in lines.indices.reversed()) {
-            if (kept.size >= maxLines) break
-            val lineBytes =
-                lines[index].toByteArray(Charsets.UTF_8).size + if (kept.isNotEmpty()) 1 else 0
-            if (keptBytes + lineBytes > maxBytes) {
-                // WHY: when a single line exceeds maxBytes, keep its UTF-8-safe tail.
-                if (kept.isEmpty()) {
-                    val partial = takeLastUtf8(lines[index], maxBytes)
-                    kept.addFirst(partial)
-                    keptBytes = partial.toByteArray(Charsets.UTF_8).size
-                }
-                break
-            }
-            kept.addFirst(lines[index])
-            keptBytes += lineBytes
-        }
-        return Truncation(kept.joinToString("\n"), truncated = true, lines.size, totalBytes)
+        val result = TextTruncation.truncateTail(content, maxLines, maxBytes)
+        return Truncation(
+            content = result.content,
+            truncated = result.truncated,
+            totalLines = result.totalLines,
+            totalBytes = result.totalBytes,
+        )
     }
 
-    private fun takeLastUtf8(text: String, maxBytes: Int): String {
-        val bytes = text.toByteArray(Charsets.UTF_8)
-        if (bytes.size <= maxBytes) return text
-        var start = bytes.size - maxBytes
-        while (start < bytes.size && (bytes[start].toInt() and 0xC0) == 0x80) start++
-        return String(bytes, start, bytes.size - start, Charsets.UTF_8)
-    }
+    fun export(fullContent: String, exportDir: File? = defaultExportDir()): String? =
+        exportTo(fullContent, existingFile = null, exportDir = exportDir)
 
     fun filterForAgent(
         fullContent: String,
@@ -87,7 +64,7 @@ object ToolOutputTruncator {
         exportDir: File? = null,
         maxBytes: Int = DEFAULT_MAX_BYTES,
     ): String {
-        val truncation = truncateTail(fullContent, maxBytes = maxBytes)
+        val truncation = TextTruncation.truncateTail(fullContent, maxBytes = maxBytes)
         if (!truncation.truncated) {
             // WHY: delete the transfer file once consumed when output is not truncated.
             existingFile?.takeIf { it.exists() }?.delete()

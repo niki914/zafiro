@@ -4,26 +4,28 @@ import com.niki914.codemode.discovery.DiscoveryEngine
 import com.niki914.okia.tooling.DefaultToolRegistry
 import com.niki914.okia.tooling.ToolDescriptor
 import com.niki914.okia.tooling.ToolKind
-import com.niki914.zafiro.chat.AndroidBuiltinTools
 import com.niki914.zafiro.chat.CODEMODE_TOOL_NAME
 import com.niki914.zafiro.chat.LocalTool
 import com.niki914.zafiro.chat.ResolvedTools
 import com.niki914.zafiro.chat.agentic.LocalToolExecutor
+import com.niki914.zafiro.chat.agentic.buildin.BuiltinTool
 import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolRequest
+import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolsProvider
 import com.niki914.zafiro.chat.agentic.buildin.TextResultBuiltinTool
 import com.niki914.zafiro.chat.agentic.buildin.TextToolResult
+import com.niki914.zafiro.chat.agentic.codemode.CodeModeOutputExporter
 import com.niki914.zafiro.chat.agentic.codemode.CodeModeRuntime
 import com.niki914.zafiro.chat.agentic.codemode.CodeModeSessionContext
-import com.niki914.zafiro.util.ToolOutputTruncator
+import com.niki914.zafiro.service.findService
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import java.io.File
 
 class CodeModeBuiltin(
-    var exportDir: File? = ToolOutputTruncator.defaultExportDir(),
+    private val outputExporter: CodeModeOutputExporter? = null,
+    private val standaloneToolsProvider: (() -> List<BuiltinTool>)? = null,
 ) : TextResultBuiltinTool() {
 
     override val name: String = NAME
@@ -58,7 +60,7 @@ class CodeModeBuiltin(
                 rawSource = code,
                 toolRegistry = sessionContext.toolRegistry,
                 isCustomPyTool = sessionContext.isCustomPyTool,
-                exportDir = exportDir,
+                outputExporter = outputExporter,
             )
         }
 
@@ -66,12 +68,14 @@ class CodeModeBuiltin(
             rawSource = code,
             toolRegistry = standaloneContext.toolRegistry,
             isCustomPyTool = standaloneContext.isCustomPyTool,
-            exportDir = exportDir,
+            outputExporter = outputExporter,
         )
     }
 
     private fun buildStandaloneContext(): CodeModeSessionContext {
-        val builtins = AndroidBuiltinTools.all()
+        val resolvedTools = standaloneToolsProvider?.invoke()
+            ?: findService<BuiltinToolsProvider>()?.tools().orEmpty()
+        val builtins = resolvedTools
             .filter { it.name != NAME }
             .map { tool ->
                 LocalTool.Builtin(

@@ -50,9 +50,10 @@ final class ToolsSettingsStore {
         state.isLoading = true
         state.inlineError = nil
         do {
-            let loaded = try await runtime.settings.loadBuiltinTools()
-                .map(ToolSettingItem.init(runtime:))
-                .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            let loaded = sortTools(
+                try await runtime.settings.loadBuiltinTools()
+                    .map(ToolSettingItem.init(runtime:))
+            )
             state.items = loaded
             state.hasLoaded = true
             state.isLoading = false
@@ -86,12 +87,13 @@ final class ToolsSettingsStore {
         state.inlineError = nil
 
         do {
-            let updated = try await runtime.settings.setBuiltinToolEnabled(
-                name: name,
-                enabled: enabled
+            let updated = sortTools(
+                try await runtime.settings.setBuiltinToolEnabled(
+                    name: name,
+                    enabled: enabled
+                )
+                .map(ToolSettingItem.init(runtime:))
             )
-            .map(ToolSettingItem.init(runtime:))
-            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
             state.items = updated
             state.hasLoaded = true
             state.isSaving = false
@@ -114,6 +116,14 @@ final class ToolsSettingsStore {
                 error: error
             )
         }
+    }
+
+    private func sortTools(_ items: [ToolSettingItem]) -> [ToolSettingItem] {
+        let codemode = items.filter { $0.name == "codemode" }
+        let others = items
+            .filter { $0.name != "codemode" }
+            .sorted { $0.name < $1.name }
+        return codemode + others
     }
 
     private func formatError(

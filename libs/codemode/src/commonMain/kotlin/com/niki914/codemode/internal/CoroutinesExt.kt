@@ -8,10 +8,8 @@ internal inline fun <R> runCatchingCancellable(block: () -> R): Result<R> {
         Result.success(block())
     } catch (e: CancellationException) {
         throw e
-    } catch (e: InterruptedException) {
-        Thread.currentThread().interrupt()
-        throw e
     } catch (e: Throwable) {
+        rethrowIfInterrupted(e)
         Result.failure(e)
     }
 }
@@ -21,10 +19,8 @@ internal inline fun <R> tryOrNull(block: () -> R): R? {
         block()
     } catch (e: CancellationException) {
         throw e
-    } catch (e: InterruptedException) {
-        Thread.currentThread().interrupt()
-        throw e
-    } catch (_: Throwable) {
+    } catch (e: Throwable) {
+        rethrowIfInterrupted(e)
         null
     }
 }

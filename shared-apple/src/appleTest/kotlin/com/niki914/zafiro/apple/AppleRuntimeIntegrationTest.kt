@@ -8,8 +8,18 @@ import com.niki914.zafiro.api.TurnStart
 import com.niki914.zafiro.api.model.Attachment
 import com.niki914.zafiro.api.model.FileRef
 import com.niki914.zafiro.api.model.SteeringMessage
+import com.niki914.okia.message.ToolCallOutcome
+import com.niki914.okia.tooling.DefaultToolRegistry
+import com.niki914.okia.tooling.ToolCallContext
+import com.niki914.okia.tooling.ToolDescriptor
+import com.niki914.okia.tooling.ToolKind
+import com.niki914.zafiro.chat.LocalTool
+import com.niki914.zafiro.chat.ResolvedTools
 import com.niki914.zafiro.chat.RuntimePlatformHooks
+import com.niki914.zafiro.chat.agentic.LocalToolExecutor
 import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolRegistry
+import com.niki914.zafiro.chat.agentic.buildin.TextToolResultCodec
+import com.niki914.zafiro.chat.agentic.buildin.impl.CodeModeBuiltin
 import com.niki914.zafiro.conversation.ConversationFormatter
 import com.niki914.zafiro.conversation.ForkKind
 import com.niki914.zafiro.envcontext.DeviceStateProvider
@@ -334,16 +344,70 @@ class AppleRuntimeIntegrationTest {
 
         assertEquals("$tempDir/skills", paths.skillsDir)
         assertEquals(
-            setOf("memory", "load_skill", "view_image"),
+            setOf("codemode", "memory", "load_skill", "view_image"),
             BuiltinToolRegistry.defaultNames,
         )
         val gateway = RuntimeEnvironment.requireSettingsGateway()
         assertEquals(
-            listOf("load_skill", "memory", "view_image"),
+            listOf("codemode", "load_skill", "memory", "view_image"),
             gateway.listBuiltinToolSettings().map { it.name },
         )
         assertEquals(listOf("skill-creator"), gateway.listEnabledSkills().map { it.id })
         assertEquals(seed, gateway.loadSkill("skill-creator")?.content)
         assertEquals(listOf("skill-creator"), runtime.settings.loadSkills().map { it.id })
+    }
+
+    @Test
+    fun appleCodeModeExecutesMemoryBridgePersistsStoreAndResets() = runTest {
+        val runtime = ZafiroAppleRuntime.start(paths = ZafiroApplePaths.under(tempDir))
+            .also { activeRuntime = it }
+        val hooks = findService<RuntimePlatformHooks>()!!
+        val session = hooks.createCodeModeSession()!!
+        val builtins = ZafiroAppleRuntime.appleBuiltinTools().map { tool ->
+            LocalTool.Builtin(name = tool.name, description = tool.description, tool = tool)
+        }
+        val resolved = ResolvedTools(builtinTools = builtins)
+        val registry = DefaultToolRegistry()
+        val executor = LocalToolExecutor(currentTools = { resolved })
+        for (item in builtins) {
+            registry.register(
+                ToolDescriptor(
+                    name = item.name,
+                    description = item.description,
+                    inputSchemaJson = item.tool.inputSchemaJson,
+                    kind = ToolKind.Local,
+                ),
+                executor,
+            )
+        }
+        val codeModeDescriptor = registry.snapshot().first { it.descriptor.name == CodeModeBuiltin.NAME }.descriptor
+        val sessionElement = session.coroutineContextElement(registry, { false })
+
+        val firstOutcome = withContext(sessionElement) {
+            executor.execute(
+                ToolCallContext(
+                    id = "call-1",
+                    name = codeModeDescriptor.wireName,
+                    descriptor = codeModeDescriptor,
+                    argumentsJson = """{"code":"const found = searchTools('memory'); await tools.memory({action:'add', content:'Apple CodeMode works'}); store('tag', 'v1'); return { count: found.length, saved: load('tag') };"}""",
+                )
+            )
+        } as ToolCallOutcome.Success
+        val firstDecoded = TextToolResultCodec.decode(firstOutcome.content)
+        assertTrue(firstDecoded?.payload?.contains("\"saved\":\"v1\"") == true)
+        assertEquals(listOf("Apple CodeMode works"), runtime.settings.loadMemories())
+
+        session.reset()
+        val afterReset = withContext(sessionElement) {
+            executor.execute(
+                ToolCallContext(
+                    id = "call-2",
+                    name = codeModeDescriptor.wireName,
+                    descriptor = codeModeDescriptor,
+                    argumentsJson = """{"code":"return load('tag') === undefined;"}""",
+                )
+            )
+        } as ToolCallOutcome.Success
+        assertEquals("true", TextToolResultCodec.decode(afterReset.content)?.payload)
     }
 }

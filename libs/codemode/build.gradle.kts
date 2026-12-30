@@ -1,7 +1,7 @@
 plugins {
     id("org.jetbrains.kotlin.multiplatform")
     id("com.android.kotlin.multiplatform.library")
-    id("org.jetbrains.kotlin.plugin.serialization") version "2.2.0"
+    id("org.jetbrains.kotlin.plugin.serialization") version "2.4.21"
 }
 
 kotlin {
@@ -27,9 +27,13 @@ kotlin {
         }
     }
 
+    iosArm64()
+    iosSimulatorArm64()
+    macosArm64()
+
+    applyDefaultHierarchyTemplate()
+
     compilerOptions {
-        // WHY: quickjs-kt 1.1.3 carries Kotlin 2.4 metadata while this repo compiles on Kotlin 2.2.
-        freeCompilerArgs.add("-Xskip-metadata-version-check")
         freeCompilerArgs.add("-Xexpect-actual-classes")
     }
 
@@ -40,6 +44,12 @@ kotlin {
             implementation(project(":libs:logging"))
             implementation("io.github.dokar3:quickjs-kt:1.1.3")
         }
+
+        val jvmAndAndroidMain by creating {
+            dependsOn(commonMain.get())
+        }
+        androidMain.get().dependsOn(jvmAndAndroidMain)
+        jvmMain.get().dependsOn(jvmAndAndroidMain)
 
         commonTest.dependencies {
             implementation(kotlin("test"))
