@@ -19,7 +19,7 @@ class CliResolutionTest(unittest.TestCase):
         self.assertIn("monitor-lock", rules)
         self.assertIn("file-token-limit", rules)
         self.assertIn("strings-alignment", rules)
-        self.assertIn("xcstrings-alignment", rules)
+        self.assertIn("apple-strings-alignment", rules)
         self.assertIn("language-ui-registration", rules)
         self.assertIn("content-description-i18n", rules)
         self.assertIn("rounded-corner-shape", rules)
@@ -69,7 +69,7 @@ class CliResolutionTest(unittest.TestCase):
             i18n_rules,
             {
                 "strings-alignment",
-                "xcstrings-alignment",
+                "apple-strings-alignment",
                 "content-description-i18n",
                 "language-ui-registration",
             },
@@ -88,7 +88,7 @@ class CliResolutionTest(unittest.TestCase):
                 "strings-alignment",
                 "verbose-ui",
                 "language-ui-registration",
-                "xcstrings-alignment",
+                "apple-strings-alignment",
             },
         )
 
@@ -147,6 +147,85 @@ class WarnDedupePrintTest(unittest.TestCase):
         self.assertIn("b.kt:7", text)
         self.assertIn("a.kt:9", text)
         self.assertIn("共 3 处", text)
+
+
+class AppleStringsCliDiscoveryTest(unittest.TestCase):
+    def _git(self, repo: Path, *args: str) -> None:
+        import subprocess
+
+        subprocess.run(
+            ["git", "-C", str(repo), *args],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+
+    def _write(self, repo: Path, rel: str, text: str) -> Path:
+        p = repo / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8")
+        return p
+
+    def test_all_worktree_and_staged_discovery_and_build_exclusion(self):
+        import tempfile
+        from cli import run_checks
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            self._git(repo, "init")
+            self._git(repo, "config", "user.email", "test@example.com")
+            self._git(repo, "config", "user.name", "Test")
+
+            en = "appleApp/Zafiro/Resources/en.lproj/Localizable.strings"
+            zh = "appleApp/Zafiro/Resources/zh-Hans.lproj/Localizable.strings"
+            build = "appleApp/build/en.lproj/Localizable.strings"
+            self._write(repo, en, '"a" = "Alpha";\n"b" = "Beta";\n')
+            self._write(repo, zh, '"a" = "甲";\n"b" = "乙";\n')
+            self._write(repo, build, '"broken =\n')
+            self._git(repo, "add", "-A")
+            self._git(repo, "commit", "-m", "init")
+
+            res_all = run_checks(str(repo), {"apple-strings-alignment", "verbose-ui"}, "all", [])
+            self.assertEqual(res_all.findings, [])
+
+            self._write(repo, en, '"a" = "Alpha";\n"b" = "Beta";\n"c" = "Gamma";\n')
+            res_wt = run_checks(str(repo), {"apple-strings-alignment", "verbose-ui"}, "worktree", [])
+            self.assertEqual(len(res_wt.findings), 1)
+            self.assertEqual(res_wt.findings[0].path, zh)
+            self.assertIn("缺少键 [c]", res_wt.findings[0].message)
+
+            self._git(repo, "add", en)
+            res_staged = run_checks(str(repo), {"apple-strings-alignment", "verbose-ui"}, "staged", [])
+            self.assertEqual(len(res_staged.findings), 1)
+            self.assertEqual(res_staged.findings[0].path, zh)
+            self.assertIn("缺少键 [c]", res_staged.findings[0].message)
+
+            self._write(repo, zh, '"a" = "甲";\n"b" = "乙";\n"c" = "丙（解释）";\n')
+            res_verbose = run_checks(str(repo), {"verbose-ui"}, "worktree", [])
+            self.assertEqual(len(res_verbose.findings), 1)
+            self.assertEqual(res_verbose.findings[0].rule, "verbose-ui")
+            self.assertEqual(res_verbose.findings[0].lineno, 3)
+
+            self._git(repo, "add", zh)
+            self._git(repo, "rm", "--cached", en)
+            res_del = run_checks(str(repo), {"apple-strings-alignment"}, "staged", [])
+            self.assertEqual(len(res_del.findings), 1)
+            self.assertEqual(res_del.findings[0].path, en)
+            self.assertIn("缺少基准语言文件", res_del.findings[0].message)
+
+            self._git(repo, "rm", "--cached", zh)
+            res_del_all = run_checks(str(repo), {"apple-strings-alignment"}, "staged", [])
+            self.assertEqual(res_del_all.findings, [])
+
+    def test_code_token_and_dir_rules_ignore_strings_files(self):
+        from checks.code_rules import is_general_code_path
+        from checks.dir_rules import is_source_file
+        from checks.tokens_rules import TARGET_SUFFIXES
+
+        rel = "appleApp/Zafiro/Resources/zh-Hans.lproj/Localizable.strings"
+        self.assertFalse(is_general_code_path(rel))
+        self.assertFalse(is_source_file(rel))
+        self.assertFalse(rel.endswith(TARGET_SUFFIXES))
 
 
 if __name__ == "__main__":

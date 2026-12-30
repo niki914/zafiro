@@ -20,16 +20,19 @@ from checks.code_rules import (
 from checks.dir_rules import DIR_RULE_NAMES, check_directory_layout
 from checks.strings_rules import (
     APP_MAIN_RES_DIR,
+    APPLE_STRINGS_ALIGNMENT_RULE,
     LANGUAGE_UI_RULE,
     STRINGS_PATTERN,
     THEME_SETTINGS_PATH,
-    XCSTRINGS_ALIGNMENT_RULE,
+    VERBOSE_UI_RULE,
+    check_apple_strings_group,
     check_res_dir,
     check_ui_language_registration,
-    check_xcstrings_file,
+    discover_apple_strings_group_files,
     discover_locale_files,
     get_effective_locales,
-    is_xcstrings_path,
+    is_apple_strings_path,
+    parse_apple_strings_group,
     reports_to_check_result,
 )
 from checks.tokens_rules import (
@@ -94,7 +97,10 @@ def run_checks(
         r in ("strings-alignment", "verbose-ui", "language-ui-registration")
         for r in active_rules
     )
-    need_xcstrings = XCSTRINGS_ALIGNMENT_RULE.name in active_rules
+    need_apple_strings = any(
+        r in (APPLE_STRINGS_ALIGNMENT_RULE.name, VERBOSE_UI_RULE.name)
+        for r in active_rules
+    )
 
     if need_code or need_tokens:
         if mode == "all":
@@ -405,23 +411,41 @@ def run_checks(
         if strings_res.notices:
             notices.extend(strings_res.notices)
 
-    if need_xcstrings:
-        xcstrings_paths: list[str] = []
-        xcstrings_contents: dict[str, str] = {}
+    if need_apple_strings:
+        apple_groups: set[tuple[str, str]] = set()
+        staged_apple_contents: dict[str, str] = {}
+        apple_read_errors: dict[str, str] = {}
+        deleted_apple_paths: set[str] = set()
+
+        def _read_apple_fs(rel_path: str) -> str | None:
+            file_path = Path(root, rel_path)
+            if not file_path.is_file():
+                return None
+            try:
+                return file_path.read_text(encoding="utf-8", errors="strict")
+            except UnicodeDecodeError as e:
+                apple_read_errors[rel_path] = f"UTF-8 解码失败: {e}"
+                return None
+            except OSError as e:
+                apple_read_errors[rel_path] = f"无法读取文件: {e}"
+                return None
 
         if mode == "all":
-            xcstrings_paths = get_all_tracked_files(
+            tracked_apple = get_all_tracked_files(
                 root,
-                target_suffix=".xcstrings",
+                target_suffix=".strings",
                 exclude_prefixes=(),
                 scope=scope,
-                path_filter=is_xcstrings_path,
+                path_filter=is_apple_strings_path,
             )
-            for p in xcstrings_paths:
-                try:
-                    xcstrings_contents[p] = Path(root, p).read_text(encoding="utf-8", errors="replace")
-                except OSError:
-                    continue
+            for p in tracked_apple:
+                info = parse_apple_strings_group(p)
+                if info:
+                    apple_groups.add((info[0], info[2]))
+
+            def apple_content_provider(rel_path: str) -> str | None:
+                return _read_apple_fs(rel_path)
+
         elif mode == "worktree":
             staged_diff = git_exec(
                 root, "-c", "core.quotePath=false", "diff", "--cached", "--name-status", "-z"
@@ -436,39 +460,68 @@ def run_checks(
             for p in (untracked_out.split("\0") if isinstance(untracked_out, str) else []):
                 if p:
                     entries.append(("A", p))
-            seen: set[str] = set()
-            for status, path in entries:
-                if status.startswith("D") or not is_xcstrings_path(path) or path in seen:
-                    continue
-                seen.add(path)
-                file_path = Path(root, path)
-                if not file_path.is_file():
-                    continue
-                try:
-                    xcstrings_contents[path] = file_path.read_text(encoding="utf-8", errors="replace")
-                    xcstrings_paths.append(path)
-                except OSError:
-                    continue
+            for _status, path in entries:
+                info = parse_apple_strings_group(path)
+                if info:
+                    apple_groups.add((info[0], info[2]))
+
+            def apple_content_provider(rel_path: str) -> str | None:
+                return _read_apple_fs(rel_path)
+
         else:
             raw_diff = git_exec(
                 root, "-c", "core.quotePath=false", "diff", "--cached", "--name-status", "-z"
             ).stdout
             entries = parse_name_status(raw_diff)
-            seen = set()
             for status, path in entries:
-                if status.startswith("D") or not is_xcstrings_path(path) or path in seen:
+                info = parse_apple_strings_group(path)
+                if not info:
                     continue
-                seen.add(path)
-                content = get_staged_content(root, path)
-                if content is not None:
-                    xcstrings_contents[path] = content
-                    xcstrings_paths.append(path)
+                apple_groups.add((info[0], info[2]))
+                if status.startswith("D"):
+                    deleted_apple_paths.add(path)
+                    staged_apple_contents.pop(path, None)
+                    apple_read_errors.pop(path, None)
+                else:
+                    deleted_apple_paths.discard(path)
+                    raw = git_exec(root, "show", f":{path}", text=False)
+                    if raw.returncode == 0 and isinstance(raw.stdout, bytes):
+                        try:
+                            staged_apple_contents[path] = raw.stdout.decode("utf-8")
+                        except UnicodeDecodeError as e:
+                            apple_read_errors[path] = f"UTF-8 解码失败: {e}"
 
-        scanned_count += len(xcstrings_paths)
-        for p in sorted(xcstrings_paths):
-            content = xcstrings_contents.get(p)
-            if content is not None:
-                all_findings.extend(check_xcstrings_file(p, content))
+            def apple_content_provider(rel_path: str) -> str | None:
+                if rel_path in staged_apple_contents:
+                    return staged_apple_contents[rel_path]
+                if rel_path in deleted_apple_paths or rel_path in apple_read_errors:
+                    return None
+                return _read_apple_fs(rel_path)
+
+        extra_apple_paths = (
+            set(staged_apple_contents.keys()) | set(apple_read_errors.keys())
+            if mode == "staged"
+            else None
+        )
+        for parent_dir, table_name in sorted(apple_groups):
+            locale_files = discover_apple_strings_group_files(
+                root,
+                parent_dir,
+                table_name,
+                extra_paths=extra_apple_paths,
+                deleted_paths=deleted_apple_paths if mode == "staged" else None,
+            )
+            scanned_count += len(locale_files)
+            all_findings.extend(
+                check_apple_strings_group(
+                    parent_dir,
+                    table_name,
+                    locale_files,
+                    apple_content_provider,
+                    active_rules=active_rules,
+                    read_errors=apple_read_errors,
+                )
+            )
 
     if need_dir:
         all_paths, added_paths = collect_repo_tree_state(root, mode)
@@ -479,7 +532,7 @@ def run_checks(
             scope=scope if mode == "all" else None,
         )
         all_findings.extend(dir_res.findings)
-        if not (need_code or need_tokens or need_strings or need_xcstrings):
+        if not (need_code or need_tokens or need_strings or need_apple_strings):
             scanned_count += dir_res.scanned_count
 
     return CheckResult(

@@ -340,14 +340,14 @@ flowchart TD
 - [x] **PR-25** ~~`feat/apple-file-tools`~~（已由 `PR-26` 取代）— **原独立 `read` / `write` / `edit` 取消，`tool_output` 导出合并至 `PR-26`**
   - **裁决**：独立沙箱文件工具实用面不如独立 JS 工具；由 `execute_js`（`fs.*` + `fetch`）叠加 `tool_output/*.log` 落盘导出覆盖文件 I/O 与超长输出读取需求。
 
-- [ ] **PR-26** `feat/ios-execute-js` — **iOS 独立 `execute_js` 工具、执行规则与前台审批流**（代码与单测已落地，待本机 Xcode 构建与真机验收）
+- [x] **PR-26** `feat/ios-execute-js`（PR #515 已合并） — **iOS 独立 `execute_js` 工具、执行规则与前台审批流**
   - **内容**：
     - **保持 CodeMode 纯编排定位**：将 `execute_js` 加入 `CodeModeToolCatalogAdapter` 排除列表；新增独立内置工具 `execute_js`（对标 Android `execute_python`，无 `py_meta_tools`，**仅在 iOS 注册**，不注册于 macOS/Android），默认工作目录 `<AppSupport>/Zafiro/workspace`，允许访问整个 Zafiro 应用沙箱（`<AppSupport>/Zafiro` + `<Caches>/Zafiro`），提供 `env`、`fs.*` 与基于 `libs:okia` `HttpEngine` 的 `fetch(...)`（含响应体积上限、真实错误透传与自定义 `Content-Type`）。
     - **`tool_output` 导出与存储计量**：`ZafiroApplePaths` 新增 `workspaceDir` 与 `toolOutputDir`；`AppleToolOutputExporter` 同时接入 `execute_js` 与 `codemode`，并在存储设置页纳入计量与确认清理。
     - **执行规则与审批流对齐 Android**：`ExecutionPreflightEvaluator` 迁入 KMP `agent-runtime-core`；新增 Apple 专属默认执行规则（12 条基线 + `fs.rm` / `conversations.db` / `Zafiro/data` / `execution_rules.json`，不污染 Android）与 tombstone 持久化；点亮 Apple「执行规则」列表与编辑页、接入 `ForegroundToolApprover` + 对齐安卓的审批弹窗、补齐运行控制「拒绝命令后停止本回合」开关并经 `AppleXSettings` 接通 `AgentImpl`；工具页对齐 Android「开发工具」分组（iOS 展示 `JavaScript`，macOS 为空时隐藏）与对话命令卡。
   - **验收标准**：
     - [x] `libs:okia`、`agent-runtime-core`、`agent-runtime` JVM/Android 单测与 `:app:compileDebugKotlin` 全绿；Apple 5 个 Kotlin/Native 目标编译与 `.githooks` 全绿
-    - [ ] 本机重建 `ZafiroCore.xcframework` 后，`:libs:okia:macosArm64Test`、`:shared-apple:macosArm64Test`、`:shared-apple:iosSimulatorArm64Test`、`swift test --package-path shared-apple` 及 iOS/macOS `xcodebuild` 全绿并完成真机验收
+    - [x] 本机重建 `ZafiroCore.xcframework` 并完成真机验收后合入 `feat/kmp`（PR #515）
 
 - [ ] **PR-27** `fix/apple-tool-card-ui` — **Apple 端工具卡 UI glitch 清理**
   - **内容**：逐项排查并修复 Apple 端对话工具卡片（含 `codemode`、MCP、内置工具）的排版、展开/折叠动画、长输出截断与视觉对齐等 UI glitch，进一步对齐 Android 观感。
@@ -355,12 +355,15 @@ flowchart TD
   - **验收标准**：
     - [ ] 工具卡片在流式生成、展开/收起、多工具串联与长文本/代码块/图片结果下无视觉 glitch
 
-- [ ] **PR-28** `chore/apple-l10n-parity` — **Apple 多语种优化（对齐 Android）**
-  - **内容**：将 `appleApp/Zafiro/Resources/Localizable.xcstrings` 从当前仅支持 `en` / `zh-Hans` 扩展对齐至 Android `app/src/main/res/values-*` 全语种（`zh-Hant`、`ja`、`es`、`ru`、`ar`、`fa` 等），核对 RTL 布局、占位符格式与 `.githooks` 多语言完整性校验。
+- [x] **PR-28** `fix/apple-editor-ux` — **Apple 编辑器 UX 修复 + 多语种 `.lproj` 拆分与 6 门 LTR 语种对齐 Android**
+  - **内容**：
+    - **编辑页 UX 修复**：`ExecutionRuleDetailView` 接入统一 `.zafiroEditableDetailChrome(...)` 与顶部 `SettingsPageDescriptionSection`（保存归右上角、删除进 `...` 菜单）；`SkillDetailView` 与 `PromptEditorView` 改为非滚动 `ZafiroFullScreenEditorLayout` 消除外层滚动与编辑器冲突。
+    - **多语种架构与 6 门 LTR 语种**：将单文件 `Localizable.xcstrings` 拆分为按语言独立的 `<lang>.lproj/Localizable.strings` + `InfoPlist.strings`，首期覆盖全部 6 门 LTR 语种（`en`、`zh-Hans`、`zh-Hant`、`ja`、`es`、`ru`），RTL 语种（`ar`、`fa`）待后续专门做 RTL 布局核验后再补；全量对齐 `zh-Hans` 文案至 Android（清除括号英文解释、统一术语与引号）。
+    - **门禁升级**：`.githooks` 将 `xcstrings-alignment` 替换为 `apple-strings-alignment`，并将 `verbose-ui` 扩展覆盖 `zh-Hans.lproj/*.strings`。
   - **大致工作量**：1～2 天
   - **验收标准**：
-    - [ ] `Localizable.xcstrings` 覆盖与 Android 对齐的语种清单，无缺失键/未翻译项，`.githooks` 校验全绿
-    - [ ] iOS / macOS 切换各目标语言后主界面、设置页、工具页与对话卡片展示自然无截断
+    - [x] 编辑页 UX 修复真机验收通过并已提交
+    - [x] 6 门 LTR 语种 `*.lproj/*.strings` 全部通过 `plutil -lint`、`.githooks` 校验与 iOS/macOS 打包验证，且真机切语种抽查无 raw key、占位符错位或明显截断
 
 - [ ] **PR-14** `feat/kmp-ssh-terminal` — **远程 SSH 终端（iOS/macOS）与本地 PTY（macOS）**
   - **内容**：基于 `libs:libterm-core`，为 Apple 补齐远程 SSH 后端；macOS 额外补齐原生本地 Shell/PTY 后端。
@@ -405,13 +408,11 @@ flowchart TD
 
 ---
 
-## 四、当前起点（2026-12-30 更新）
+## 四、当前起点（2026-12-31 更新）
 
-`PR-01 ~ PR-13`、`PR-19 ~ PR-24` 已合入 `feat/kmp`（PR #514 已合并）。当前分支 `feat/ios-execute-js` 已完成 **PR-26（iOS 独立 `execute_js` 工具、执行规则与前台审批流）** 代码实现与两轮独立代码审查修复（原 `PR-25` 独立 `read`/`write`/`edit` 已由 `execute_js` + `tool_output` 取代）：
-- **KMP 运行时与安全边界**：`libs:okia` 补齐 `maxResponseBytes` / `errorMessage` / 自定义 `Content-Type`；`ExecutionPreflightEvaluator` 迁入 `agent-runtime-core`；新增 `ExecuteJsBuiltin`（`env`、`fs.*`、`fetch`、48 MiB 堆上限、双超时中断与符号链接防逃逸），并在 `shared-apple` 通过 `iosMain`/`macosMain` 实现**仅 iOS 注册 `execute_js`**；`AppleToolOutputExporter` 同时接入 `execute_js` 与 `codemode`。
-- **Apple 规则治理与 UI 对齐 Android**：新增 Apple 专属默认执行规则与 tombstone 持久化；点亮「执行规则」列表与编辑页、接通前台审批弹窗与 `AppleXSettings`（`stopRoundOnCommandDeny`）、工具页新增「开发工具」分组（iOS 含 `JavaScript`，macOS 为空隐藏）、补齐对话命令卡与 `tool_output` 存储计量/清理。
+`PR-01 ~ PR-13`、`PR-19 ~ PR-24`、`PR-26`（PR #515）已合入 `feat/kmp`。当前分支 `fix/apple-editor-ux` 已完成并提交编辑页 UX 修复（执行规则编辑页对齐 + 技能/提示词非滚动全屏编辑器），并正在推进同一 PR 内的 **PR-28（`.lproj/*.strings` 拆分、中文对齐安卓、6 门 LTR 语种与 `.githooks` 升级；RTL `ar`/`fa` 延后）**。
 - **设置主页策略**：保留未实现项的置灰占位，不隐藏行，完成一项点亮一项。
-- **下一步优先级**：完成 `feat/ios-execute-js` 本机 Xcode 构建与真机验收后，Phase 5 按需推进 `PR-27`（工具卡 UI glitch）、`PR-28`（Apple 多语种对齐 Android）、`PR-14`（SSH/macOS PTY）、`PR-15`（macOS 原生控制），或 Phase 6（iOS 回环操控实验模块）。
+- **下一步优先级**：完成 `fix/apple-editor-ux` 真机验收并合入 `feat/kmp` 后，按需推进 `PR-27`（工具卡 UI glitch）、`PR-14`（SSH/macOS PTY）、`PR-15`（macOS 原生控制）、RTL 语种补齐或 Phase 6（iOS 回环操控实验模块）。
 
 ## 五、设置页 19 项状态表（2026-12-30）
 

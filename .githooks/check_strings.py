@@ -32,7 +32,7 @@ STRING_RULE_NAMES = (
     "strings-alignment",
     "verbose-ui",
     "language-ui-registration",
-    "xcstrings-alignment",
+    "apple-strings-alignment",
 )
 
 
