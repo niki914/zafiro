@@ -3,7 +3,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     id("org.jetbrains.kotlin.multiplatform")
     id("com.android.kotlin.multiplatform.library")
-    id("org.jetbrains.kotlin.plugin.serialization") version "2.2.0"
+    id("org.jetbrains.kotlin.plugin.serialization") version "2.4.21"
 }
 
 kotlin {
@@ -30,6 +30,7 @@ kotlin {
         commonMain.dependencies {
             api(project(":business:api"))
             api(project(":business:screen"))
+            api(project(":libs:codemode"))
             api(project(":libs:okia"))
             api(project(":store"))
             implementation(project(":libs:logging"))

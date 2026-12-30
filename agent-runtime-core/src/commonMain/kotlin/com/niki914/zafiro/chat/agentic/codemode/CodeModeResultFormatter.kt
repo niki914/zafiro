@@ -4,11 +4,10 @@ import com.niki914.codemode.CodeModeErrorKind
 import com.niki914.codemode.CodeModeOutputItem
 import com.niki914.codemode.CodeModeResult
 import com.niki914.zafiro.chat.agentic.buildin.TextToolResult
-import com.niki914.zafiro.util.ToolOutputTruncator
+import com.niki914.zafiro.util.TextTruncation
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
-import java.io.File
 
 internal object CodeModeResultFormatter {
 
@@ -18,7 +17,7 @@ internal object CodeModeResultFormatter {
     fun format(
         result: CodeModeResult,
         maxOutputTokens: Int?,
-        exportDir: File?,
+        outputExporter: CodeModeOutputExporter? = null,
     ): TextToolResult {
         if (result.output.any { it is CodeModeOutputItem.Image }) {
             return TextToolResult.failure(
@@ -30,10 +29,10 @@ internal object CodeModeResultFormatter {
 
         val rawBody = buildBody(result)
         val maxBytes = resolveMaxBytes(maxOutputTokens)
-        val truncated = ToolOutputTruncator.filterForAgent(
+        val truncated = TextTruncation.formatTruncatedTail(
             fullContent = rawBody,
-            exportDir = exportDir,
             maxBytes = maxBytes,
+            exportFullOutput = outputExporter,
         )
 
         return when (result) {
@@ -51,7 +50,7 @@ internal object CodeModeResultFormatter {
     }
 
     private fun resolveMaxBytes(maxOutputTokens: Int?): Int {
-        if (maxOutputTokens == null) return ToolOutputTruncator.DEFAULT_MAX_BYTES
+        if (maxOutputTokens == null) return TextTruncation.DEFAULT_MAX_BYTES
         val bytesLong = maxOutputTokens.toLong() * CHARS_PER_TOKEN.toLong()
         return bytesLong.coerceIn(MIN_OUTPUT_BYTES.toLong(), Int.MAX_VALUE.toLong()).toInt()
     }

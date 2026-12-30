@@ -1,5 +1,5 @@
-// WHY: 保护：CodeMode Android 沙箱桥接策略（AgentTenantContext 透传、图片拒绝、maxOutputTokens 截断落盘与 TextToolResult 拆包）。
-package com.niki914.zafiro.chat
+// WHY: 保护：CodeMode KMP 桥接与格式化契约（目录过滤 codemode/write/edit、AgentTenantContext 透传、图片拒绝、maxOutputTokens 截断与导出回调、错误头去重、TextToolResult 拆包）。
+package com.niki914.zafiro.chat.agentic.codemode
 
 import com.niki914.codemode.CodeModeError
 import com.niki914.codemode.CodeModeErrorKind
@@ -17,29 +17,38 @@ import com.niki914.okia.tooling.ToolExecutor
 import com.niki914.okia.tooling.ToolKind
 import com.niki914.zafiro.chat.agentic.AgentTenantContext
 import com.niki914.zafiro.chat.agentic.buildin.TextToolResult
-import com.niki914.zafiro.chat.agentic.codemode.CodeModeResultFormatter
-import com.niki914.zafiro.chat.agentic.codemode.CodeModeToolCatalogAdapter
-import com.niki914.zafiro.chat.util.SilentLoggerRule
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Rule
-import org.junit.Test
-import org.junit.rules.TemporaryFolder
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
-class CodeModeIntegrationTest {
-
-    @get:Rule
-    val silentLogger = SilentLoggerRule()
-
-    @get:Rule
-    val tempFolder = TemporaryFolder()
+class CodeModeRuntimeCoreTest {
 
     @Test
-    fun catalogAdapterAndBridge_propagatesTenantContext_andRejectsImages() = runTest {
+    fun catalogAdapterExcludesCodemodeWriteAndEdit() {
+        val executor = object : ToolExecutor {
+            override suspend fun execute(call: ToolCallContext): ToolCallOutcome =
+                ToolCallOutcome.Success("ok")
+
+            override fun onInterrupt(call: ToolCallContext): ToolCallOutcome =
+                ToolCallOutcome.Interrupted()
+        }
+        val registry = DefaultToolRegistry()
+        listOf("shell", "write", "edit", "codemode").forEach { name ->
+            registry.register(ToolDescriptor(name, "desc", null, ToolKind.Local), executor)
+        }
+
+        val bundle = CodeModeToolCatalogAdapter.build(registry, { false }, null)
+
+        assertEquals(listOf("shell"), bundle.tools.map { it.name })
+    }
+
+    @Test
+    fun catalogAdapterAndBridgePropagatesTenantContextAndRejectsImages() = runTest {
         val registry = DefaultToolRegistry()
         var capturedTenantId: String? = null
 
@@ -88,16 +97,14 @@ class CodeModeIntegrationTest {
     }
 
     @Test
-    fun resultFormatter_rejectsImageItems_andTruncatesWithExport() {
-        val exportDir = tempFolder.newFolder("tool_output")
-
+    fun resultFormatterRejectsImagesAndTruncatesWithOptionalExporter() {
         val imgResult = CodeModeResult.Success(
             value = null,
             output = listOf(CodeModeOutputItem.Image("abc", "image/png")),
             calls = emptyList(),
             storeWrites = CodeModeStoreWrites(),
         )
-        val imgFormatted = CodeModeResultFormatter.format(imgResult, maxOutputTokens = null, exportDir = exportDir)
+        val imgFormatted = CodeModeResultFormatter.format(imgResult, maxOutputTokens = null)
         assertEquals(TextToolResult.Status.Failure, imgFormatted.status)
 
         val longResult = CodeModeResult.Success(
@@ -106,16 +113,32 @@ class CodeModeIntegrationTest {
             calls = emptyList(),
             storeWrites = CodeModeStoreWrites(),
         )
-        val longFormatted = CodeModeResultFormatter.format(longResult, maxOutputTokens = 64, exportDir = exportDir)
-        assertEquals(TextToolResult.Status.Success, longFormatted.status)
-        assertTrue(longFormatted.payload.contains("[Output truncated:"))
-        assertTrue(longFormatted.payload.contains("[Full output:"))
-        assertEquals(1, exportDir.listFiles()?.size)
+
+        var exportedBytes = 0
+        val withExport = CodeModeResultFormatter.format(
+            result = longResult,
+            maxOutputTokens = 64,
+            outputExporter = { full ->
+                exportedBytes = full.length
+                "/tmp/tool_output/deadbeef.log"
+            },
+        )
+        assertEquals(TextToolResult.Status.Success, withExport.status)
+        assertTrue(withExport.payload.contains("[Output truncated:"))
+        assertTrue(withExport.payload.contains("[Full output: /tmp/tool_output/deadbeef.log]"))
+        assertEquals(2000, exportedBytes)
+
+        val inMemoryOnly = CodeModeResultFormatter.format(
+            result = longResult,
+            maxOutputTokens = 64,
+            outputExporter = null,
+        )
+        assertTrue(inMemoryOnly.payload.contains("[Output truncated:"))
+        assertFalse(inMemoryOnly.payload.contains("[Full output:"))
     }
 
     @Test
-    fun resultFormatter_doesNotDuplicateErrorHeaderWhenStackContainsIt() {
-        val exportDir = tempFolder.newFolder("tool_output_dup")
+    fun resultFormatterDoesNotDuplicateErrorHeaderWhenStackContainsIt() {
         val failure = CodeModeResult.Failure(
             error = CodeModeError(
                 kind = CodeModeErrorKind.SCRIPT,
@@ -126,13 +149,13 @@ class CodeModeIntegrationTest {
             output = emptyList(),
             calls = emptyList(),
         )
-        val formatted = CodeModeResultFormatter.format(failure, maxOutputTokens = null, exportDir = exportDir)
+        val formatted = CodeModeResultFormatter.format(failure, maxOutputTokens = null)
         val occurrences = formatted.message.orEmpty().split("TypeError: boom").size - 1
         assertEquals(1, occurrences)
     }
 
     @Test
-    fun bridge_unwrapsTextToolResultEnvelope() = runTest {
+    fun bridgeUnwrapsTextToolResultEnvelope() = runTest {
         val registry = DefaultToolRegistry()
         registry.register(
             ToolDescriptor(name = "text_tool", description = "text", kind = ToolKind.Local),

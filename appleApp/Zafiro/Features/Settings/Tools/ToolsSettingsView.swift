@@ -35,17 +35,27 @@ struct ToolsSettingsView: View {
             } else if !store.state.items.isEmpty {
                 Section {
                     ForEach(store.state.items) { item in
-                        ZafiroSettingsToggleRow(
-                            verbatimTitle: item.name,
-                            verbatimSummary: item.description.isEmpty ? nil : item.description,
-                            isOn: Binding(
-                                get: { item.enabled },
-                                set: { enabled in
-                                    Task { await store.setToolEnabled(name: item.name, enabled: enabled) }
-                                }
-                            ),
-                            isDisabled: store.state.isSaving
+                        let binding = Binding(
+                            get: { item.enabled },
+                            set: { enabled in
+                                Task { await store.setToolEnabled(name: item.name, enabled: enabled) }
+                            }
                         )
+                        if item.name == "codemode" {
+                            ZafiroSettingsToggleRow(
+                                titleKey: "tools.codemode.title",
+                                summaryKey: "tools.codemode.summary",
+                                isOn: binding,
+                                isDisabled: store.state.isSaving
+                            )
+                        } else {
+                            ZafiroSettingsToggleRow(
+                                verbatimTitle: item.name,
+                                verbatimSummary: item.description.isEmpty ? nil : item.description,
+                                isOn: binding,
+                                isDisabled: store.state.isSaving
+                            )
+                        }
                     }
                 }
             }

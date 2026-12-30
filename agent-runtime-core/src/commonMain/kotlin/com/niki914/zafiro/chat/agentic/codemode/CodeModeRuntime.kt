@@ -16,7 +16,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
-import java.io.File
+
+typealias CodeModeOutputExporter = (content: String) -> String?
 
 class CodeModeRuntime(
     private val sandboxConfig: CodeModeSandboxConfig = CodeModeSandboxConfig(),
@@ -29,7 +30,7 @@ class CodeModeRuntime(
         rawSource: String,
         toolRegistry: ToolRegistry,
         isCustomPyTool: (String) -> Boolean,
-        exportDir: File?,
+        outputExporter: CodeModeOutputExporter? = null,
     ): TextToolResult {
         val parsed = try {
             parseCodemodeSource(rawSource)
@@ -88,7 +89,7 @@ class CodeModeRuntime(
         return CodeModeResultFormatter.format(
             result = result,
             maxOutputTokens = parsed.options.maxOutputTokens,
-            exportDir = exportDir,
+            outputExporter = outputExporter,
         )
     }
 

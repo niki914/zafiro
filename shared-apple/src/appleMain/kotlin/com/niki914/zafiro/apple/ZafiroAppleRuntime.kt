@@ -12,6 +12,7 @@ import com.niki914.zafiro.business.agent.DefaultConversationStore
 import com.niki914.zafiro.chat.RuntimePlatformHooks
 import com.niki914.zafiro.chat.agentic.buildin.BuiltinTool
 import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolsProvider
+import com.niki914.zafiro.chat.agentic.buildin.impl.CodeModeBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.LoadSkillBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.MemoryBuiltin
 import com.niki914.zafiro.chat.agentic.buildin.impl.ViewImageBuiltin
@@ -75,6 +76,10 @@ class ZafiroAppleRuntime private constructor(
         private val activeInstance = AtomicReference<ZafiroAppleRuntime?>(null)
 
         internal fun appleBuiltinTools(): List<BuiltinTool> = listOf(
+            CodeModeBuiltin(
+                outputExporter = null,
+                standaloneToolsProvider = { appleBuiltinTools() },
+            ),
             MemoryBuiltin(),
             LoadSkillBuiltin(),
             ViewImageBuiltin(),

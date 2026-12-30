@@ -2,8 +2,8 @@ import java.util.Properties
 
 plugins {
     id("com.android.application") version "9.1.1"
-    id("org.jetbrains.kotlin.plugin.compose") version "2.2.0"
-    id("org.jetbrains.kotlin.plugin.serialization") version "2.2.0"
+    id("org.jetbrains.kotlin.plugin.compose") version "2.4.21"
+    id("org.jetbrains.kotlin.plugin.serialization") version "2.4.21"
 }
 
 android {
@@ -115,7 +115,7 @@ dependencies {
 
     implementation("com.mikepenz:multiplatform-markdown-renderer-m3:0.41.0")
 
-    // WHY: pinned to the Kotlin 2.1 compatibility variant because 1.7.0+ requires Kotlin 2.4 while Zafiro uses 2.2.0.
+    // WHY: kept on 1.6.3-kt2.1.0 for now; upgrading to 1.7.0+ is deferred to a separate dependency PR.
     implementation("io.github.huarangmeng:latex-renderer:1.6.3-kt2.1.0")
     implementation("io.github.huarangmeng:latex-fonts-katex:1.6.3-kt2.1.0")
     implementation("com.google.android.material:material:1.12.0")

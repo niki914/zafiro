@@ -59,6 +59,24 @@
 ### 10
 > You know what, let's remove importing skills on OS. It's not gonna work. For the other part, no issues so far. Now fix this. And then update PRD.
 
+### 11
+> So the code mode could be reused or not.? I believe with CodeMode I don't know if they could make network requests or not. I wanna give agents more ability with this.
+>
+> Research only. Let's talk about this. Is there any decision I have to make? I tend to do this code mode.
+>
+> Just take your recommendation. Don't do network this time. For the option 3, put it in a PRD, we're gonna make up read, write, edit for ios In the future, so that the tool outputs and stuff could be seen. And the tool should look exactly the same Android, the order and the UI string should be the same. And for tool execution pre flight, my question is does Android block code mode if they we bark. If they don't, we don't. So how is it?
+
+### 12
+> 了解。PRD补上几个点：
+>
+> 你自己加在合适的地方：
+> 1. 工具卡UI glitch
+> 2. 多语种优化 -- 对齐安卓
+> 3. codemode加上网络/文件读写能力 // 额外提供一个js工具来做更不安全的东西
+> 4. ios-read/write/read
+>
+> 补完自己提PR
+
 ---
 
 ## 一、既定架构与技术选型基线
@@ -73,7 +91,7 @@
 | **日志（`libs:logging`）** | 保留 `Logger` + `Backend` + `TeeBackend`，Apple 补 `OSLogBackend` + 沙箱 `FileBackend` | 三端统一的“控制台 + 本地文件双写”与端内导出 |
 | **配置持久化** | 抽离 `ConfigPersistence` 的“多 JSON 单元 + 原子写 + `.good` 快照自愈”为 KMP 层；Apple 敏感密钥落 Keychain | Android 宿主进程保留现有 `XIpcBridge` 不变 |
 | **对话持久化** | **Room KMP（`2.7.2`+）** + `androidx.sqlite:sqlite-bundled` | 三端共用同一份 SQLite Schema、迁移脚本与对话分支树 |
-| **JS 沙箱（CodeMode）** | 抽象 `JsEngine`：Android 留 `quickjs-kt`，Apple 用系统内置 `JavaScriptCore` | Apple 端零额外包体积 |
+| **JS 沙箱（CodeMode）** | 全端共用 `quickjs-kt`（原生 KMP 支持 `iosArm64` / `iosSimulatorArm64` / `macosArm64`） | 保留与 Android 100% 一致的死循环超时中断与 48 MiB 内存上限保护（公开 `JavaScriptCore` 缺失这两项 API） |
 | **平台能力边界** | 通过 `ServiceRegistry` 按平台注册；难做或低 ROI 的能力直接不做 | Android 满血极客；macOS 发挥原生桌面/终端优势；iOS 主线轻量干净，回环操控独立插件化 |
 
 ---
@@ -95,7 +113,7 @@ flowchart TD
     M1(["🎯 里程碑 M1: Apple V1 上线闭环<br/>可聊 + 持久化 + 日志"])
     P5_11["PR-11: 通用 Built-in Tools & Skills 同构"]
     P5_12["PR-12: MCP Client 同构"]
-    P5_13["PR-13: CodeMode (JSC) 同构"]
+    P5_13["PR-13: CodeMode (QuickJS) 同构"]
     P5_14["PR-14: SSH 终端 & macOS PTY"]
     P5_15["PR-15: macOS 原生控制 & 菜单栏"]
     P6_16["PR-16: iOS idevice FFI & DDI 诊断"]
@@ -307,11 +325,44 @@ flowchart TD
     - [x] `skill-creator` 自动种入且支持编辑、开关、删除（重启不复活/不覆盖）；iOS 不展示不可用的文件夹导入按钮
     - [x] Android 构建与单测、KMP `macosArm64Test`、`swift test`、iOS IPA 与 macOS `xcodebuild`、`.githooks` 检查全绿
 
-- [ ] **PR-13** `feat/kmp-codemode-apple` — **`libs:codemode` 适配 Apple（`JavaScriptCore`）**
-  - **内容**：抽象 `libs:codemode` 的 JS 执行引擎：Android 维持 `quickjs-kt`，Apple 侧接入系统内置 `JavaScriptCore.framework`。
+- [x] **PR-13** `feat/kmp-codemode-apple` — **`libs:codemode` 与 CodeMode 运行时同构（Apple 复用 `quickjs-kt`）**
+  - **内容**：
+    - **Kotlin `2.4.21` 工具链升级与 `libs:codemode` Apple targets**：全仓 Kotlin 插件与测试依赖升至 `2.4.21`（对齐 `SKIE 0.10.16`），复用 `io.github.dokar3:quickjs-kt:1.1.3` 原生 Apple 产物（`iosArm64` / `iosSimulatorArm64` / `macosArm64`）并移除 `-Xskip-metadata-version-check`；补齐 `Platform.apple.kt`（NFC 归一化、CJK 分词、单调时钟、线程安全队列）并清理 `CoroutinesExt.kt` 中的 JVM 专属 `InterruptedException`。
+    - **上层桥接迁入 `agent-runtime-core`**：将 `CodeModeSessionContext`、`CodeModeToolBridge`、`CodeModeToolCatalogAdapter`、`CodeModeRuntime`、`CodeModeResultFormatter`、`CodeModeBuiltin`、`DefaultCodeModeSessionHandle` 与 `TextTruncation.truncateTail` 迁入 `agent-runtime-core`（Android 保持 `tool_output` 磁盘导出；Apple 端本次先用纯内存尾部截断；本次不新增网络工具；对齐 Android 行为，不对 `codemode` 加 `ToolExecutionPreflight` 拦截）。
+    - **Apple 接入与工具页对齐**：`shared-apple` 接入 `AppleRuntimePlatformHooks.createCodeModeSession()` 并注册 `CodeModeBuiltin`；`appleApp` 的「工具」设置页严格对齐 Android 顺序与多语言文案（`codemode` 置顶并同步 Android `tool_codemode_title` / `tool_codemode_summary`，其余独立工具按名称排序紧随其后）。
+  - **大致工作量**：实际 ~1 天
+  - **验收标准**：
+    - [x] `CodeModeSourceTest` / `DiscoveryEngineTest` / `CodeModeSandboxTest` / `CodeModeSafetyTest` 在 Apple target（macOS + iOS Simulator）与 JVM 全部通过
+    - [x] Android 端构建（`:app:compileDebugKotlin`）与完整 `:agent-runtime:testDebugUnitTest`（含 Chaquopy）零回归
+    - [x] Apple 端可开关并调用 `codemode` 编排内置工具与 MCP，工具设置页顺序与多语言文案与 Android 一致，iOS 真机验收通过
+    - [x] `:shared-apple:macosArm64Test`、iOS Debug 构建与 `.githooks` 检查全绿
+
+- [ ] **PR-25** `feat/apple-file-tools` — **iOS / Apple 沙箱文件工具（`read` / `write` / `edit`）与 `tool_output` 日志导出**
+  - **内容**：为 iOS / macOS 补齐沙箱内 `read`、`write`、`edit` 内置文件工具，并接通 `CodeModeResultFormatter` / `ToolOutputTruncator` 的 `tool_output/*.log` 落盘导出，使模型能读取超长工具输出与沙箱文件（同步评估迁入 `ToolExecutionPreflight` 执行规则拦截）。
   - **大致工作量**：2～3 天
   - **验收标准**：
-    - [ ] `CodeModeSandboxTest` / `CodeModeSafetyTest` / `DiscoveryEngineTest` 在 Apple target 全部通过
+    - [ ] iOS / macOS 沙箱内 `read`、`write`、`edit` 正常工作且越界路径被拦截
+    - [ ] 超长 CodeMode / 工具输出落盘至 `tool_output/` 后，Agent 可直接用 `read` 读取完整内容
+
+- [ ] **PR-26** `feat/codemode-io-and-js-tool` — **CodeMode 扩展网络 / 文件读写能力（或独立非受限 JS 工具）**
+  - **内容**：评估并落地二选一或分层方案——（1）为 CodeMode 补充跨端网络请求（复用 `libs:okia` `HttpEngine`）与沙箱文件读写能力；或（2）保持 CodeMode 严格纯编排沙箱定位，额外提供一个权限边界更宽松的独立 JS 执行工具来承载网络请求、文件读写等更不安全的操作（配独立开关与 `ToolExecutionPreflight` / 执行规则治理）。
+  - **大致工作量**：2～3 天
+  - **验收标准**：
+    - [ ] 明确安全边界、超时与体积限制，且不破坏现有 `CodeModeSafetyTest` 沙箱保障
+    - [ ] Android 与 Apple 双端可稳定执行网络请求与沙箱文件读写脚本
+
+- [ ] **PR-27** `fix/apple-tool-card-ui` — **Apple 端工具卡 UI glitch 清理**
+  - **内容**：逐项排查并修复 Apple 端对话工具卡片（含 `codemode`、MCP、内置工具）的排版、展开/折叠动画、长输出截断与视觉对齐等 UI glitch，进一步对齐 Android 观感。
+  - **大致工作量**：0.5～1 天
+  - **验收标准**：
+    - [ ] 工具卡片在流式生成、展开/收起、多工具串联与长文本/代码块/图片结果下无视觉 glitch
+
+- [ ] **PR-28** `chore/apple-l10n-parity` — **Apple 多语种优化（对齐 Android）**
+  - **内容**：将 `appleApp/Zafiro/Resources/Localizable.xcstrings` 从当前仅支持 `en` / `zh-Hans` 扩展对齐至 Android `app/src/main/res/values-*` 全语种（`zh-Hant`、`ja`、`es`、`ru`、`ar`、`fa` 等），核对 RTL 布局、占位符格式与 `.githooks` 多语言完整性校验。
+  - **大致工作量**：1～2 天
+  - **验收标准**：
+    - [ ] `Localizable.xcstrings` 覆盖与 Android 对齐的语种清单，无缺失键/未翻译项，`.githooks` 校验全绿
+    - [ ] iOS / macOS 切换各目标语言后主界面、设置页、工具页与对话卡片展示自然无截断
 
 - [ ] **PR-14** `feat/kmp-ssh-terminal` — **远程 SSH 终端（iOS/macOS）与本地 PTY（macOS）**
   - **内容**：基于 `libs:libterm-core`，为 Apple 补齐远程 SSH 后端；macOS 额外补齐原生本地 Shell/PTY 后端。
@@ -358,12 +409,11 @@ flowchart TD
 
 ## 四、当前起点（2026-12-30 更新）
 
-`PR-01 ~ PR-10`、`PR-19 ~ PR-24` 已合入 `feat/kmp`。分支 `feat/apple-tools-skills-mcp`（切自 `origin/feat/kmp`）已合并完成 **PR-11（Built-in Tools & Skills）+ PR-12（MCP Client）** 并通过真机 QA：
-- **Built-in Tools & Skills**：`memory`、`load_skill`、`view_image` 与 `SkillFrontmatterParser` 迁入 KMP `commonMain`；Apple 注册 3 个内置工具与 1 个内置种子技能 `skill-creator`（支持开关、编辑、删除及 `.seed` 防覆写/防复活；iOS 端移除系统不可用的文件夹导入入口，macOS 端保留）；点亮设置页「工具」「技能」。
-- **MCP Client**：对齐 Android 的 MCP 列表与 4 字段详情表单（含 JSON Headers 校验）及 `NSAppTransportSecurity` 明文 HTTP 放行，点亮设置页「MCP」。
-- **对话工具卡片对齐**：补通工具图片结果（96pt 缩略图 + 灯箱）、本地化工具名、`ui_intent`/副标题与简洁输出解包，修复 `ClampedResultTextLayout` 102pt 裁切问题并逐项对齐 Android 卡片布局与间距。
+`PR-01 ~ PR-12`、`PR-19 ~ PR-24` 已合入 `feat/kmp`。分支 `feat/kmp-codemode-apple`（切自 `origin/feat/kmp`）已完成 **PR-13（KMP CodeMode & Apple QuickJS 同构）** 并通过真机 QA：
+- **Kotlin `2.4.21` 与 `libs:codemode` Apple 支持**：升级全仓 Kotlin 工具链至 `2.4.21` 复用 `quickjs-kt:1.1.3` 原生 Apple 产物，补齐 `Platform.apple.kt` 与 `CoroutinesExt.kt`，四套单测（含 `CodeModeSafetyTest`）在 macOS 与 iOS Simulator 全绿。
+- **`agent-runtime-core` 迁移与 Apple 接线**：将 CodeMode 运行时、格式化器、`CodeModeBuiltin`、`DefaultCodeModeSessionHandle` 与 `TextTruncation.truncateTail` 迁入 KMP 共享层；Apple 端接入纯内存尾部截断（保留 Android `tool_output` 磁盘导出）；对齐 Android 工具设置页顺序与多语言文案（`codemode` 置顶）。
 - **设置主页策略**：保留未实现项的置灰占位，不隐藏行，完成一项点亮一项。
-- **下一步优先级**：Phase 5 其余能力（`PR-13` CodeMode JSC、`PR-14` SSH/macOS PTY、`PR-15` macOS 原生控制）或 Phase 6（iOS 回环操控实验模块）按需推进。
+- **下一步优先级**：Phase 5 后续按需推进——`PR-25`（iOS `read`/`write`/`edit` + `tool_output` 导出）、`PR-26`（CodeMode 网络/文件读写或独立非受限 JS 工具）、`PR-27`（工具卡 UI glitch）、`PR-28`（Apple 多语种对齐 Android）、`PR-14`（SSH/macOS PTY）、`PR-15`（macOS 原生控制），或 Phase 6（iOS 回环操控实验模块）。
 
 ## 五、设置页 19 项状态表（2026-12-30）
 
@@ -378,7 +428,7 @@ flowchart TD
 | 通用 | 外观 | 已落地 | `feat/apple-m1-parity` 完成（主题模式、模型选择器样式、Markdown 缩放、iOS 系统语言跳转） |
 | 通用 | 备份 | 置灰 | 延后（Android 侧备份引擎尚未 KMP 化） |
 | 通用 | 通用设置 | 已落地 | `feat/apple-m1-parity` 完成（启动加载上次对话、常显消息操作栏、常显详细工具输出） |
-| 能力 | 工具 | 已落地 | `feat/apple-tools-skills-mcp` 完成（`load_skill`、`memory`、`view_image`） |
+| 能力 | 工具 | 已落地 | `feat/apple-tools-skills-mcp` + `feat/kmp-codemode-apple` 完成（`codemode` 置顶 + `load_skill`、`memory`、`view_image`） |
 | 能力 | 技能 | 已落地 | `feat/apple-tools-skills-mcp` 完成（`skill-creator` 种子、开关/编辑/删除；iOS 不提供文件夹导入，macOS 保留） |
 | 能力 | MCP | 已落地 | `feat/apple-tools-skills-mcp` 完成（Streamable HTTP/HTTPS Client，4 字段表单对齐 Android） |
 | 能力 | Hooks | 置灰 | 待裁决 |

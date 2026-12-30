@@ -8008,6 +8008,38 @@
         }
       }
     },
+    "tools.codemode.summary" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Run JavaScript in a sandbox to chain tools and discover capabilities progressively"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在沙箱中通过 JavaScript 编排调用工具并渐进式发现能力"
+          }
+        }
+      }
+    },
+    "tools.codemode.title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CodeMode"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CodeMode"
+          }
+        }
+      }
+    },
     "tools.empty" : {
       "localizations" : {
         "en" : {
