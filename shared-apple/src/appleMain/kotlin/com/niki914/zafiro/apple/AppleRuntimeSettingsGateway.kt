@@ -6,7 +6,6 @@ import com.niki914.store.StoreDescriptorRegistry
 import com.niki914.zafiro.repo.LlmConfigSanitizer
 import com.niki914.zafiro.repo.McpSettingsCodec
 import com.niki914.zafiro.repo.MemorySettingsCodec
-import com.niki914.zafiro.repo.RuleSettingsCodec
 import com.niki914.zafiro.settings.MemoryMutationResult
 import com.niki914.zafiro.settings.RuntimeHostGateway
 import com.niki914.zafiro.settings.RuntimeSettingsGateway
@@ -188,8 +187,7 @@ internal class AppleRuntimeSettingsGateway(
     }
 
     override suspend fun listExecutionRules(): List<RuntimeExecutionRule> {
-        val raw = configStore.readJson(StoreDescriptorRegistry.RULES_EXECUTION_ID)
-        return RuleSettingsCodec.parseExecutionRules(raw)
+        return settings.loadExecutionRules()
     }
 
     override suspend fun listMaskingRules(): List<RuntimeMaskingRule> {

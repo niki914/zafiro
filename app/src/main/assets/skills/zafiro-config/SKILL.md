@@ -30,15 +30,16 @@ the file for the first time is normal and correct.
 | --- | --- | --- |
 | `app_state.json` | app preferences: theme, language, floating ball, notifications, markdown scale, draft text, pinned conversations | flat object, one key per setting |
 | `tools/builtin_tools.json` | which built-in tools are on | `{"version":2,"enabled":{"<tool_name>":true}}` |
-| `tools/custom_py_tools.json` | custom Python tools | `{"tools":[{name,code,description,schema_json,enabled,timeout_ms}]}` |
-| `tools/mcp/servers.json` | MCP servers | `{"servers":[{name,url,enabled,headers}]}` |
+| `tools/custom_py_tools.json` | custom Python tools | `{"tools":[{name,code,description,schema,enabled,timeout_ms}]}` |
+| `tools/mcp/servers.json` | MCP servers | `{"servers":[{id,name,url,headers,enabled_for_agents:["main"]}]}` |
 | `tools/mcp/service.json` | Zafiro exposing its own tools over MCP to a PC | flat object: `enabled`, `port`, `host`, `bearerToken`, `exposedTools`, `keepScreenOn` |
 | `tools/text_actions.json` | text-selection actions | `{"actions":[{name,prompt,enabled,requires_screenshot,run_in_background}]}` |
-| `rules/execution_rules.json` | command safety rules | `{"rules":[{id,name,enabled_mode,patterns}]}` |
-| `rules/takeover_rules.json` | voice-assistant takeover rules | `{"rules":[{id,name,enabled,target,patterns}],"default_target":{...}}` |
+| `rules/execution_rules.json` | command safety rules | `{"rules":[{id,name,enabled_mode,patterns}]}` (`ALWAYS` \| `LOCKED_ONLY` \| `DISABLED` \| `CONFIRM`) |
+| `rules/takeover_rules.json` | voice-assistant takeover rules | `{"default_target":"ZAFIRO","rules":[{id,name,target,enabled,patterns}]}` (`ZAFIRO` \| `NATIVE_ASSISTANT`) |
+| `rules/masking_rules.json` | outbound data masking rules | `{"rules":[{id,name,enabled,kind,patterns}]}` |
 | `agents/registry.json` | agent profiles | `{"agents":[{id,name,alias,enabled,order,memory_mode,created_at,updated_at}]}` |
 | `agents/<id>/memory.json` | one agent's saved memories | `{"memories":[{id,content,created_at,updated_at}]}` |
-| `llm/saved_configs.json` | saved model configs and the active one | `{"active_id":"...","prompt":"...","configs":[{id,name,provider,endpoint,api_key,model,protocol,supports_images,proxy,thinking_level,max_tokens,context_window_tokens,created_at,updated_at}]}` |
+| `llm/saved_configs.json` | saved model configs and the active one | `{"active_id":"...","prompt":"...","env_context":{"enabled":true,"keys":[],"variables":{}},"configs":[{id,name,provider,endpoint,api_key,model,available_models:[{id,source}],protocol,supports_images,prompt,proxy,thinking_level,max_tokens,context_window_tokens,headers,created_at,updated_at}]}` |
 
 Read before changing; never invent fields. `oldText` must quote that read verbatim.
 
@@ -46,7 +47,7 @@ Read before changing; never invent fields. `oldText` must quote that read verbat
 
 ### 1. Sensitive values: mask them, and tell the user
 
-`llm/saved_configs.json` stores `api_key` in plain text. `tools/mcp/servers.json` and
+`llm/saved_configs.json` stores `api_key` and `headers` in plain text. `tools/mcp/servers.json` and
 `tools/mcp/service.json` can hold tokens in `headers` and `bearerToken`. Anything you
 read enters this conversation and therefore goes to the model provider.
 
@@ -81,7 +82,7 @@ something is broken.
 
 | What you changed | Effect |
 | --- | --- |
-| execution rules, takeover rules, text actions, MCP servers, custom Python tools, built-in tool flags, saved LLM configs, agent profiles | **hot** — Zafiro re-reads these from disk on the next turn, and the settings screens re-read on open. No restart needed. |
+| execution rules, takeover rules, masking rules, text actions, MCP servers, custom Python tools, built-in tool flags, saved LLM configs, agent profiles | **hot** — Zafiro re-reads these from disk on the next turn, and the settings screens re-read on open. No restart needed. |
 | `app_state.json` preferences: theme, language, floating ball, resident notification, turn notification, keep screen on, always show message actions, voice-assistant isolated session, markdown scale | **cold** — these are loaded once at app start into in-memory state. The change is on disk but not visible yet. |
 | `agents/<id>/memory.json` | hot — memories are re-read each turn |
 | anything you are unsure about | assume cold, and tell the user a restart may be needed |
@@ -101,5 +102,7 @@ that a restart is needed, hand the decision over, and stop there.
   not numbers — an empty string means "not set, use the default". Do not convert them.
 - Deleting an entry from `tools/text_actions.json` is permanent; unlike some other
   defaults it is not restored.
+- For `rules/execution_rules.json` and `rules/masking_rules.json`, missing files or raw `{"rules":[]}` fall back to built-in defaults; to keep them empty, write `{"rules":[],"_explicit":true}`.
+- Direct file edits do not update `<file>.good` snapshots; writing malformed JSON causes Zafiro to restore the previous `.good` snapshot on the next read.
 - Reading via python/shell is fine; writing blind is the risk. When python writes,
   prefer it over shell (JSON safety, regex backslashes).

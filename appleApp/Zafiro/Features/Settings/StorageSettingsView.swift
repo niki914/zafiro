@@ -3,6 +3,7 @@ import SwiftUI
 
 struct StorageSettingsView: View {
     private enum ClearableCategory: String, Identifiable {
+        case toolOutput
         case imageCache
         case otherCache
 
@@ -10,6 +11,8 @@ struct StorageSettingsView: View {
 
         var alertMessageKey: String {
             switch self {
+            case .toolOutput:
+                return "storage.tool_output.clear_confirm_message"
             case .imageCache:
                 return "storage.image_cache.clear_confirm_message"
             case .otherCache:
@@ -18,10 +21,12 @@ struct StorageSettingsView: View {
         }
     }
 
+    let toolOutputDir: String
     let imageCacheDir: String
     let cachesDir: String
     let logsDir: String
 
+    @State private var toolOutputBytes: Int64?
     @State private var imageCacheBytes: Int64?
     @State private var otherCacheBytes: Int64?
     @State private var logsDirBytes: Int64?
@@ -30,10 +35,12 @@ struct StorageSettingsView: View {
     @State private var errorMessage: String?
 
     init(
+        toolOutputDir: String,
         imageCacheDir: String,
         cachesDir: String,
         logsDir: String
     ) {
+        self.toolOutputDir = toolOutputDir
         self.imageCacheDir = imageCacheDir
         self.cachesDir = cachesDir
         self.logsDir = logsDir
@@ -44,12 +51,16 @@ struct StorageSettingsView: View {
             SettingsPageDescriptionSection("storage.description")
 
             Section {
-                ZafiroSettingsValueRow(
+                ZafiroSettingsActionRow(
                     titleKey: "storage.tool_output.title",
                     summaryKey: "storage.tool_output.summary",
                     leadingIcon: .system("wrench.and.screwdriver"),
-                    value: formattedSize(0)
-                )
+                    trailing: (clearingCategory == .toolOutput ? "…" : formattedSize(toolOutputBytes))
+                        .map(ZafiroSettingsTrailingAccessory.value) ?? .none,
+                    isDisabled: clearingCategory != nil
+                ) {
+                    pendingClearCategory = .toolOutput
+                }
 
                 ZafiroSettingsActionRow(
                     titleKey: "storage.image_cache.title",
@@ -135,37 +146,49 @@ struct StorageSettingsView: View {
     }
 
     private func measureAllDirectories() async {
+        let toolOutputPath = toolOutputDir
         let imagePath = imageCacheDir
         let cachesPath = cachesDir
         let logsPath = logsDir
 
         let sizes = await Task.detached(priority: .utility) {
+            let toolBytes = Self.directorySize(atPath: toolOutputPath)
             let imageBytes = Self.directorySize(atPath: imagePath)
-            let otherBytes = Self.directorySize(atPath: cachesPath, excludingPath: imagePath)
+            let otherBytes = Self.directorySize(
+                atPath: cachesPath,
+                excludingPaths: [imagePath, toolOutputPath]
+            )
             let logBytes = Self.directorySize(atPath: logsPath)
-            return (imageBytes, otherBytes, logBytes)
+            return (toolBytes, imageBytes, otherBytes, logBytes)
         }.value
 
         guard !Task.isCancelled else { return }
-        imageCacheBytes = sizes.0
-        otherCacheBytes = sizes.1
-        logsDirBytes = sizes.2
+        toolOutputBytes = sizes.0
+        imageCacheBytes = sizes.1
+        otherCacheBytes = sizes.2
+        logsDirBytes = sizes.3
     }
 
     private func clearCategory(_ category: ClearableCategory) async {
         clearingCategory = category
         errorMessage = nil
 
+        let toolOutputPath = toolOutputDir
         let imagePath = imageCacheDir
         let cachesPath = cachesDir
 
         let failureDescription: String? = await Task.detached(priority: .userInitiated) {
             do {
                 switch category {
+                case .toolOutput:
+                    try Self.clearDirectoryContents(atPath: toolOutputPath)
                 case .imageCache:
                     try Self.clearDirectoryContents(atPath: imagePath)
                 case .otherCache:
-                    try Self.clearDirectoryContents(atPath: cachesPath, excludingPath: imagePath)
+                    try Self.clearDirectoryContents(
+                        atPath: cachesPath,
+                        excludingPaths: [imagePath, toolOutputPath]
+                    )
                 }
                 return nil
             } catch {
@@ -198,14 +221,14 @@ struct StorageSettingsView: View {
 
     private nonisolated static func directorySize(
         atPath path: String,
-        excludingPath: String? = nil
+        excludingPaths: [String] = []
     ) -> Int64 {
         guard !path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return 0 }
         let fileManager = FileManager.default
         let rootURL = URL(fileURLWithPath: path, isDirectory: true)
         guard fileManager.fileExists(atPath: rootURL.path) else { return 0 }
 
-        let excludedCanonical = excludingPath.flatMap { value in
+        let excludedCanonicals = excludingPaths.compactMap { value -> String? in
             value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 ? nil
                 : canonicalPath(value)
@@ -222,9 +245,9 @@ struct StorageSettingsView: View {
         for case let fileURL as URL in enumerator {
             if Task.isCancelled { return total }
             let values = try? fileURL.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey, .fileSizeKey])
-            if let excludedCanonical {
+            if !excludedCanonicals.isEmpty {
                 let itemCanonical = fileURL.standardizedFileURL.resolvingSymlinksInPath().path
-                if isSameOrDescendant(itemCanonical, of: excludedCanonical) {
+                if excludedCanonicals.contains(where: { isSameOrDescendant(itemCanonical, of: $0) }) {
                     if values?.isDirectory == true {
                         enumerator.skipDescendants()
                     }
@@ -241,28 +264,28 @@ struct StorageSettingsView: View {
 
     private nonisolated static func clearDirectoryContents(
         atPath path: String,
-        excludingPath: String? = nil
+        excludingPaths: [String] = []
     ) throws {
         guard !path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         let fileManager = FileManager.default
         let rootURL = URL(fileURLWithPath: path, isDirectory: true)
         guard fileManager.fileExists(atPath: rootURL.path) else { return }
 
-        let excludedCanonical = excludingPath.flatMap { value in
+        let excludedCanonicals = excludingPaths.compactMap { value -> String? in
             value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 ? nil
                 : canonicalPath(value)
         }
         try removeChildren(
             in: rootURL,
-            excludedCanonical: excludedCanonical,
+            excludedCanonicals: excludedCanonicals,
             fileManager: fileManager
         )
     }
 
     private nonisolated static func removeChildren(
         in directoryURL: URL,
-        excludedCanonical: String?,
+        excludedCanonicals: [String],
         fileManager: FileManager
     ) throws {
         let children = try fileManager.contentsOfDirectory(
@@ -274,18 +297,18 @@ struct StorageSettingsView: View {
         var firstError: Error?
         for childURL in children {
             let childCanonical = childURL.standardizedFileURL.resolvingSymlinksInPath().path
-            if let excludedCanonical {
-                if isSameOrDescendant(childCanonical, of: excludedCanonical) {
+            if !excludedCanonicals.isEmpty {
+                if excludedCanonicals.contains(where: { isSameOrDescendant(childCanonical, of: $0) }) {
                     continue
                 }
                 let values = try? childURL.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
                 if values?.isDirectory == true,
                    values?.isSymbolicLink != true,
-                   isSameOrDescendant(excludedCanonical, of: childCanonical) {
+                   excludedCanonicals.contains(where: { isSameOrDescendant($0, of: childCanonical) }) {
                     do {
                         try removeChildren(
                             in: childURL,
-                            excludedCanonical: excludedCanonical,
+                            excludedCanonicals: excludedCanonicals,
                             fileManager: fileManager
                         )
                     } catch {
@@ -311,6 +334,7 @@ struct StorageSettingsView: View {
 #Preview("Storage Settings") {
     NavigationStack {
         StorageSettingsView(
+            toolOutputDir: "/var/mobile/Containers/Data/Application/Zafiro/Library/Caches/Zafiro/tool_output",
             imageCacheDir: "/var/mobile/Containers/Data/Application/Zafiro/Library/Caches/Zafiro/image_cache",
             cachesDir: "/var/mobile/Containers/Data/Application/Zafiro/Library/Caches/Zafiro",
             logsDir: "/var/mobile/Containers/Data/Application/Zafiro/Library/Application Support/Zafiro/logs"

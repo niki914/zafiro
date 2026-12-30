@@ -8,6 +8,7 @@ import kotlinx.cinterop.UByteVar
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.allocArray
+import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.reinterpret
@@ -43,6 +44,7 @@ import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -145,7 +147,7 @@ class AppleHttpEngineTest {
     }
 
     @Test
-    fun unarySwallowsTransportErrorIntoEmptyResponse() = runBlocking {
+    fun unaryPropagatesTransportErrorIntoErrorMessage() = runBlocking {
         val closedPort = allocateUnusedPort()
         val response = withTimeout(5_000) {
             engine.unary(
@@ -160,6 +162,106 @@ class AppleHttpEngineTest {
         }
         assertNull(response.statusCode)
         assertNull(response.body)
+        assertFalse(response.errorMessage.isNullOrBlank())
+    }
+
+    @Test
+    fun unaryRejectsResponseWhenContentLengthExceedsMaxResponseBytes() = runBlocking {
+        val body = "0123456789"
+        val raw = buildString {
+            append("HTTP/1.1 200 OK\r\n")
+            append("Content-Type: text/plain\r\n")
+            append("Content-Length: ${body.length}\r\n")
+            append("Connection: close\r\n\r\n")
+            append(body)
+        }
+        withLoopbackServer(handler = { clientFd -> writeAll(clientFd, raw) }) { port ->
+            val response = withTimeout(5_000) {
+                engine.unary(
+                    HttpRequest(
+                        url = "http://127.0.0.1:$port/large",
+                        method = "GET",
+                        headers = emptyMap(),
+                        body = null,
+                        timeouts = timeouts,
+                        maxResponseBytes = 5,
+                    )
+                )
+            }
+            assertEquals(200, response.statusCode)
+            assertNull(response.body)
+            assertTrue(response.errorMessage?.contains("5") == true)
+        }
+    }
+
+    @Test
+    fun unaryRejectsChunkedResponseWhenStreamedBodyExceedsMaxResponseBytes() = runBlocking {
+        val raw = buildString {
+            append("HTTP/1.1 200 OK\r\n")
+            append("Content-Type: text/plain\r\n")
+            append("Transfer-Encoding: chunked\r\n\r\n")
+            append("4\r\n0123\r\n")
+            append("6\r\n456789\r\n")
+            append("0\r\n\r\n")
+        }
+        withLoopbackServer(handler = { clientFd -> writeAll(clientFd, raw) }) { port ->
+            val response = withTimeout(5_000) {
+                engine.unary(
+                    HttpRequest(
+                        url = "http://127.0.0.1:$port/chunked",
+                        method = "GET",
+                        headers = emptyMap(),
+                        body = null,
+                        timeouts = timeouts,
+                        maxResponseBytes = 6,
+                    )
+                )
+            }
+            assertEquals(200, response.statusCode)
+            assertNull(response.body)
+            assertTrue(response.errorMessage?.contains("6") == true)
+        }
+    }
+
+    @Test
+    fun unaryPreservesCustomContentTypeAndDefaultsToJsonWhenOmitted() = runBlocking {
+        val okRaw = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"
+        var customRawReq = ""
+        withLoopbackServer(
+            onRequest = { customRawReq = it },
+            handler = { clientFd -> writeAll(clientFd, okRaw) },
+        ) { port ->
+            withTimeout(5_000) {
+                engine.unary(
+                    HttpRequest(
+                        url = "http://127.0.0.1:$port/plain",
+                        method = "POST",
+                        headers = mapOf("content-type" to "text/plain"),
+                        body = "hello",
+                        timeouts = timeouts,
+                    )
+                )
+            }
+        }
+        var defaultRawReq = ""
+        withLoopbackServer(
+            onRequest = { defaultRawReq = it },
+            handler = { clientFd -> writeAll(clientFd, okRaw) },
+        ) { port ->
+            withTimeout(5_000) {
+                engine.unary(
+                    HttpRequest(
+                        url = "http://127.0.0.1:$port/json",
+                        method = "POST",
+                        headers = emptyMap(),
+                        body = "{}",
+                        timeouts = timeouts,
+                    )
+                )
+            }
+        }
+        assertTrue(customRawReq.contains("content-type: text/plain", ignoreCase = true))
+        assertTrue(defaultRawReq.contains("Content-Type: application/json; charset=utf-8", ignoreCase = true))
     }
 
     @Test
@@ -200,6 +302,7 @@ class AppleHttpEngineTest {
     }
 
     private suspend fun withLoopbackServer(
+        onRequest: (String) -> Unit = {},
         handler: (Int) -> Unit,
         block: suspend (port: Int) -> Unit
     ) {
@@ -210,7 +313,7 @@ class AppleHttpEngineTest {
             if (clientFd >= 0) {
                 try {
                     enableNoSigPipe(clientFd)
-                    drainRequestHeaders(clientFd)
+                    onRequest(drainRequestHeaders(clientFd))
                     handler(clientFd)
                 } finally {
                     close(clientFd)
@@ -275,10 +378,12 @@ class AppleHttpEngineTest {
         setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, on.ptr, sizeOf<IntVar>().toUInt())
     }
 
-    private fun drainRequestHeaders(clientFd: Int) = memScoped {
+    private fun drainRequestHeaders(clientFd: Int): String = memScoped {
         val buf = allocArray<ByteVar>(4096)
         // WHY: consume the incoming HTTP request before writing the response so NSURLSession does not observe a premature TCP reset on POST bodies.
-        read(clientFd, buf, 4096u)
+        val n = read(clientFd, buf, 4096u).toInt()
+        if (n <= 0) return ""
+        ByteArray(n) { i -> buf[i] }.decodeToString()
     }
 
     private fun writeAll(clientFd: Int, text: String) {

@@ -1,5 +1,6 @@
 package com.niki914.zafiro.apple
 
+import com.niki914.zafiro.chat.agentic.js.JsSandboxPaths
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.Foundation.NSApplicationSupportDirectory
 import platform.Foundation.NSCachesDirectory
@@ -14,19 +15,37 @@ data class ZafiroApplePaths(
     val cachesDir: String,
     val databasePath: String,
     val skillsDir: String = "${dataDir.trimEnd('/').substringBeforeLast('/', dataDir)}/skills",
+    val workspaceDir: String = "${dataDir.trimEnd('/').substringBeforeLast('/', dataDir)}/workspace",
+    val toolOutputDir: String = "${cachesDir.trimEnd('/')}/tool_output",
 ) {
+    val sandboxRootDir: String
+        get() = dataDir.trimEnd('/').substringBeforeLast('/', dataDir)
+
+    internal fun toJsSandboxPaths(): JsSandboxPaths = JsSandboxPaths(
+        workspaceDir = workspaceDir,
+        sandboxRootDir = sandboxRootDir,
+        cacheRootDir = cachesDir,
+        toolOutputDir = toolOutputDir,
+        skillsDir = skillsDir,
+        logsDir = logsDir,
+        dataDir = dataDir,
+    )
+
     companion object {
         private const val APP_FOLDER = "Zafiro"
 
         fun under(rootDir: String): ZafiroApplePaths {
             val normalized = rootDir.trimEnd('/')
+            val cachesDir = "$normalized/caches"
             return ZafiroApplePaths(
                 dataDir = "$normalized/data",
                 logsDir = "$normalized/logs",
                 imageCacheDir = "$normalized/image_cache",
-                cachesDir = "$normalized/caches",
+                cachesDir = cachesDir,
                 databasePath = "$normalized/conversations.db",
                 skillsDir = "$normalized/skills",
+                workspaceDir = "$normalized/workspace",
+                toolOutputDir = "$cachesDir/tool_output",
             )
         }
 
@@ -57,6 +76,8 @@ data class ZafiroApplePaths(
                 cachesDir = cachesDir,
                 databasePath = "$baseDir/conversations.db",
                 skillsDir = "$baseDir/skills",
+                workspaceDir = "$baseDir/workspace",
+                toolOutputDir = "$cachesDir/tool_output",
             )
         }
     }

@@ -48,6 +48,7 @@ final class RuntimeControlSettingsStore {
     var repetitionSensitivity: String = RepetitionSensitivityOption.defaultOption.rawValue
     var compactionThresholdPercent: Int = 70
     var keepScreenOn: Bool = true
+    var stopRoundOnCommandDeny: Bool = true
 
     private(set) var isLoading: Bool = false
     private(set) var isSaving: Bool = false
@@ -64,6 +65,7 @@ final class RuntimeControlSettingsStore {
         let repetitionSensitivity: String
         let compactionThresholdPercent: Int32
         let keepScreenOn: Bool
+        let stopRoundOnCommandDeny: Bool
     }
 
     init(
@@ -85,6 +87,7 @@ final class RuntimeControlSettingsStore {
             repetitionSensitivity = RepetitionSensitivityOption.fromWire(appState.repetitionSensitivity).rawValue
             compactionThresholdPercent = Self.sanitizeCompactionThreshold(Int(appState.contextCompactionThresholdPercent))
             keepScreenOn = appState.keepScreenOn
+            stopRoundOnCommandDeny = appState.stopRoundOnCommandDeny
             isLoading = false
             onKeepScreenOnChanged(keepScreenOn)
         } catch {
@@ -141,6 +144,12 @@ final class RuntimeControlSettingsStore {
         enqueuePersist()
     }
 
+    func setStopRoundOnCommandDeny(_ enabled: Bool) {
+        guard stopRoundOnCommandDeny != enabled else { return }
+        stopRoundOnCommandDeny = enabled
+        enqueuePersist()
+    }
+
     static func sanitizeCompactionThreshold(_ value: Int) -> Int {
         if value < 15 { return 0 }
         return max(30, min(95, value))
@@ -154,7 +163,8 @@ final class RuntimeControlSettingsStore {
             retryMaxAttempts: Int32(max(0, min(5, retryMaxAttempts))),
             repetitionSensitivity: RepetitionSensitivityOption.fromWire(repetitionSensitivity).rawValue,
             compactionThresholdPercent: Int32(Self.sanitizeCompactionThreshold(compactionThresholdPercent)),
-            keepScreenOn: keepScreenOn
+            keepScreenOn: keepScreenOn,
+            stopRoundOnCommandDeny: stopRoundOnCommandDeny
         )
         let previousTask = persistTask
         persistTask = Task { [weak self] in
@@ -173,7 +183,8 @@ final class RuntimeControlSettingsStore {
                 retryMaxAttempts: snapshot.retryMaxAttempts,
                 repetitionSensitivity: snapshot.repetitionSensitivity,
                 compactionThresholdPercent: snapshot.compactionThresholdPercent,
-                keepScreenOn: snapshot.keepScreenOn
+                keepScreenOn: snapshot.keepScreenOn,
+                stopRoundOnCommandDeny: snapshot.stopRoundOnCommandDeny
             )
             if revision == persistRevision {
                 isSaving = false

@@ -337,19 +337,17 @@ flowchart TD
     - [x] Apple 端可开关并调用 `codemode` 编排内置工具与 MCP，工具设置页顺序与多语言文案与 Android 一致，iOS 真机验收通过
     - [x] `:shared-apple:macosArm64Test`、iOS Debug 构建与 `.githooks` 检查全绿
 
-- [ ] **PR-25** `feat/apple-file-tools` — **iOS / Apple 沙箱文件工具（`read` / `write` / `edit`）与 `tool_output` 日志导出**
-  - **内容**：为 iOS / macOS 补齐沙箱内 `read`、`write`、`edit` 内置文件工具，并接通 `CodeModeResultFormatter` / `ToolOutputTruncator` 的 `tool_output/*.log` 落盘导出，使模型能读取超长工具输出与沙箱文件（同步评估迁入 `ToolExecutionPreflight` 执行规则拦截）。
-  - **大致工作量**：2～3 天
-  - **验收标准**：
-    - [ ] iOS / macOS 沙箱内 `read`、`write`、`edit` 正常工作且越界路径被拦截
-    - [ ] 超长 CodeMode / 工具输出落盘至 `tool_output/` 后，Agent 可直接用 `read` 读取完整内容
+- [x] **PR-25** ~~`feat/apple-file-tools`~~（已由 `PR-26` 取代）— **原独立 `read` / `write` / `edit` 取消，`tool_output` 导出合并至 `PR-26`**
+  - **裁决**：独立沙箱文件工具实用面不如独立 JS 工具；由 `execute_js`（`fs.*` + `fetch`）叠加 `tool_output/*.log` 落盘导出覆盖文件 I/O 与超长输出读取需求。
 
-- [ ] **PR-26** `feat/codemode-io-and-js-tool` — **CodeMode 扩展网络 / 文件读写能力（或独立非受限 JS 工具）**
-  - **内容**：评估并落地二选一或分层方案——（1）为 CodeMode 补充跨端网络请求（复用 `libs:okia` `HttpEngine`）与沙箱文件读写能力；或（2）保持 CodeMode 严格纯编排沙箱定位，额外提供一个权限边界更宽松的独立 JS 执行工具来承载网络请求、文件读写等更不安全的操作（配独立开关与 `ToolExecutionPreflight` / 执行规则治理）。
-  - **大致工作量**：2～3 天
+- [ ] **PR-26** `feat/ios-execute-js` — **iOS 独立 `execute_js` 工具、执行规则与前台审批流**（代码与单测已落地，待本机 Xcode 构建与真机验收）
+  - **内容**：
+    - **保持 CodeMode 纯编排定位**：将 `execute_js` 加入 `CodeModeToolCatalogAdapter` 排除列表；新增独立内置工具 `execute_js`（对标 Android `execute_python`，无 `py_meta_tools`，**仅在 iOS 注册**，不注册于 macOS/Android），默认工作目录 `<AppSupport>/Zafiro/workspace`，允许访问整个 Zafiro 应用沙箱（`<AppSupport>/Zafiro` + `<Caches>/Zafiro`），提供 `env`、`fs.*` 与基于 `libs:okia` `HttpEngine` 的 `fetch(...)`（含响应体积上限、真实错误透传与自定义 `Content-Type`）。
+    - **`tool_output` 导出与存储计量**：`ZafiroApplePaths` 新增 `workspaceDir` 与 `toolOutputDir`；`AppleToolOutputExporter` 同时接入 `execute_js` 与 `codemode`，并在存储设置页纳入计量与确认清理。
+    - **执行规则与审批流对齐 Android**：`ExecutionPreflightEvaluator` 迁入 KMP `agent-runtime-core`；新增 Apple 专属默认执行规则（12 条基线 + `fs.rm` / `conversations.db` / `Zafiro/data` / `execution_rules.json`，不污染 Android）与 tombstone 持久化；点亮 Apple「执行规则」列表与编辑页、接入 `ForegroundToolApprover` + 对齐安卓的审批弹窗、补齐运行控制「拒绝命令后停止本回合」开关并经 `AppleXSettings` 接通 `AgentImpl`；工具页对齐 Android「开发工具」分组（iOS 展示 `JavaScript`，macOS 为空时隐藏）与对话命令卡。
   - **验收标准**：
-    - [ ] 明确安全边界、超时与体积限制，且不破坏现有 `CodeModeSafetyTest` 沙箱保障
-    - [ ] Android 与 Apple 双端可稳定执行网络请求与沙箱文件读写脚本
+    - [x] `libs:okia`、`agent-runtime-core`、`agent-runtime` JVM/Android 单测与 `:app:compileDebugKotlin` 全绿；Apple 5 个 Kotlin/Native 目标编译与 `.githooks` 全绿
+    - [ ] 本机重建 `ZafiroCore.xcframework` 后，`:libs:okia:macosArm64Test`、`:shared-apple:macosArm64Test`、`:shared-apple:iosSimulatorArm64Test`、`swift test --package-path shared-apple` 及 iOS/macOS `xcodebuild` 全绿并完成真机验收
 
 - [ ] **PR-27** `fix/apple-tool-card-ui` — **Apple 端工具卡 UI glitch 清理**
   - **内容**：逐项排查并修复 Apple 端对话工具卡片（含 `codemode`、MCP、内置工具）的排版、展开/折叠动画、长输出截断与视觉对齐等 UI glitch，进一步对齐 Android 观感。
@@ -409,26 +407,26 @@ flowchart TD
 
 ## 四、当前起点（2026-12-30 更新）
 
-`PR-01 ~ PR-12`、`PR-19 ~ PR-24` 已合入 `feat/kmp`。分支 `feat/kmp-codemode-apple`（切自 `origin/feat/kmp`）已完成 **PR-13（KMP CodeMode & Apple QuickJS 同构）** 并通过真机 QA：
-- **Kotlin `2.4.21` 与 `libs:codemode` Apple 支持**：升级全仓 Kotlin 工具链至 `2.4.21` 复用 `quickjs-kt:1.1.3` 原生 Apple 产物，补齐 `Platform.apple.kt` 与 `CoroutinesExt.kt`，四套单测（含 `CodeModeSafetyTest`）在 macOS 与 iOS Simulator 全绿。
-- **`agent-runtime-core` 迁移与 Apple 接线**：将 CodeMode 运行时、格式化器、`CodeModeBuiltin`、`DefaultCodeModeSessionHandle` 与 `TextTruncation.truncateTail` 迁入 KMP 共享层；Apple 端接入纯内存尾部截断（保留 Android `tool_output` 磁盘导出）；对齐 Android 工具设置页顺序与多语言文案（`codemode` 置顶）。
+`PR-01 ~ PR-13`、`PR-19 ~ PR-24` 已合入 `feat/kmp`（PR #514 已合并）。当前分支 `feat/ios-execute-js` 已完成 **PR-26（iOS 独立 `execute_js` 工具、执行规则与前台审批流）** 代码实现与两轮独立代码审查修复（原 `PR-25` 独立 `read`/`write`/`edit` 已由 `execute_js` + `tool_output` 取代）：
+- **KMP 运行时与安全边界**：`libs:okia` 补齐 `maxResponseBytes` / `errorMessage` / 自定义 `Content-Type`；`ExecutionPreflightEvaluator` 迁入 `agent-runtime-core`；新增 `ExecuteJsBuiltin`（`env`、`fs.*`、`fetch`、48 MiB 堆上限、双超时中断与符号链接防逃逸），并在 `shared-apple` 通过 `iosMain`/`macosMain` 实现**仅 iOS 注册 `execute_js`**；`AppleToolOutputExporter` 同时接入 `execute_js` 与 `codemode`。
+- **Apple 规则治理与 UI 对齐 Android**：新增 Apple 专属默认执行规则与 tombstone 持久化；点亮「执行规则」列表与编辑页、接通前台审批弹窗与 `AppleXSettings`（`stopRoundOnCommandDeny`）、工具页新增「开发工具」分组（iOS 含 `JavaScript`，macOS 为空隐藏）、补齐对话命令卡与 `tool_output` 存储计量/清理。
 - **设置主页策略**：保留未实现项的置灰占位，不隐藏行，完成一项点亮一项。
-- **下一步优先级**：Phase 5 后续按需推进——`PR-25`（iOS `read`/`write`/`edit` + `tool_output` 导出）、`PR-26`（CodeMode 网络/文件读写或独立非受限 JS 工具）、`PR-27`（工具卡 UI glitch）、`PR-28`（Apple 多语种对齐 Android）、`PR-14`（SSH/macOS PTY）、`PR-15`（macOS 原生控制），或 Phase 6（iOS 回环操控实验模块）。
+- **下一步优先级**：完成 `feat/ios-execute-js` 本机 Xcode 构建与真机验收后，Phase 5 按需推进 `PR-27`（工具卡 UI glitch）、`PR-28`（Apple 多语种对齐 Android）、`PR-14`（SSH/macOS PTY）、`PR-15`（macOS 原生控制），或 Phase 6（iOS 回环操控实验模块）。
 
 ## 五、设置页 19 项状态表（2026-12-30）
 
-> 实测依据：`SettingsSpec.swift` 中已有 **12 项点亮可用**，其余 **7 项保留置灰占位**（不隐藏行，按后续 PR 逐项点亮）。
+> 实测依据：`SettingsSpec.swift` 中已有 **13 项点亮可用**，其余 **6 项保留置灰占位**（不隐藏行，按后续 PR 逐项点亮）。
 
 | 分组 | 项 | 当前状态 | 归属 / 裁决 |
 | :--- | :--- | :--- | :--- |
 | 模型 | 模型配置 | 已落地 | PR-09/10 完成 |
 | 模型 | 记忆 | 已落地 | `feat/apple-m1-parity` 完成（接 `MemorySettingsCodec` & `PromptComposer`） |
 | 模型 | 上下文注入 | 已落地 | `feat/apple-m1-parity` 完成（含 `AppleDeviceStateProvider`，略去 Android 虚拟屏项） |
-| 模型 | 运行控制 | 已落地 | `feat/apple-m1-parity` 完成（含 `ScreenAwakeController` 防熄屏） |
+| 模型 | 运行控制 | 已落地 | `feat/apple-m1-parity` + `feat/ios-execute-js` 完成（含防熄屏与「拒绝命令后停止本回合」） |
 | 通用 | 外观 | 已落地 | `feat/apple-m1-parity` 完成（主题模式、模型选择器样式、Markdown 缩放、iOS 系统语言跳转） |
 | 通用 | 备份 | 置灰 | 延后（Android 侧备份引擎尚未 KMP 化） |
 | 通用 | 通用设置 | 已落地 | `feat/apple-m1-parity` 完成（启动加载上次对话、常显消息操作栏、常显详细工具输出） |
-| 能力 | 工具 | 已落地 | `feat/apple-tools-skills-mcp` + `feat/kmp-codemode-apple` 完成（`codemode` 置顶 + `load_skill`、`memory`、`view_image`） |
+| 能力 | 工具 | 已落地 | `feat/apple-tools-skills-mcp` + `feat/kmp-codemode-apple` + `feat/ios-execute-js` 完成（`codemode` 置顶 + iOS「开发工具」分组 `JavaScript` + `load_skill`、`memory`、`view_image`） |
 | 能力 | 技能 | 已落地 | `feat/apple-tools-skills-mcp` 完成（`skill-creator` 种子、开关/编辑/删除；iOS 不提供文件夹导入，macOS 保留） |
 | 能力 | MCP | 已落地 | `feat/apple-tools-skills-mcp` 完成（Streamable HTTP/HTTPS Client，4 字段表单对齐 Android） |
 | 能力 | Hooks | 置灰 | 待裁决 |
@@ -436,7 +434,7 @@ flowchart TD
 | 扩展 | 动作 | 置灰 | 待裁决 |
 | 扩展 | MCP 服务 | 置灰 | 待裁决（确认 Apple 端是否需要服务端能力） |
 | 规则 | 接管规则 | 置灰 | 待裁决（偏向 Android 语音助手宿主，Apple 侧待定） |
-| 规则 | 执行规则 | 置灰 | 待裁决（随 PR-11/PR-14 终端执行能力推进） |
+| 规则 | 执行规则 | 已落地 | `feat/ios-execute-js` 完成（Apple 专属默认规则 + tombstone 持久化 + 列表/编辑页 + 前台审批弹窗） |
 | 规则 | 数据脱敏 | 已落地 | `feat/apple-m1-parity` 完成（含内置 `API_KEY` 默认规则与 `MaskingHook` 联动） |
-| 应用 | 存储 | 已落地 | PR-22 完成（日志、图片缓存、其他缓存真实计量与确认清理） |
+| 应用 | 存储 | 已落地 | PR-22 + `feat/ios-execute-js` 完成（日志、图片缓存、`tool_output`、其他缓存真实计量与确认清理） |
 | 应用 | 关于 | 已落地 | `feat/apple-m1-parity` 完成（版本信息、外链、Apple 反馈模板） |

@@ -24,12 +24,30 @@ struct ToolSettingItem: Identifiable, Equatable, Sendable {
 @MainActor
 @Observable
 final class ToolsSettingsStore {
+    nonisolated static let devToolsMemberOrder: [String] = ["execute_js"]
+    private nonisolated static let devToolsMemberSet: Set<String> = Set(devToolsMemberOrder)
+
     struct State: Equatable {
         var items: [ToolSettingItem] = []
         var isLoading: Bool = false
         var hasLoaded: Bool = false
         var isSaving: Bool = false
         var inlineError: String? = nil
+
+        var codemodeItem: ToolSettingItem? {
+            items.first { $0.name == "codemode" }
+        }
+
+        var devToolsItems: [ToolSettingItem] {
+            let byName = Dictionary(uniqueKeysWithValues: items.map { ($0.name, $0) })
+            return ToolsSettingsStore.devToolsMemberOrder.compactMap { byName[$0] }
+        }
+
+        var standaloneItems: [ToolSettingItem] {
+            items
+                .filter { $0.name != "codemode" && !ToolsSettingsStore.devToolsMemberSet.contains($0.name) }
+                .sorted { $0.name < $1.name }
+        }
     }
 
     private let runtime: ZafiroAppleRuntime

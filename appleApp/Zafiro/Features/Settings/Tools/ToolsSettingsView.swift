@@ -34,28 +34,31 @@ struct ToolsSettingsView: View {
                 }
             } else if !store.state.items.isEmpty {
                 Section {
-                    ForEach(store.state.items) { item in
-                        let binding = Binding(
-                            get: { item.enabled },
-                            set: { enabled in
-                                Task { await store.setToolEnabled(name: item.name, enabled: enabled) }
-                            }
+                    if let codemode = store.state.codemodeItem {
+                        ZafiroSettingsToggleRow(
+                            titleKey: "tools.codemode.title",
+                            summaryKey: "tools.codemode.summary",
+                            isOn: toggleBinding(for: codemode),
+                            isDisabled: store.state.isSaving
                         )
-                        if item.name == "codemode" {
-                            ZafiroSettingsToggleRow(
-                                titleKey: "tools.codemode.title",
-                                summaryKey: "tools.codemode.summary",
-                                isOn: binding,
-                                isDisabled: store.state.isSaving
-                            )
-                        } else {
-                            ZafiroSettingsToggleRow(
-                                verbatimTitle: item.name,
-                                verbatimSummary: item.description.isEmpty ? nil : item.description,
-                                isOn: binding,
-                                isDisabled: store.state.isSaving
-                            )
-                        }
+                    }
+
+                    if !store.state.devToolsItems.isEmpty {
+                        ZafiroSettingsNavigationRow(
+                            value: RootRoute.devTools,
+                            titleKey: "tools.group.dev_tools.title",
+                            summaryKey: "tools.group.dev_tools.summary"
+                        )
+                        .disabled(store.state.isSaving)
+                    }
+
+                    ForEach(store.state.standaloneItems) { item in
+                        ZafiroSettingsToggleRow(
+                            verbatimTitle: item.name,
+                            verbatimSummary: item.description.isEmpty ? nil : item.description,
+                            isOn: toggleBinding(for: item),
+                            isDisabled: store.state.isSaving
+                        )
                     }
                 }
             }
@@ -71,5 +74,14 @@ struct ToolsSettingsView: View {
         .task {
             await store.load()
         }
+    }
+
+    private func toggleBinding(for item: ToolSettingItem) -> Binding<Bool> {
+        Binding(
+            get: { item.enabled },
+            set: { enabled in
+                Task { await store.setToolEnabled(name: item.name, enabled: enabled) }
+            }
+        )
     }
 }

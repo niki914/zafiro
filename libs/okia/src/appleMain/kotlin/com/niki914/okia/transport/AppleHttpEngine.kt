@@ -65,38 +65,20 @@ class AppleHttpEngine(
     override suspend fun unary(request: HttpRequest): HttpResponse {
         val urlRequest = buildUrlRequest(request)
         return suspendCancellableCoroutine { cont ->
-            val session = NSURLSession.sessionWithConfiguration(
-                createSessionConfig(request.timeouts, isStream = false)
+            val delegate = UnarySessionDelegate(
+                cont = cont,
+                maxResponseBytes = request.maxResponseBytes?.takeIf { it > 0L },
             )
-            val resumed = AtomicBoolean(false)
-            val task = session.dataTaskWithRequest(urlRequest) { data, response, error ->
-                try {
-                    if (!resumed.compareAndSet(false, true)) return@dataTaskWithRequest
-                    if (cont.isCancelled) return@dataTaskWithRequest
-                    if (error != null) {
-                        cont.resume(HttpResponse(null, emptyMap(), null))
-                        return@dataTaskWithRequest
-                    }
-                    val httpResp = response as? NSHTTPURLResponse
-                    if (httpResp == null) {
-                        cont.resume(HttpResponse(null, emptyMap(), null))
-                        return@dataTaskWithRequest
-                    }
-                    cont.resume(
-                        HttpResponse(
-                            statusCode = httpResp.statusCode.toInt(),
-                            headers = httpResp.headersMap(),
-                            body = data?.toByteArray() ?: ByteArray(0)
-                        )
-                    )
-                } finally {
-                    session.finishTasksAndInvalidate()
-                }
-            }
+            // WHY: delegateQueue=null serializes delegate callbacks so Content-Length checks and incremental byte counting stay race-free.
+            val session = NSURLSession.sessionWithConfiguration(
+                configuration = createSessionConfig(request.timeouts, isStream = false),
+                delegate = delegate,
+                delegateQueue = null,
+            )
+            val task = session.dataTaskWithRequest(urlRequest)
+            delegate.attach(session, task)
             cont.invokeOnCancellation {
-                resumed.store(true)
-                task.cancel()
-                session.invalidateAndCancel()
+                delegate.cancel()
             }
             task.resume()
         }
@@ -280,6 +262,182 @@ class AppleHttpEngine(
 
         private fun joinChunks(chunks: List<ByteArray>?): ByteArray {
             if (chunks.isNullOrEmpty()) return ByteArray(0)
+            if (chunks.size == 1) return chunks[0]
+            val total = chunks.sumOf { it.size }
+            val result = ByteArray(total)
+            var offset = 0
+            for (chunk in chunks) {
+                chunk.copyInto(result, destinationOffset = offset)
+                offset += chunk.size
+            }
+            return result
+        }
+    }
+
+    private class UnarySessionDelegate(
+        private val cont: CancellableContinuation<HttpResponse>,
+        private val maxResponseBytes: Long?,
+    ) : NSObject(), NSURLSessionDataDelegateProtocol {
+
+        private val resumed = AtomicBoolean(false)
+        private var sessionRef: NSURLSession? = null
+        private var taskRef: NSURLSessionDataTask? = null
+        private var statusCode: Int? = null
+        private var headers: Map<String, String> = emptyMap()
+        private val chunks = mutableListOf<ByteArray>()
+        private var totalBytes: Long = 0L
+
+        fun attach(session: NSURLSession, task: NSURLSessionDataTask) {
+            sessionRef = session
+            taskRef = task
+        }
+
+        fun cancel() {
+            resumed.store(true)
+            taskRef?.cancel()
+            sessionRef?.invalidateAndCancel()
+        }
+
+        override fun URLSession(
+            session: NSURLSession,
+            dataTask: NSURLSessionDataTask,
+            didReceiveResponse: NSURLResponse,
+            completionHandler: (NSURLSessionResponseDisposition) -> Unit
+        ) {
+            if (resumed.load() || cont.isCancelled) {
+                completionHandler(NSURLSessionResponseCancel)
+                session.invalidateAndCancel()
+                return
+            }
+            val httpResp = didReceiveResponse as? NSHTTPURLResponse
+            if (httpResp == null) {
+                if (resumed.compareAndSet(false, true) && !cont.isCancelled) {
+                    cont.resume(
+                        HttpResponse(
+                            statusCode = null,
+                            headers = emptyMap(),
+                            body = null,
+                            errorMessage = "Non-HTTP response",
+                        )
+                    )
+                }
+                completionHandler(NSURLSessionResponseCancel)
+                session.invalidateAndCancel()
+                return
+            }
+            val code = httpResp.statusCode.toInt()
+            val respHeaders = httpResp.headersMap()
+            statusCode = code
+            headers = respHeaders
+            val limit = maxResponseBytes
+            if (limit != null) {
+                val contentLength = respHeaders.entries
+                    .firstOrNull { it.key.equals("Content-Length", ignoreCase = true) }
+                    ?.value?.trim()?.toLongOrNull()
+                val expectedLength = httpResp.expectedContentLength.takeIf { it > 0L }
+                val knownLength = contentLength ?: expectedLength
+                if (knownLength != null && knownLength > limit) {
+                    if (resumed.compareAndSet(false, true) && !cont.isCancelled) {
+                        cont.resume(
+                            HttpResponse(
+                                statusCode = code,
+                                headers = respHeaders,
+                                body = null,
+                                errorMessage = responseTooLargeMessage(limit),
+                            )
+                        )
+                    }
+                    completionHandler(NSURLSessionResponseCancel)
+                    session.invalidateAndCancel()
+                    return
+                }
+            }
+            completionHandler(NSURLSessionResponseAllow)
+        }
+
+        override fun URLSession(
+            session: NSURLSession,
+            dataTask: NSURLSessionDataTask,
+            didReceiveData: NSData
+        ) {
+            if (resumed.load() || cont.isCancelled) return
+            val chunkSize = didReceiveData.length.toLong()
+            if (chunkSize <= 0L) return
+            val limit = maxResponseBytes
+            if (limit != null && totalBytes + chunkSize > limit) {
+                chunks.clear()
+                if (resumed.compareAndSet(false, true) && !cont.isCancelled) {
+                    cont.resume(
+                        HttpResponse(
+                            statusCode = statusCode,
+                            headers = headers,
+                            body = null,
+                            errorMessage = responseTooLargeMessage(limit),
+                        )
+                    )
+                }
+                dataTask.cancel()
+                session.invalidateAndCancel()
+                return
+            }
+            chunks.add(didReceiveData.toByteArray())
+            totalBytes += chunkSize
+        }
+
+        override fun URLSession(
+            session: NSURLSession,
+            task: NSURLSessionTask,
+            didCompleteWithError: NSError?
+        ) {
+            try {
+                if (resumed.compareAndSet(false, true) && !cont.isCancelled) {
+                    if (didCompleteWithError != null) {
+                        cont.resume(
+                            HttpResponse(
+                                statusCode = null,
+                                headers = emptyMap(),
+                                body = null,
+                                errorMessage = formatAppleError(didCompleteWithError),
+                            )
+                        )
+                    } else {
+                        val code = statusCode
+                        if (code == null) {
+                            cont.resume(
+                                HttpResponse(
+                                    statusCode = null,
+                                    headers = emptyMap(),
+                                    body = null,
+                                    errorMessage = "Missing HTTP response",
+                                )
+                            )
+                        } else {
+                            cont.resume(
+                                HttpResponse(
+                                    statusCode = code,
+                                    headers = headers,
+                                    body = joinChunks(chunks),
+                                )
+                            )
+                        }
+                    }
+                }
+            } finally {
+                // WHY: NSURLSession strongly retains its delegate until invalidated; always release on completion.
+                session.finishTasksAndInvalidate()
+                sessionRef = null
+                taskRef = null
+                chunks.clear()
+            }
+        }
+
+        private fun formatAppleError(error: NSError): String {
+            val desc = error.localizedDescription.takeIf { it.isNotBlank() } ?: "Unknown error"
+            return "${error.domain}(${error.code}): $desc"
+        }
+
+        private fun joinChunks(chunks: List<ByteArray>): ByteArray {
+            if (chunks.isEmpty()) return ByteArray(0)
             if (chunks.size == 1) return chunks[0]
             val total = chunks.sumOf { it.size }
             val result = ByteArray(total)

@@ -31,6 +31,8 @@ enum TurnToolPresentation {
             return "chat.tool.display.load_skill"
         case "execute_python":
             return "chat.tool.display.execute_python"
+        case "execute_js":
+            return "chat.tool.display.execute_js"
         case "codemode":
             return "chat.tool.display.codemode"
         case "create_custom_tool":
@@ -104,7 +106,7 @@ enum TurnToolPresentation {
         switch name {
         case "shell", "ssh":
             keys = ["command", "action"]
-        case "execute_python", "codemode":
+        case "execute_python", "execute_js", "codemode":
             keys = ["code"]
         case "py_meta_tools":
             keys = ["tool", "action"]
@@ -204,6 +206,7 @@ enum TurnToolPresentation {
             return .asset("PythonLogo")
         }
         if name == "codemode"
+            || name == "execute_js"
             || name.localizedCaseInsensitiveContains("shell")
             || name.localizedCaseInsensitiveContains("ssh") {
             return .system("terminal")

@@ -30,6 +30,7 @@ extension ChatStore {
     }
 
     func cancelAgentObservations() {
+        detachApprover()
         for task in agentObserveTasks {
             task.cancel()
         }
@@ -42,22 +43,37 @@ extension ChatStore {
         cancelAgentObservations()
         currentBoundAgent = agent
         currentBoundAgentId = identifier
+        attachApprover(to: agent)
         hadLiveSteering = agent.steering.value?.isNotEmpty == true
         applyDraft(agent.draft.value, for: identifier)
 
         let statusTask = Task { [weak self] in
             var wasRunning = Self.isRunning(agent.status.value)
+            var wasWaitingApproval = false
+            if case .waitingApproval = onEnum(of: agent.status.value) {
+                wasWaitingApproval = true
+            }
             for await status in agent.status {
                 guard !Task.isCancelled, let self else { return }
                 #if DEBUG
                 if self.isDemoMode { continue }
                 #endif
                 let nowRunning = Self.isRunning(status)
+                let nowWaitingApproval: Bool
+                if case .waitingApproval = onEnum(of: status) {
+                    nowWaitingApproval = true
+                } else {
+                    nowWaitingApproval = false
+                }
                 if self.isGenerating != nowRunning {
                     self.isGenerating = nowRunning
                     self.syncTurnSlots(reset: false)
                 }
+                if wasWaitingApproval && !nowWaitingApproval {
+                    self.clearPendingApproval(resolving: .abstain)
+                }
                 if wasRunning && !nowRunning {
+                    self.clearPendingApproval(resolving: .abstain)
                     if case .idle(let idle) = onEnum(of: status) {
                         if idle.lastOutcome == .failed || idle.lastOutcome == .interrupted {
                             self.hadLiveSteering = false
@@ -68,6 +84,7 @@ extension ChatStore {
                     }
                 }
                 wasRunning = nowRunning
+                wasWaitingApproval = nowWaitingApproval
             }
         }
 

@@ -34,6 +34,7 @@ kotlin {
             api(project(":libs:okia"))
             api(project(":store"))
             implementation(project(":libs:logging"))
+            implementation("io.github.dokar3:quickjs-kt:1.1.3")
             api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
             api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
         }

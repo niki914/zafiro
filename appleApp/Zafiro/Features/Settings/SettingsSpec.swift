@@ -185,7 +185,9 @@ enum SettingsHomeSpec {
                     SettingsRowSpec(
                         id: .executionRules,
                         titleKey: "settings.execution_rules.title",
-                        summaryKey: "settings.execution_rules.summary"
+                        summaryKey: "settings.execution_rules.summary",
+                        destination: .executionRules,
+                        isEnabled: true
                     ),
                     SettingsRowSpec(
                         id: .maskingRules,

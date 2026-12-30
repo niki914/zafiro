@@ -90,6 +90,14 @@ struct RuntimeControlSettingsView: View {
                 )
 
                 ZafiroSettingsToggleRow(
+                    titleKey: "runtime_control.stop_round_on_command_deny.title",
+                    isOn: Binding(
+                        get: { store.stopRoundOnCommandDeny },
+                        set: { store.setStopRoundOnCommandDeny($0) }
+                    )
+                )
+
+                ZafiroSettingsToggleRow(
                     titleKey: "runtime_control.keep_screen_on.title",
                     summaryKey: "runtime_control.keep_screen_on.summary",
                     isOn: Binding(

@@ -37,6 +37,7 @@ kotlin {
             implementation(project(":business:agent"))
             implementation(project(":agent-runtime-core"))
             implementation(project(":libs:okia"))
+            implementation(project(":xsettings"))
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
         }
 

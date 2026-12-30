@@ -12,10 +12,13 @@ enum RootRoute: Hashable {
     case memory
     case runtimeControl
     case tools
+    case devTools
     case skills
     case skillDetail(skillId: String, skillTitle: String)
     case mcp
     case mcpServerDetail(McpServerDetailMode)
+    case executionRules
+    case executionRuleDetail(ExecutionRuleDetailMode)
     case maskingRules
     case maskingRuleDetail(MaskingRuleDetailMode)
     case contextInjection
@@ -63,6 +66,7 @@ struct RootShellView: View {
                             SettingsView(store: container.settingsStore)
                         case .storage:
                             StorageSettingsView(
+                                toolOutputDir: container.toolOutputDir,
                                 imageCacheDir: container.imageCacheDir,
                                 cachesDir: container.cachesDir,
                                 logsDir: container.logsDir
@@ -81,6 +85,8 @@ struct RootShellView: View {
                             RuntimeControlSettingsView(store: container.runtimeControlSettingsStore)
                         case .tools:
                             ToolsSettingsView(store: container.toolsSettingsStore)
+                        case .devTools:
+                            DevToolsSettingsView(store: container.toolsSettingsStore)
                         case .skills:
                             SkillsSettingsView(
                                 store: container.skillsSettingsStore,
@@ -110,6 +116,23 @@ struct RootShellView: View {
                             McpServerDetailView(
                                 mode: mode,
                                 store: container.mcpSettingsStore,
+                                onComplete: { homeStore.send(.popLast) }
+                            )
+                            .id(mode)
+                        case .executionRules:
+                            ExecutionRulesSettingsView(
+                                store: container.executionRulesSettingsStore,
+                                onCreateRule: {
+                                    homeStore.send(.navigate(.executionRuleDetail(.create)))
+                                },
+                                onEditRule: { ruleId in
+                                    homeStore.send(.navigate(.executionRuleDetail(.edit(ruleId: ruleId))))
+                                }
+                            )
+                        case .executionRuleDetail(let mode):
+                            ExecutionRuleDetailView(
+                                mode: mode,
+                                store: container.executionRulesSettingsStore,
                                 onComplete: { homeStore.send(.popLast) }
                             )
                             .id(mode)

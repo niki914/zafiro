@@ -3,6 +3,7 @@ package com.niki914.zafiro.apple
 
 import com.niki914.okia.conversation.ConversationEntry
 import com.niki914.okia.message.ContentBlock
+import com.niki914.xsettings.XSettings
 import com.niki914.okia.message.Message
 import com.niki914.zafiro.api.TurnStart
 import com.niki914.zafiro.api.model.Attachment
@@ -328,7 +329,10 @@ class AppleRuntimeIntegrationTest {
         assertEquals("$tempDir/caches", paths.cachesDir)
 
         val hooks = findService<RuntimePlatformHooks>()
-        assertTrue(hooks != null && hooks.sandboxPaths().contains(paths.imageCacheDir))
+        val sandboxPaths = hooks?.sandboxPaths().orEmpty()
+        assertTrue(sandboxPaths.contains(paths.imageCacheDir))
+        assertTrue(sandboxPaths.contains(paths.workspaceDir))
+        assertTrue(sandboxPaths.contains(paths.toolOutputDir))
         val deviceState = findService<DeviceStateProvider>()?.getDeviceState()
         assertTrue(!deviceState?.model.isNullOrBlank())
     }
@@ -343,18 +347,40 @@ class AppleRuntimeIntegrationTest {
         ).also { activeRuntime = it }
 
         assertEquals("$tempDir/skills", paths.skillsDir)
-        assertEquals(
-            setOf("codemode", "memory", "load_skill", "view_image"),
-            BuiltinToolRegistry.defaultNames,
+        assertTrue(
+            BuiltinToolRegistry.defaultNames.containsAll(
+                setOf("codemode", "memory", "load_skill", "view_image")
+            )
         )
         val gateway = RuntimeEnvironment.requireSettingsGateway()
-        assertEquals(
-            listOf("codemode", "load_skill", "memory", "view_image"),
-            gateway.listBuiltinToolSettings().map { it.name },
-        )
+        val toolNames = gateway.listBuiltinToolSettings().map { it.name }
+        assertTrue(toolNames.containsAll(listOf("codemode", "load_skill", "memory", "view_image")))
         assertEquals(listOf("skill-creator"), gateway.listEnabledSkills().map { it.id })
         assertEquals(seed, gateway.loadSkill("skill-creator")?.content)
         assertEquals(listOf("skill-creator"), runtime.settings.loadSkills().map { it.id })
+    }
+
+    @Test
+    fun runtimeInstallsAppleXSettingsAndSyncsStopRoundOnCommandDenyAcrossRestart() = runTest {
+        val paths = ZafiroApplePaths.under(tempDir)
+        val first = ZafiroAppleRuntime.start(paths = paths).also { activeRuntime = it }
+        val firstXSettings = findService<XSettings>()!!
+        assertEquals(true, firstXSettings.stopRoundOnCommandDeny.value)
+
+        first.settings.updateRuntimeControl(
+            idleTimeoutSeconds = 60L,
+            retryMaxAttempts = 3,
+            repetitionSensitivity = "loose",
+            compactionThresholdPercent = 70,
+            keepScreenOn = true,
+            stopRoundOnCommandDeny = false,
+        )
+        assertEquals(false, firstXSettings.stopRoundOnCommandDeny.value)
+        first.close()
+        activeRuntime = null
+
+        ZafiroAppleRuntime.start(paths = paths).also { activeRuntime = it }
+        assertEquals(false, findService<XSettings>()?.stopRoundOnCommandDeny?.value)
     }
 
     @Test

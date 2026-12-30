@@ -6,7 +6,8 @@ data class HttpRequest(
     val headers: Map<String, String>,
     val body: String?,
     val timeouts: HttpTimeouts,
-    val sensitiveHeaderNames: Set<String> = emptySet()
+    val sensitiveHeaderNames: Set<String> = emptySet(),
+    val maxResponseBytes: Long? = null,
 ) {
 
     override fun toString(): String =

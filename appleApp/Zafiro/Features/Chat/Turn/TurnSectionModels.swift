@@ -95,6 +95,7 @@ enum TurnSectionMapper {
         "shell",
         "ssh",
         "execute_python",
+        "execute_js",
         "codemode",
         "load_skill",
     ]
@@ -103,6 +104,7 @@ enum TurnSectionMapper {
         "shell",
         "ssh",
         "execute_python",
+        "execute_js",
         "codemode",
     ]
 
