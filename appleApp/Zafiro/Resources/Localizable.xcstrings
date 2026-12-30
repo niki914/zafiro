@@ -2744,19 +2744,19 @@
         }
       }
     },
-    "execution_rules.action.save" : {
+    "execution_rules.action.delete" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Save Rule"
+            "value" : "Delete Execution Rule"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "保存策略"
+            "value" : "删除执行规则"
           }
         }
       }
@@ -2829,6 +2829,23 @@
         }
       }
     },
+    "execution_rules.discard.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You have unsaved changes to this execution rule."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这条执行规则有尚未保存的更改。"
+          }
+        }
+      }
+    },
     "execution_rules.discard.title" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2859,6 +2876,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "新增执行规则"
+          }
+        }
+      }
+    },
+    "execution_rules.editor.title_edit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit Execution Rule"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编辑执行规则"
           }
         }
       }

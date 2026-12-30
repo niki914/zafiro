@@ -33,59 +33,56 @@ struct SkillDetailView: View {
     }
 
     var body: some View {
-        Form {
-            SettingsPageDescriptionSection("skills.editor.description")
-
-            ZafiroSettingsInlineErrorSection(
-                message: store.state.inlineError,
-                onDismiss: { store.dismissError() }
-            )
-
+        ZafiroFullScreenEditorLayout(
+            descriptionKey: "skills.editor.description",
+            errorMessage: store.state.inlineError,
+            onDismissError: { store.dismissError() },
+            onBackgroundTap: { isEditorFocused = false }
+        ) {
             if isLoadingDetail && !hasLoadedDetail {
-                Section {
-                    HStack(spacing: 12) {
-                        ProgressView()
-                        Text("skills.loading")
-                            .foregroundStyle(.secondary)
+                VStack {
+                    ZafiroFullScreenEditorCard {
+                        HStack(spacing: 12) {
+                            ProgressView()
+                            Text("skills.loading")
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                        }
+                        .padding(16)
                     }
-                    .padding(.vertical, 4)
+                    Spacer(minLength: 0)
                 }
             } else if isMissingRecord {
-                Section {
-                    ZafiroSettingsEmptyStateRow(
-                        titleKey: "skills.empty",
-                        actionTitleKey: "common.back",
-                        actionSystemImage: "chevron.backward",
-                        onAction: {
-                            store.dismissError()
-                            onComplete()
-                        }
-                    )
+                VStack {
+                    ZafiroFullScreenEditorCard {
+                        ZafiroSettingsEmptyStateRow(
+                            titleKey: "skills.empty",
+                            actionTitleKey: "common.back",
+                            actionSystemImage: "chevron.backward",
+                            onAction: {
+                                store.dismissError()
+                                onComplete()
+                            }
+                        )
+                        .padding(8)
+                    }
+                    Spacer(minLength: 0)
                 }
             } else {
-                Section {
-                    TextField(
-                        "skills.editor.placeholder",
-                        text: $content,
-                        axis: .vertical
-                    )
-                    .font(.body.monospaced())
-                    .autocorrectionDisabled()
-                    #if os(iOS)
-                    .textInputAutocapitalization(.never)
-                    #endif
-                    .lineLimit(16...)
-                    .focused($isEditorFocused)
-                    .disabled(!hasLoadedDetail || store.state.isSaving)
-                }
+                ZafiroFullScreenTextEditor(
+                    text: $content,
+                    placeholderKey: "skills.editor.placeholder",
+                    isMonospaced: true,
+                    disablesAutocorrection: true,
+                    isDisabled: !hasLoadedDetail || store.state.isSaving,
+                    isFocused: $isEditorFocused
+                )
             }
         }
-        .formStyle(.grouped)
         .navigationTitle(Text(verbatim: resolvedTitle))
         #if os(iOS)
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
         #endif
-        .zafiroSoftTopScrollEdge()
         .zafiroEditableDetailChrome(
             hasUnsavedChanges: hasUnsavedChanges,
             isSaving: store.state.isSaving,
