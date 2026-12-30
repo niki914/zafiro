@@ -10,9 +10,9 @@ import com.niki914.zafiro.chat.agentic.codemode.CodeModeRuntime
 import com.niki914.zafiro.chat.agentic.codemode.DefaultCodeModeSessionHandle
 
 internal class AppleRuntimePlatformHooks(
-    private val imageCacheDir: String,
+    private val paths: ZafiroApplePaths,
 ) : RuntimePlatformHooks {
-    private val codec = AppleImageCodec(imageCacheDir = imageCacheDir)
+    private val codec = AppleImageCodec(imageCacheDir = paths.imageCacheDir)
 
     override val imageLoader: ImageLoader = ImageLoader { path ->
         codec.loadImage(path)
@@ -30,7 +30,13 @@ internal class AppleRuntimePlatformHooks(
     override suspend fun ingestImageFile(path: String): ImageFileIngestResult =
         codec.ingestImageFile(path)
 
-    override suspend fun sandboxPaths(): Set<String> = setOf(imageCacheDir)
+    override suspend fun sandboxPaths(): Set<String> = setOf(
+        paths.workspaceDir,
+        paths.toolOutputDir,
+        paths.imageCacheDir,
+        paths.sandboxRootDir,
+        paths.cachesDir,
+    )
 
     override fun createCodeModeSession(): CodeModeSessionHandle =
         DefaultCodeModeSessionHandle(CodeModeRuntime())

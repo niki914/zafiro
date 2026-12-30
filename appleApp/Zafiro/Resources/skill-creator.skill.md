@@ -21,11 +21,13 @@ Your job when using this skill is to figure out where the user is in this proces
 
 ## Where skills live here
 
-- Skills live in the app's local `skills/` directory managed by Zafiro. A skill is a directory `<skills-root>/<id>/` holding a `SKILL.md`; the id may be one or two levels deep (`<repo>/<skill>`).
-- On this platform, file-write tools may not be available. When you cannot write files directly, output the complete `SKILL.md` (including its YAML frontmatter) in a single fenced markdown block so the user can save it into a folder and import or edit it in **Settings -> Skills**.
+- Skills live under `${env.SKILLS}/<id>/SKILL.md`, where `<id>` is one or two levels deep (`<skill>` or `<repo>/<skill>`). Do not hardcode container UUID paths or LiveContainer paths — use `env.SKILLS` inside `execute_js` so paths resolve identically in standard installs and LiveContainer. `load_skill` also returns a skill's absolute directory.
+- On iOS, when `execute_js` is available, read, create, edit, and organize skills directly under `env.SKILLS` using `fs.ls`, `fs.read`, `fs.write`, `fs.edit`, `fs.mkdir`, and `fs.rm`. There is no separate "skill tool" and no standalone `write`, `edit`, `shell`, or `execute_python` tool on Apple.
+- When `execute_js` is unavailable or disabled (for example on macOS, or if turned off in **Settings -> Tools**), output the complete `SKILL.md` (including its YAML frontmatter) in a single fenced markdown block so the user can save it into a folder and import or edit it in **Settings -> Skills**.
 - A skill is discovered through its frontmatter (`name`, `description`) plus the `SKILL.md` body. Optional `scripts/`, `references/`, and `assets/` sit next to it.
-- Skills are read at the start of each turn. After the user imports or edits a skill in **Settings -> Skills**, it becomes available from the next conversation turn — tell the user when to expect it.
-- Seed skills that ship with the app can be edited or deleted in **Settings -> Skills**; when creating a new skill, pick a distinct id so it doesn't conflict with an existing skill.
+- Enabled/disabled state lives in `${env.SKILLS}/status.json` (`{"enabled":{"<id>":true}}`); omitted skills default to enabled.
+- Skills are read once at the start of each turn. A skill you write now becomes available from the next turn (and users can also inspect or edit it in **Settings -> Skills**) — tell the user when to expect it.
+- Seed skills shipped with the app carry a `.seed` SHA-256 marker beside `SKILL.md`. App startup refreshes a seed skill only when its file hash still matches `.seed` (or `.seed` is missing), so user edits persist across restarts. Pick a distinct `<id>` when creating a new skill so it does not collide with an existing skill.
 
 ## Creating a skill
 
@@ -161,8 +163,8 @@ While the runs happen, draft quantitative assertions for each test case and expl
 
 When the runs are done:
 
-1. **Grade each run** against its assertions. For anything checkable programmatically, write and run a python script instead of eyeballing — scripts are faster, more reliable, and reusable across iterations. Save a `grading.json` per run using the fields `text`, `passed`, `evidence`.
-2. **Aggregate into a benchmark** with a short python script: pass rate, and time/tokens if captured, per configuration with mean and spread.
+1. **Grade each run** against its assertions. For anything checkable programmatically, run a quick JavaScript snippet in `execute_js` instead of eyeballing — scripts are faster, more reliable, and reusable across iterations. Save a `grading.json` per run using the fields `text`, `passed`, `evidence`.
+2. **Aggregate into a benchmark** with a short `execute_js` script: pass rate, and time/tokens if captured, per configuration with mean and spread.
 3. **Show the user** the qualitative outputs and the numbers in the conversation, and save them to the workspace as files. Skip browser viewers — a concise summary plus the output files is enough.
 
 ## Improving the skill
@@ -182,5 +184,5 @@ The description field is the primary mechanism that determines whether a skill i
 
 1. Draft ~20 realistic trigger queries — a mix of should-trigger and should-not-trigger. Make the negatives near-misses (share keywords but need something else), not obviously irrelevant.
 2. Review the set with the user.
-3. Run each query against the skill several times and measure the trigger rate; use a python script to loop and report scores rather than doing it by hand.
+3. Run each query against the skill several times and measure the trigger rate; use an `execute_js` script to loop and report scores rather than doing it by hand.
 4. Take the best-scoring description, update the frontmatter, and show the user before/after.

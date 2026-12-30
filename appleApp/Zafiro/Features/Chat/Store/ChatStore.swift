@@ -31,6 +31,7 @@ final class ChatStore {
         var draftFiles: [ChatFileAttachment] = []
         var previewImage: ChatImageAttachment? = nil
         var previewTarget: ChatTextPreviewTarget? = nil
+        var pendingApproval: ToolExecutionApprovalPrompt? = nil
         var alertTitleKey: String? = nil
         var alertMessageKey: String? = nil
 
@@ -131,6 +132,7 @@ final class ChatStore {
     var draftFiles: [ChatFileAttachment] = []
     var previewImage: ChatImageAttachment? = nil
     var previewTarget: ChatTextPreviewTarget? = nil
+    var pendingApproval: ToolExecutionApprovalPrompt? = nil
     var alertTitleKey: String? = nil
     var alertMessageKey: String? = nil
     var pendingViewportAnchor: ChatViewportAnchor? = nil
@@ -197,6 +199,7 @@ final class ChatStore {
             draftFiles: draftFiles,
             previewImage: previewImage,
             previewTarget: previewTarget,
+            pendingApproval: pendingApproval,
             alertTitleKey: alertTitleKey,
             alertMessageKey: alertMessageKey
         )
@@ -212,6 +215,9 @@ final class ChatStore {
     @ObservationIgnored var draftSaveTask: Task<Void, Never>?
     @ObservationIgnored var currentBoundAgent: (any Agent)?
     @ObservationIgnored var currentBoundAgentId: ObjectIdentifier?
+    @ObservationIgnored var attachedApprover: ForegroundToolApprover?
+    @ObservationIgnored var attachedApproverAgent: (any Agent)?
+    @ObservationIgnored var pendingApprovalResolver: ((ApprovalDecision) -> Void)?
     @ObservationIgnored var conversationBeingLoaded: String?
     @ObservationIgnored var hadLiveSteering: Bool = false
     @ObservationIgnored var anchorTokenCounter: Int = 0
@@ -264,6 +270,7 @@ final class ChatStore {
         mainFlowTask?.cancel()
         mainFlowTask = nil
         cancelAgentObservations()
+        detachApprover()
         draftSaveTask?.cancel()
         draftSaveTask = nil
         cleanupAllStagedTempFiles()

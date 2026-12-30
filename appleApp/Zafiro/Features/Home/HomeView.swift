@@ -23,6 +23,7 @@ struct HomeView: View {
     private var isAnyModalPresented: Bool {
         chatStore.isModelSwitchSheetPresented ||
             chatStore.previewTarget != nil ||
+            chatStore.pendingApproval != nil ||
             isAttachmentMenuPresented ||
             isPhotoPickerPresented ||
             isCameraPresented ||
@@ -277,6 +278,20 @@ struct HomeView: View {
         } message: {
             if let key = chatStore.alertMessageKey {
                 Text(LocalizedStringKey(key))
+            }
+        }
+        .overlay {
+            if let approval = chatStore.pendingApproval {
+                ToolApprovalDialogView(
+                    prompt: approval,
+                    onDeny: { chatStore.denyPendingApproval() },
+                    onAllow: { chatStore.allowPendingApproval() }
+                )
+            }
+        }
+        .onChange(of: chatStore.pendingApproval != nil) { _, hasPendingApproval in
+            if hasPendingApproval {
+                isComposerFocused = false
             }
         }
         .onChange(of: isComposerFocused) { _, focused in

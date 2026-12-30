@@ -10,8 +10,6 @@ import com.niki914.zafiro.repo.AppStateSettingsCodec
 import com.niki914.zafiro.repo.EndpointInference
 import com.niki914.zafiro.repo.LlmConfigsDocument
 import com.niki914.zafiro.repo.LlmConfigsSettingsCodec
-import com.niki914.zafiro.repo.LocalSettingsDefaults
-import com.niki914.zafiro.repo.McpSettingsCodec
 import com.niki914.zafiro.repo.MemorySettingsCodec
 import com.niki914.zafiro.repo.ModelCatalog
 import com.niki914.zafiro.repo.ModelCatalogClient
@@ -24,6 +22,7 @@ import com.niki914.zafiro.settings.model.RepetitionSensitivity
 import com.niki914.zafiro.settings.model.RuntimeAgentProfile
 import com.niki914.zafiro.settings.model.RuntimeBuiltinToolSetting
 import com.niki914.zafiro.settings.model.RuntimeEnvContextConfig
+import com.niki914.zafiro.settings.model.RuntimeExecutionRule
 import com.niki914.zafiro.settings.model.RuntimeLoadedSkill
 import com.niki914.zafiro.settings.model.RuntimeMaskingRule
 import com.niki914.zafiro.settings.model.RuntimeMcpServer
@@ -38,13 +37,15 @@ class AppleSettingsFacade internal constructor(
     private val configStore: ConfigStore,
     private val skillRepository: AppleSkillRepository,
     private val builtinTools: List<BuiltinTool>,
+    private val onAppStateChanged: (AppStateSettings) -> Unit = {},
 ) {
     private val llmConfigsMutex = Mutex()
     private val appStateMutex = Mutex()
     private val memoriesMutex = Mutex()
+    private val executionRulesMutex = Mutex()
     private val maskingRulesMutex = Mutex()
     private val builtinToolsMutex = Mutex()
-    private val mcpServersMutex = Mutex()
+    private val mcpSettings = AppleMcpSettingsStore(configStore)
 
     suspend fun loadLlmConfigs(): LlmConfigsDocument {
         val raw = configStore.readJson(StoreDescriptorRegistry.LLM_CONFIGS_ID)
@@ -161,7 +162,7 @@ class AppleSettingsFacade internal constructor(
 
     suspend fun loadAppState(): AppStateSettings {
         val raw = configStore.readJson(StoreDescriptorRegistry.APP_STATE_ID)
-        return AppStateSettingsCodec.parse(raw)
+        return AppStateSettingsCodec.parse(raw).also(onAppStateChanged)
     }
 
     suspend fun saveAppState(state: AppStateSettings): AppStateSettings {
@@ -173,7 +174,7 @@ class AppleSettingsFacade internal constructor(
     private suspend fun saveAppStateLocked(state: AppStateSettings): AppStateSettings {
         val encoded = AppStateSettingsCodec.encode(state)
         configStore.writeJson(StoreDescriptorRegistry.APP_STATE_ID, encoded)
-        return AppStateSettingsCodec.parse(encoded)
+        return AppStateSettingsCodec.parse(encoded).also(onAppStateChanged)
     }
 
     suspend fun updateLastOpenedConversationId(conversationId: String?) = appStateMutex.withLock {
@@ -257,6 +258,7 @@ class AppleSettingsFacade internal constructor(
         repetitionSensitivity: String,
         compactionThresholdPercent: Int,
         keepScreenOn: Boolean,
+        stopRoundOnCommandDeny: Boolean,
     ): AppStateSettings = appStateMutex.withLock {
         val sanitizedIdle = idleTimeoutSeconds.coerceIn(0L, 120L)
         val sanitizedRetry = retryMaxAttempts.coerceIn(0, 5)
@@ -274,6 +276,7 @@ class AppleSettingsFacade internal constructor(
                 repetitionSensitivity = sanitizedRepetition,
                 contextCompactionThresholdPercent = sanitizedCompaction,
                 keepScreenOn = keepScreenOn,
+                stopRoundOnCommandDeny = stopRoundOnCommandDeny,
             )
         )
     }
@@ -300,6 +303,18 @@ class AppleSettingsFacade internal constructor(
         llmConfigsMutex.withLock {
             val current = loadLlmConfigs()
             saveLlmConfigsLocked(current.copy(envContext = config))
+        }
+
+    suspend fun loadExecutionRules(): List<RuntimeExecutionRule> {
+        val raw = configStore.readJson(StoreDescriptorRegistry.RULES_EXECUTION_ID)
+        return parseExecutionRulesWithDefaults(raw)
+    }
+
+    suspend fun saveExecutionRules(rules: List<RuntimeExecutionRule>): List<RuntimeExecutionRule> =
+        executionRulesMutex.withLock {
+            val encoded = encodeExecutionRulesForWrite(rules)
+            configStore.writeJson(StoreDescriptorRegistry.RULES_EXECUTION_ID, encoded)
+            RuleSettingsCodec.parseExecutionRules(encoded)
         }
 
     suspend fun loadMaskingRules(): List<RuntimeMaskingRule> {
@@ -383,73 +398,26 @@ class AppleSettingsFacade internal constructor(
         overwrite: Boolean = false,
     ): AppleSkillImportResult = skillRepository.importSkill(sourceDirPath, overwrite)
 
-    suspend fun loadMcpServers(): List<RuntimeMcpServer> {
-        val raw = configStore.readJson(StoreDescriptorRegistry.TOOLS_MCP_SERVERS_ID)
-        return McpSettingsCodec.parseServers(raw)
-    }
+    suspend fun loadMcpServers(): List<RuntimeMcpServer> = mcpSettings.load()
 
     @Throws(Exception::class)
     suspend fun saveMcpServers(servers: List<RuntimeMcpServer>): List<RuntimeMcpServer> =
-        mcpServersMutex.withLock {
-            saveMcpServersLocked(servers)
-        }
+        mcpSettings.save(servers)
 
     @Throws(Exception::class)
     suspend fun upsertMcpServer(
         previousName: String?,
         server: RuntimeMcpServer,
-    ): List<RuntimeMcpServer> = mcpServersMutex.withLock {
-        val trimmedName = server.name.trim()
-        val trimmedUrl = server.url.trim()
-        require(trimmedName.isNotBlank()) { "MCP server name must not be blank" }
-        require(trimmedUrl.isNotBlank()) { "MCP server URL must not be blank" }
-        val prevTrimmed = previousName?.trim()?.takeIf(String::isNotBlank)
-        val current = loadMcpServers()
-        val duplicate = current.any { existing ->
-            existing.name == trimmedName && existing.name != prevTrimmed
-        }
-        require(!duplicate) { "MCP server '$trimmedName' already exists" }
-        val normalized = server.copy(
-            name = trimmedName,
-            url = trimmedUrl,
-            headers = server.headers.filterKeys(String::isNotBlank),
-        )
-        val targetIndex = if (prevTrimmed != null) {
-            current.indexOfFirst { it.name == prevTrimmed }
-        } else {
-            -1
-        }
-        val updated = if (targetIndex >= 0) {
-            current.toMutableList().apply { set(targetIndex, normalized) }
-        } else {
-            current + normalized
-        }
-        saveMcpServersLocked(updated)
-    }
+    ): List<RuntimeMcpServer> = mcpSettings.upsert(previousName, server)
 
     @Throws(Exception::class)
-    suspend fun deleteMcpServer(name: String): List<RuntimeMcpServer> =
-        mcpServersMutex.withLock {
-            val remaining = loadMcpServers().filterNot { it.name == name }
-            saveMcpServersLocked(remaining)
-        }
+    suspend fun deleteMcpServer(name: String): List<RuntimeMcpServer> = mcpSettings.delete(name)
 
     @Throws(Exception::class)
     suspend fun setMcpServerEnabled(
         name: String,
         enabled: Boolean,
-    ): List<RuntimeMcpServer> = mcpServersMutex.withLock {
-        val updated = loadMcpServers().map { server ->
-            if (server.name == name) server.copy(enabled = enabled) else server
-        }
-        saveMcpServersLocked(updated)
-    }
-
-    private suspend fun saveMcpServersLocked(servers: List<RuntimeMcpServer>): List<RuntimeMcpServer> {
-        val encoded = McpSettingsCodec.encodeServers(servers)
-        configStore.writeJson(StoreDescriptorRegistry.TOOLS_MCP_SERVERS_ID, encoded)
-        return McpSettingsCodec.parseServers(encoded)
-    }
+    ): List<RuntimeMcpServer> = mcpSettings.setEnabled(name, enabled)
 
     @Throws(Exception::class)
     suspend fun fetchModelCatalog(
@@ -473,23 +441,5 @@ class AppleSettingsFacade internal constructor(
         } finally {
             engine.close()
         }
-    }
-}
-
-private const val UNINITIALIZED_EMPTY_RULES_JSON = """{"rules":[]}"""
-private const val EXPLICIT_EMPTY_RULES_JSON = """{"rules":[],"_explicit":true}"""
-
-internal fun parseMaskingRulesWithDefaults(raw: String): List<RuntimeMaskingRule> {
-    if (raw.trim() == UNINITIALIZED_EMPTY_RULES_JSON) {
-        return LocalSettingsDefaults.defaultMaskingRules
-    }
-    return RuleSettingsCodec.parseMaskingRules(raw)
-}
-
-internal fun encodeMaskingRulesForWrite(rules: List<RuntimeMaskingRule>): String {
-    return if (rules.isEmpty()) {
-        EXPLICIT_EMPTY_RULES_JSON
-    } else {
-        RuleSettingsCodec.encodeMaskingRules(rules)
     }
 }

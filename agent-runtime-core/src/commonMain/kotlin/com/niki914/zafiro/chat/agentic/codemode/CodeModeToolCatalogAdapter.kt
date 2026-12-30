@@ -22,8 +22,8 @@ internal object CodeModeToolCatalogAdapter {
     private const val NAMESPACE_BUILTIN = "builtin"
     private const val NAMESPACE_CUSTOM_PY = "custom_py"
 
-    // WHY: write/edit 是常驻直调工具，不进 codemode 目录（避免脚本内批量落盘绕过直调面的可见性）。
-    private val CODEMODE_EXCLUDED_LOCAL_NAMES = setOf("codemode", "write", "edit")
+    // WHY: write/edit/execute_js are direct tools excluded from codemode discovery so scripts cannot bypass direct-tool visibility or preflight.
+    private val CODEMODE_EXCLUDED_LOCAL_NAMES = setOf("codemode", "write", "edit", "execute_js")
 
     fun build(
         toolRegistry: ToolRegistry,

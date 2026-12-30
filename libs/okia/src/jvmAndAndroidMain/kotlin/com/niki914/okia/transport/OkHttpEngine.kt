@@ -1,5 +1,7 @@
 package com.niki914.okia.transport
 
+import com.niki914.okia.util.tryOrNull
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -12,13 +14,15 @@ import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okhttp3.ResponseBody
 import okio.BufferedSink
-import com.niki914.okia.util.tryOrNull
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Proxy
@@ -111,20 +115,74 @@ class OkHttpEngine(
     override suspend fun unary(request: HttpRequest): HttpResponse =
         suspendCancellableCoroutine { cont ->
             val call = clientFor(request.timeouts).newCall(request.toOkHttpRequest())
+            val maxBytes = request.maxResponseBytes?.takeIf { it > 0L }
             cont.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
                     if (cont.isCancelled) return
-                    cont.resume(HttpResponse(null, emptyMap(), null))
+                    cont.resume(
+                        HttpResponse(
+                            statusCode = null,
+                            headers = emptyMap(),
+                            body = null,
+                            errorMessage = formatTransportError(e),
+                        )
+                    )
                 }
 
                 override fun onResponse(call: Call, response: Response) {
                     try {
-                        val body = response.body?.bytes()
-                        cont.resume(HttpResponse(response.code, response.headersMap(), body))
+                        val headers = response.headersMap()
+                        val contentLength = response.header("Content-Length")?.trim()?.toLongOrNull()
+                        if (maxBytes != null && contentLength != null && contentLength > maxBytes) {
+                            call.cancel()
+                            if (!cont.isCancelled) {
+                                cont.resume(
+                                    HttpResponse(
+                                        statusCode = response.code,
+                                        headers = headers,
+                                        body = null,
+                                        errorMessage = responseTooLargeMessage(maxBytes),
+                                    )
+                                )
+                            }
+                            return
+                        }
+                        val body = if (maxBytes != null) {
+                            readBoundedBytes(response.body, maxBytes)
+                        } else {
+                            response.body?.bytes()
+                        }
+                        if (maxBytes != null && body == null && response.body != null) {
+                            call.cancel()
+                            if (!cont.isCancelled) {
+                                cont.resume(
+                                    HttpResponse(
+                                        statusCode = response.code,
+                                        headers = headers,
+                                        body = null,
+                                        errorMessage = responseTooLargeMessage(maxBytes),
+                                    )
+                                )
+                            }
+                            return
+                        }
+                        if (!cont.isCancelled) {
+                            cont.resume(HttpResponse(response.code, headers, body))
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: IOException) {
-                        // WHY: swallow IOException into an empty HttpResponse per contract, while letting programming errors propagate.
-                        cont.resume(HttpResponse(null, emptyMap(), null))
+                        if (!cont.isCancelled) {
+                            cont.resume(
+                                HttpResponse(
+                                    statusCode = null,
+                                    headers = emptyMap(),
+                                    body = null,
+                                    errorMessage = formatTransportError(e),
+                                )
+                            )
+                        }
                     } finally {
                         response.close()
                     }
@@ -133,6 +191,28 @@ class OkHttpEngine(
         }
 
     override fun close(): Unit = Unit
+
+    private fun readBoundedBytes(responseBody: ResponseBody?, maxBytes: Long): ByteArray? {
+        if (responseBody == null) return null
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(READ_CHUNK_SIZE)
+        var totalRead = 0L
+        responseBody.byteStream().use { input ->
+            while (true) {
+                val n = input.read(buffer)
+                if (n == -1) break
+                totalRead += n
+                if (totalRead > maxBytes) return null
+                out.write(buffer, 0, n)
+            }
+        }
+        return out.toByteArray()
+    }
+
+    private fun formatTransportError(error: Throwable): String =
+        error.message?.takeIf { it.isNotBlank() }
+            ?: error::class.simpleName
+            ?: "HTTP transport error"
 
     private fun clientFor(timeouts: HttpTimeouts): OkHttpClient =
         base.newBuilder()
@@ -169,12 +249,24 @@ class OkHttpEngine(
     }
 
     private fun HttpRequest.toOkHttpRequest(): Request {
-        val body = when {
-            body != null -> body!!.toRequestBody(jsonMediaType)
+        val customContentType = headers.entries
+            .firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }
+            ?.value
+        val requestBody = when {
+            body != null -> {
+                // WHY: encode to UTF-8 bytes before creating RequestBody so caller Content-Type is preserved verbatim without OkHttp appending a charset.
+                val mediaType = if (customContentType != null) {
+                    customContentType.toMediaTypeOrNull()
+                } else {
+                    jsonMediaType
+                }
+                body.toByteArray(Charsets.UTF_8).toRequestBody(mediaType)
+            }
+
             method == "GET" || method == "HEAD" || method == "DELETE" -> null
             else -> emptyBody
         }
-        val builder = Request.Builder().url(url).method(method, body)
+        val builder = Request.Builder().url(url).method(method, requestBody)
         headers.forEach { (name, value) -> builder.header(name, value) }
         return builder.build()
     }

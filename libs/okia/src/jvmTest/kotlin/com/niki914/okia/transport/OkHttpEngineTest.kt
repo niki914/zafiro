@@ -1,3 +1,4 @@
+// WHY: 保护：OkHttpEngine 的 SSE 流式解析、unary 响应体上限截断、传输错误回传及自定义 Content-Type 透传，写坏会导致大响应 OOM、fetch 丢失错误详情或非 JSON 请求被覆盖为 application/json
 package com.niki914.okia.transport
 
 import kotlinx.coroutines.flow.toList
@@ -7,6 +8,8 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -271,5 +274,101 @@ class OkHttpEngineTest {
         assertEquals(200, response.statusCode)
         val recorded = server.takeRequest()
         assertEquals("yes", recorded.getHeader("X-Injected"))
+    }
+
+    @Test
+    fun `unary rejects response when Content-Length exceeds maxResponseBytes`() = runBlocking {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("0123456789")
+        )
+
+        val response = engine.unary(
+            HttpRequest(
+                url = server.url("/large").toString(),
+                method = "GET",
+                headers = emptyMap(),
+                body = null,
+                timeouts = defaultTimeouts,
+                maxResponseBytes = 5,
+            )
+        )
+
+        assertEquals(200, response.statusCode)
+        assertNull(response.body)
+        assertTrue(response.errorMessage?.contains("5") == true)
+    }
+
+    @Test
+    fun `unary rejects chunked response when streamed body exceeds maxResponseBytes`() = runBlocking {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setChunkedBody("0123456789abcdef", 4)
+        )
+
+        val response = engine.unary(
+            HttpRequest(
+                url = server.url("/chunked-large").toString(),
+                method = "GET",
+                headers = emptyMap(),
+                body = null,
+                timeouts = defaultTimeouts,
+                maxResponseBytes = 6,
+            )
+        )
+
+        assertEquals(200, response.statusCode)
+        assertNull(response.body)
+        assertTrue(response.errorMessage?.contains("6") == true)
+    }
+
+    @Test
+    fun `unary propagates transport error into errorMessage`() = runBlocking {
+        val unreachableUrl = server.url("/down").toString()
+        server.shutdown()
+
+        val response = engine.unary(
+            HttpRequest(
+                url = unreachableUrl,
+                method = "GET",
+                headers = emptyMap(),
+                body = null,
+                timeouts = HttpTimeouts(connectMs = 2000, readMs = 2000, writeMs = 2000),
+            )
+        )
+
+        assertNull(response.statusCode)
+        assertNull(response.body)
+        assertFalse(response.errorMessage.isNullOrBlank())
+    }
+
+    @Test
+    fun `unary preserves custom Content-Type and defaults to json when omitted`() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(200).setBody("ok"))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("ok"))
+
+        engine.unary(
+            HttpRequest(
+                url = server.url("/plain").toString(),
+                method = "POST",
+                headers = mapOf("content-type" to "text/plain"),
+                body = "hello",
+                timeouts = defaultTimeouts,
+            )
+        )
+        engine.unary(
+            HttpRequest(
+                url = server.url("/json").toString(),
+                method = "POST",
+                headers = emptyMap(),
+                body = "{}",
+                timeouts = defaultTimeouts,
+            )
+        )
+
+        assertEquals("text/plain", server.takeRequest().getHeader("Content-Type"))
+        assertEquals("application/json; charset=utf-8", server.takeRequest().getHeader("Content-Type"))
     }
 }

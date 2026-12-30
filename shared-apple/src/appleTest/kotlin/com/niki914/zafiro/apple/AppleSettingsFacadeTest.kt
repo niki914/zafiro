@@ -8,6 +8,8 @@ import com.niki914.zafiro.repo.LocalSettingsDefaults
 import com.niki914.zafiro.repo.SavedLlmConfig
 import com.niki914.zafiro.repo.ToolSettingsCodec
 import com.niki914.zafiro.settings.model.RuntimeEnvContextConfig
+import com.niki914.zafiro.settings.model.RuntimeExecutionRule
+import com.niki914.zafiro.settings.model.RuntimeExecutionRuleEnabledMode
 import com.niki914.zafiro.settings.model.RuntimeMaskingRule
 import com.niki914.zafiro.settings.model.RuntimeMcpServer
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -178,6 +180,7 @@ class AppleSettingsFacadeTest {
             repetitionSensitivity = "unknown",
             compactionThresholdPercent = 10,
             keepScreenOn = false,
+            stopRoundOnCommandDeny = true,
         )
 
         assertEquals(120L, updated.llmIdleTimeoutSeconds)
@@ -340,6 +343,75 @@ class AppleSettingsFacadeTest {
         assertEquals(1, reloaded.size)
         assertEquals("one", reloaded.first().name)
         assertEquals(false, reloaded.first().enabled)
+    }
+
+    @Test
+    fun freshStoreAndRuntimeGatewayReturnDefaultAppleExecutionRules() = runTest {
+        val store = ConfigStore(platformFileSystem(tempDir))
+        val facade = newFacade(store)
+        val gateway = AppleRuntimeSettingsGateway(store, facade)
+
+        assertEquals(LocalSettingsDefaults.defaultAppleExecutionRules, facade.loadExecutionRules())
+        assertEquals(LocalSettingsDefaults.defaultAppleExecutionRules, gateway.listExecutionRules())
+    }
+
+    @Test
+    fun savingEmptyExecutionRulesPersistsExplicitEmptyAcrossReload() = runTest {
+        val writer = newFacade()
+        assertEquals(emptyList(), writer.saveExecutionRules(emptyList()))
+
+        val reloadedStore = ConfigStore(platformFileSystem(tempDir))
+        val reloadedFacade = newFacade(reloadedStore)
+        val reloadedGateway = AppleRuntimeSettingsGateway(reloadedStore, reloadedFacade)
+
+        assertEquals(emptyList(), reloadedFacade.loadExecutionRules())
+        assertEquals(emptyList(), reloadedGateway.listExecutionRules())
+    }
+
+    @Test
+    fun saveExecutionRulesPersistsAndRoundTripsAcrossReload() = runTest {
+        val writer = newFacade()
+        val rules = listOf(
+            RuntimeExecutionRule(
+                id = "exec-1",
+                name = "Block fetch",
+                enabledMode = RuntimeExecutionRuleEnabledMode.ALWAYS,
+                patterns = listOf("\\bfetch\\b"),
+            ),
+            RuntimeExecutionRule(
+                id = "exec-2",
+                name = "Confirm rm",
+                enabledMode = RuntimeExecutionRuleEnabledMode.CONFIRM,
+                patterns = listOf("\\bfs\\.rm\\b"),
+            ),
+        )
+        writer.saveExecutionRules(rules)
+
+        val reloaded = newFacade().loadExecutionRules()
+        assertEquals(rules, reloaded)
+    }
+
+    @Test
+    fun updateRuntimeControlPersistsStopRoundOnCommandDenyAndNotifiesCallback() = runTest {
+        val observed = mutableListOf<Boolean>()
+        val facade = AppleSettingsFacade(
+            configStore = ConfigStore(platformFileSystem(tempDir)),
+            skillRepository = AppleSkillRepository("$tempDir/skills"),
+            builtinTools = ZafiroAppleRuntime.appleBuiltinTools(),
+            onAppStateChanged = { observed.add(it.stopRoundOnCommandDeny) },
+        )
+
+        val disabled = facade.updateRuntimeControl(
+            idleTimeoutSeconds = 60L,
+            retryMaxAttempts = 3,
+            repetitionSensitivity = "loose",
+            compactionThresholdPercent = 70,
+            keepScreenOn = true,
+            stopRoundOnCommandDeny = false,
+        )
+        assertEquals(false, disabled.stopRoundOnCommandDeny)
+        assertEquals(false, observed.last())
+        assertEquals(false, newFacade().loadAppState().stopRoundOnCommandDeny)
     }
 
     private fun sampleConfig(

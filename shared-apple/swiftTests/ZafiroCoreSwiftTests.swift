@@ -239,7 +239,8 @@ struct ZafiroCoreSwiftTests {
             retryMaxAttempts: 2,
             repetitionSensitivity: RepetitionSensitivity.strict.wireValue,
             compactionThresholdPercent: 60,
-            keepScreenOn: false
+            keepScreenOn: false,
+            stopRoundOnCommandDeny: false
         )
         #expect(afterStyle.modelChooserStyle == "compact")
         #expect(afterTheme.themeMode == "dark")
@@ -247,6 +248,9 @@ struct ZafiroCoreSwiftTests {
         #expect(afterGeneral.alwaysShowDetailedToolOutput == true)
         #expect(afterControl.llmIdleTimeoutSeconds == 45)
         #expect(afterControl.repetitionSensitivity == "strict")
+        #expect(afterControl.stopRoundOnCommandDeny == false)
+        let reloadedControl = try await runtime.settings.loadAppState()
+        #expect(reloadedControl.stopRoundOnCommandDeny == false)
 
         let savedMemories = try await runtime.settings.saveMemories(
             memories: ["  prefers concise replies ", "  "],

@@ -43,6 +43,20 @@ object LocalSettingsDefaults {
         ),
     )
 
+    val defaultAppleExecutionRules: List<RuntimeExecutionRule> = listOf(
+        RuntimeExecutionRule(
+            id = DEFAULT_EXECUTION_RULE_ID,
+            name = DEFAULT_EXECUTION_RULE_NAME,
+            enabledMode = RuntimeExecutionRuleEnabledMode.CONFIRM,
+            patterns = defaultExecutionPatterns + listOf(
+                "\\bfs\\.rm\\b",
+                "conversations\\.db",
+                "Zafiro/data",
+                "execution_rules\\.json",
+            ),
+        ),
+    )
+
     val defaultMaskingRules = listOf(
         RuntimeMaskingRule(
             id = DEFAULT_MASKING_RULE_ID,

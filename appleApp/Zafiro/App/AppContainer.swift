@@ -61,6 +61,7 @@ final class AppContainer {
     let screenAwakeController: ScreenAwakeController
     let memorySettingsStore: MemorySettingsStore
     let runtimeControlSettingsStore: RuntimeControlSettingsStore
+    let executionRulesSettingsStore: ExecutionRulesSettingsStore
     let maskingRulesSettingsStore: MaskingRulesSettingsStore
     let envContextSettingsStore: EnvContextSettingsStore
     let toolsSettingsStore: ToolsSettingsStore
@@ -73,6 +74,10 @@ final class AppContainer {
 
     var dataDir: String {
         runtime.paths.dataDir
+    }
+
+    var toolOutputDir: String {
+        runtime.paths.toolOutputDir
     }
 
     var imageCacheDir: String {
@@ -101,6 +106,12 @@ final class AppContainer {
            let seedText = try? String(contentsOf: seedUrl, encoding: .utf8) {
             seedSkills["skill-creator"] = seedText
         }
+        #if os(iOS)
+        if let configSeedUrl = Bundle.main.url(forResource: "zafiro-config.skill", withExtension: "md"),
+           let configSeedText = try? String(contentsOf: configSeedUrl, encoding: .utf8) {
+            seedSkills["zafiro-config"] = configSeedText
+        }
+        #endif
 
         let startedRuntime = ZafiroAppleRuntime.companion.start(
             paths: paths,
@@ -158,6 +169,7 @@ final class AppContainer {
                 screenAwakeController?.setEnabled(enabled)
             }
         )
+        let executionRulesSettingsStore = ExecutionRulesSettingsStore(runtime: startedRuntime)
         let maskingRulesSettingsStore = MaskingRulesSettingsStore(runtime: startedRuntime)
         let envContextSettingsStore = EnvContextSettingsStore(runtime: startedRuntime)
         let toolsSettingsStore = ToolsSettingsStore(runtime: startedRuntime)
@@ -174,6 +186,7 @@ final class AppContainer {
         self.screenAwakeController = screenAwakeController
         self.memorySettingsStore = memorySettingsStore
         self.runtimeControlSettingsStore = runtimeControlSettingsStore
+        self.executionRulesSettingsStore = executionRulesSettingsStore
         self.maskingRulesSettingsStore = maskingRulesSettingsStore
         self.envContextSettingsStore = envContextSettingsStore
         self.toolsSettingsStore = toolsSettingsStore
