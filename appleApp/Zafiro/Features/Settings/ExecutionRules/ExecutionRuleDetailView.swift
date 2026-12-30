@@ -24,7 +24,6 @@ struct ExecutionRuleDetailView: View {
     @State private var nameErrorKey: String? = nil
     @State private var patternsErrorKey: String? = nil
 
-    @State private var isDiscardAlertPresented: Bool = false
     @State private var isDeleteAlertPresented: Bool = false
     @State private var hasInitializedForm: Bool = false
     @State private var isMissingRecord: Bool = false
@@ -68,29 +67,11 @@ struct ExecutionRuleDetailView: View {
         return currentSnapshot != initialSnapshot
     }
 
-    private var dirtyFieldLabels: [String] {
-        guard let initialSnapshot else { return [] }
-        let current = currentSnapshot
-        var labels: [String] = []
-        if current.name != initialSnapshot.name {
-            labels.append(String(localized: "execution_rules.field.name"))
-        }
-        if current.enabledMode != initialSnapshot.enabledMode {
-            labels.append(String(localized: "execution_rules.field.enabled_mode"))
-        }
-        if current.patterns != initialSnapshot.patterns {
-            labels.append(String(localized: "execution_rules.field.patterns"))
-        }
-        return labels
-    }
-
-    private var discardMessage: String {
-        dirtyFieldLabels.map { "• \($0)" }.joined(separator: "\n")
-    }
-
     var body: some View {
         ScrollViewReader { scrollProxy in
             Form {
+                SettingsPageDescriptionSection("execution_rules.page_description")
+
                 ZafiroSettingsInlineErrorSection(message: store.state.inlineError)
 
                 if !isCreating && !hasInitializedForm {
@@ -190,27 +171,6 @@ struct ExecutionRuleDetailView: View {
                         }
                         .id(ExecutionRuleEditableField.patterns)
                     }
-
-                    Section {
-                        Button {
-                            collapseExpandedField()
-                            Task { await handleSave() }
-                        } label: {
-                            HStack(spacing: 8) {
-                                if store.state.isSaving {
-                                    ProgressView()
-                                        .controlSize(.small)
-                                }
-                                Text("execution_rules.action.save")
-                                    .fontWeight(.semibold)
-                            }
-                            .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(store.state.isSaving || !hasInitializedForm)
-                        .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-                    }
                 }
             }
             .formStyle(.grouped)
@@ -239,44 +199,28 @@ struct ExecutionRuleDetailView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.large)
         #endif
-        .navigationBarBackButtonHidden(hasUnsavedChanges)
-        .toolbar {
-            if hasUnsavedChanges {
-                ToolbarItem(placement: ZafiroToolbarPlacement.leading) {
-                    Button {
-                        collapseExpandedField()
-                        isDiscardAlertPresented = true
-                    } label: {
-                        Label("common.back", systemImage: "chevron.backward")
-                    }
-                    .disabled(store.state.isSaving)
-                }
-            }
-
-            if !isCreating {
-                ToolbarItem(placement: ZafiroToolbarPlacement.trailing) {
-                    Button(role: .destructive) {
-                        collapseExpandedField()
-                        isDeleteAlertPresented = true
-                    } label: {
-                        Label("common.delete", systemImage: "trash")
-                    }
-                    .disabled(!hasInitializedForm || store.state.isSaving)
-                }
-            }
-        }
-        .alert(
-            Text("execution_rules.discard.title"),
-            isPresented: $isDiscardAlertPresented
-        ) {
-            Button("execution_rules.discard.confirm", role: .destructive) {
+        .zafiroEditableDetailChrome(
+            hasUnsavedChanges: hasUnsavedChanges,
+            isSaving: store.state.isSaving,
+            isSaveDisabled: !hasInitializedForm,
+            discardTitleKey: "execution_rules.discard.title",
+            discardMessageKey: "execution_rules.discard.message",
+            discardConfirmKey: "execution_rules.discard.confirm",
+            discardCancelKey: "execution_rules.discard.keep_editing",
+            deleteAction: isCreating
+                ? nil
+                : ZafiroSettingsDeleteAction(
+                    titleKey: "execution_rules.action.delete",
+                    isEnabled: hasInitializedForm && !store.state.isSaving,
+                    onRequestDelete: { isDeleteAlertPresented = true }
+                ),
+            onBeforeToolbarAction: { collapseExpandedField() },
+            onSave: { Task { await handleSave() } },
+            onDiscard: {
                 store.dismissError()
                 onComplete()
             }
-            Button("execution_rules.discard.keep_editing", role: .cancel) {}
-        } message: {
-            Text(verbatim: discardMessage)
-        }
+        )
         .alert(
             Text("execution_rules.delete_dialog.title"),
             isPresented: $isDeleteAlertPresented
@@ -344,7 +288,7 @@ struct ExecutionRuleDetailView: View {
             return Text("execution_rules.editor.title_create")
         }
         let trimmed = nameInput.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? Text("settings.execution_rules.title") : Text(verbatim: trimmed)
+        return trimmed.isEmpty ? Text("execution_rules.editor.title_edit") : Text(verbatim: trimmed)
     }
 
     private func initializeFormIfNeeded() async {

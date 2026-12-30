@@ -46,28 +46,22 @@ struct PromptEditorView: View {
     }
 
     var body: some View {
-        Form {
-            SettingsPageDescriptionSection(descriptionKey)
-
-            ZafiroSettingsInlineErrorSection(message: inlineError)
-
-            Section {
-                TextField(
-                    "prompt_editor.placeholder",
-                    text: $draftText,
-                    axis: .vertical
-                )
-                .lineLimit(12...)
-                .focused($isEditorFocused)
-                .disabled(isSaving)
-            }
+        ZafiroFullScreenEditorLayout(
+            descriptionKey: descriptionKey,
+            errorMessage: inlineError,
+            onBackgroundTap: { isEditorFocused = false }
+        ) {
+            ZafiroFullScreenTextEditor(
+                text: $draftText,
+                placeholderKey: "prompt_editor.placeholder",
+                isDisabled: isSaving,
+                isFocused: $isEditorFocused
+            )
         }
-        .formStyle(.grouped)
         .navigationTitle(Text(titleKey))
         #if os(iOS)
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
         #endif
-        .zafiroSoftTopScrollEdge()
         .zafiroEditableDetailChrome(
             hasUnsavedChanges: hasUnsavedChanges,
             isSaving: isSaving,
