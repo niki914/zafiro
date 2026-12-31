@@ -770,6 +770,41 @@ class OpenAIChatCompletionProtocolTest {
     }
 
     @Test
+    fun parallelToolResultsEmitTrailingUserImageAfterAllToolMessages() = runBlocking {
+        val request = protocol.buildRequest(
+            snapshot().copy(supportsImages = true, imageLoader = loaderOf()),
+            listOf(
+                assistant(
+                    listOf(
+                        ContentBlock.ToolCall("c1", "screen_operation", "{}"),
+                        ContentBlock.ToolCall("c2", "screenshot", "{}"),
+                        ContentBlock.ToolCall("c3", "shell", "{}")
+                    )
+                ),
+                toolResult("c1", ToolCallOutcome.Success("ok")),
+                toolResult(
+                    "c2",
+                    ToolCallOutcome.Success(
+                        "captured",
+                        images = listOf(ContentBlock.Image("/shot.jpg", "image/jpeg"))
+                    )
+                ),
+                toolResult("c3", ToolCallOutcome.Success("done"))
+            )
+        )
+        val messages = messagesOf(request)
+        assertEquals(
+            listOf("assistant", "tool", "tool", "tool", "user"),
+            messages.map { it["role"]!!.jsonPrimitive.content }
+        )
+        assertEquals(
+            listOf("c1", "c2", "c3"),
+            messages.subList(1, 4).map { it["tool_call_id"]!!.jsonPrimitive.content }
+        )
+        assertEquals(2, messages.last()["content"]!!.jsonArray.size)
+    }
+
+    @Test
     fun userMessageEncodesAllImagesInContentArray() = runBlocking {
         val request = protocol.buildRequest(
             snapshot().copy(supportsImages = true, imageLoader = loaderOf()),
