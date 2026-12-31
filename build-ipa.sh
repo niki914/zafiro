@@ -62,7 +62,9 @@ done
 BUILD_ROOT="$ROOT_DIR/appleApp/build"
 DERIVED_DATA="$BUILD_ROOT/DerivedData"
 SPM_CACHE="$BUILD_ROOT/SourcePackages"
-XCFRAMEWORK_PATH="$ROOT_DIR/shared-apple/build/XCFrameworks/debug/ZafiroCore.xcframework"
+LINKED_XCFRAMEWORK="$ROOT_DIR/shared-apple/build/XCFrameworks/debug/ZafiroCore.xcframework"
+VARIANT_XCFRAMEWORK="$ROOT_DIR/shared-apple/build/XCFrameworks/$KMP_VARIANT/ZafiroCore.xcframework"
+VARIANT_STAMP="$ROOT_DIR/shared-apple/build/XCFrameworks/.build-ipa-variant"
 
 if [ -z "$OUT_IPA" ]; then
   OUT_IPA="$BUILD_ROOT/Zafiro-${CONFIG}.ipa"
@@ -77,15 +79,17 @@ echo " Rebuild KMP   : $REBUILD_KMP"
 echo " Output IPA    : $OUT_IPA"
 echo "================================================="
 
-if [ "$REBUILD_KMP" = true ]; then
+if [ "$REBUILD_KMP" = true ] || [ ! -d "$LINKED_XCFRAMEWORK" ] || [ "$(cat "$VARIANT_STAMP" 2>/dev/null || true)" != "$KMP_VARIANT" ]; then
   echo "==> [1/3] Building ZafiroCore.xcframework ($KMP_VARIANT)..."
   bash "$ROOT_DIR/scripts/build-apple-xcframework.sh" "$KMP_VARIANT"
-elif [ ! -d "$XCFRAMEWORK_PATH" ]; then
-  # WHY: shared-apple/Package.swift currently links the debug XCFramework path for all Xcode configurations.
-  echo "==> [1/3] Missing ZafiroCore.xcframework; building debug XCFramework..."
-  bash "$ROOT_DIR/scripts/build-apple-xcframework.sh" debug
+  # WHY: shared-apple/Package.swift links the debug XCFramework path for all configurations; sync the selected variant there and stamp it so a cached wrong-variant framework is never silently reused.
+  if [ "$KMP_VARIANT" != "debug" ]; then
+    rm -rf "$LINKED_XCFRAMEWORK"
+    ditto "$VARIANT_XCFRAMEWORK" "$LINKED_XCFRAMEWORK"
+  fi
+  printf '%s' "$KMP_VARIANT" > "$VARIANT_STAMP"
 else
-  echo "==> [1/3] Reusing cached ZafiroCore.xcframework (pass --rebuild-kmp if Kotlin changed)"
+  echo "==> [1/3] Reusing cached ZafiroCore.xcframework ($KMP_VARIANT) (pass --rebuild-kmp if Kotlin changed)"
 fi
 
 if [ "$CLEAN_BUILD" = true ]; then
