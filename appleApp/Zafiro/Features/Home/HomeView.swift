@@ -7,10 +7,15 @@ struct HomeView: View {
     let chatStore: ChatStore
     var modelChooserStyle: ModelChooserStyleOption = .detailed
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     @FocusState private var isComposerFocused: Bool
     @State private var isComposerExpanded = false
     @State private var liveComposerHeight: CGFloat = 82
     @State private var restingComposerHeight: CGFloat = 82
+    @State private var shouldFollowBottom = true
+    @State private var isAtBottom = true
+    @State private var scrollProxy: ScrollViewProxy?
     @State private var isAttachmentMenuPresented = false
     @State private var pendingAttachmentAction: HomeAttachmentAction?
     @State private var isPhotoPickerPresented = false
@@ -35,12 +40,20 @@ struct HomeView: View {
     }
     #endif
 
+    // WHY: 滚底按钮与编辑框同层放在 HomeComposerContainer 里渲染，显隐条件在 HomeView 计算
+    private var showScrollToBottomButton: Bool {
+        !chatStore.isLoadingConversation && !chatStore.turnSlots.isEmpty && !shouldFollowBottom && !isAtBottom
+    }
+
     var body: some View {
         ZStack(alignment: .bottom) {
             HomeChatContentContainer(
                 chatStore: chatStore,
                 liveComposerHeight: liveComposerHeight,
                 restingComposerHeight: restingComposerHeight,
+                shouldFollowBottom: $shouldFollowBottom,
+                isAtBottom: $isAtBottom,
+                onScrollProxyAvailable: { scrollProxy = $0 },
                 shouldTrackKeyboard: {
                     #if os(iOS)
                     shouldTrackKeyboard
@@ -55,6 +68,23 @@ struct HomeView: View {
                 chatStore: chatStore,
                 isFocused: $isComposerFocused,
                 isExpanded: $isComposerExpanded,
+                showScrollToBottomButton: showScrollToBottomButton,
+                onScrollToBottomTap: {
+                    guard let scrollProxy else { return }
+                    shouldFollowBottom = true
+                    if reduceMotion {
+                        scrollProxy.scrollTo(ChatListContentView.bottomAnchorID, anchor: .bottom)
+                    } else {
+                        withAnimation(.easeOut(duration: 0.25)) {
+                            scrollProxy.scrollTo(ChatListContentView.bottomAnchorID, anchor: .bottom)
+                        }
+                    }
+                },
+                onLiveComposerHeightChanged: { newHeight in
+                    if liveComposerHeight != newHeight {
+                        liveComposerHeight = newHeight
+                    }
+                },
                 shouldTrackKeyboard: {
                     #if os(iOS)
                     shouldTrackKeyboard
@@ -72,14 +102,6 @@ struct HomeView: View {
                     }
                 }
             )
-            .onGeometryChange(for: CGFloat.self) { proxy in
-                round(proxy.size.height)
-            } action: { _, newHeight in
-                guard newHeight > 0 else { return }
-                if liveComposerHeight != newHeight {
-                    liveComposerHeight = newHeight
-                }
-            }
         }
         #if os(iOS)
         .ignoresSafeArea(.keyboard)
@@ -349,26 +371,22 @@ struct HomeView: View {
 }
 
 private struct HomeChatContentContainer: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     let chatStore: ChatStore
     let liveComposerHeight: CGFloat
     let restingComposerHeight: CGFloat
+    let shouldFollowBottom: Binding<Bool>
+    let isAtBottom: Binding<Bool>
+    let onScrollProxyAvailable: (ScrollViewProxy?) -> Void
     let shouldTrackKeyboard: Bool
     let onContentTap: () -> Void
 
     @State private var containerSize: CGSize = .zero
-
-    private var composerExpansionAnimation: Animation? {
-        ComposerMotion.expansionAnimation(reduceMotion: reduceMotion)
-    }
 
     var body: some View {
         if chatStore.isLoadingConversation {
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.bottom, liveComposerHeight)
-                .animation(composerExpansionAnimation, value: liveComposerHeight)
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onContentTap)
         } else if chatStore.turnSlots.isEmpty {
@@ -378,13 +396,15 @@ private struct HomeChatContentContainer: View {
                 onContentTap: onContentTap
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .animation(composerExpansionAnimation, value: liveComposerHeight)
         } else {
             ChatListView(
                 chatStore: chatStore,
                 containerSize: containerSize,
                 restingComposerHeight: restingComposerHeight,
                 liveComposerHeight: liveComposerHeight,
+                shouldFollowBottom: shouldFollowBottom,
+                isAtBottom: isAtBottom,
+                onScrollProxyAvailable: onScrollProxyAvailable,
                 onContentTap: onContentTap
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -421,112 +441,5 @@ private struct HomeTitleChipContainer: View {
                 onTap: onTap
             )
         }
-    }
-}
-
-private struct HomeComposerContainer: View {
-    private static let topPadding: CGFloat = 6
-    private static let restingBottomPadding: CGFloat = 10
-    private static let keyboardGap: CGFloat = 16
-    private static let verticalPadding: CGFloat = topPadding + restingBottomPadding
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    let chatStore: ChatStore
-    let isFocused: FocusState<Bool>.Binding
-    let isExpanded: Binding<Bool>
-    let shouldTrackKeyboard: Bool
-    let onAttachTap: () -> Void
-    let onBaseComposerHeightChanged: (CGFloat) -> Void
-
-    #if os(iOS)
-    @State private var keyboardObserver = KeyboardInsetObserver()
-    #endif
-
-    private var hasAttachments: Bool {
-        !chatStore.draftImages.isEmpty || !chatStore.draftFiles.isEmpty
-    }
-
-    private var effectiveBottomPadding: CGFloat {
-        #if os(iOS)
-        if keyboardObserver.isKeyboardVisible {
-            return keyboardObserver.keyboardLiftAboveSafeArea + Self.keyboardGap
-        }
-        return Self.restingBottomPadding
-        #else
-        return Self.restingBottomPadding
-        #endif
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if hasAttachments {
-                ComposerAttachmentStripView(
-                    images: chatStore.draftImages,
-                    files: chatStore.draftFiles,
-                    onRemoveImage: { key in
-                        chatStore.send(.removeDraftImage(key))
-                    }
-                )
-                .transition(.opacity.combined(with: .move(edge: .bottom)))
-            }
-
-            ChatComposerView(
-                text: Binding(
-                    get: { chatStore.input },
-                    set: { chatStore.send(.inputChanged($0)) }
-                ),
-                isExpanded: isExpanded,
-                sendMode: chatStore.sendButtonMode,
-                contextProgress: chatStore.contextProgress,
-                isDisabled: chatStore.isLoadingConversation,
-                isFocused: isFocused,
-                hasSendableAttachments: chatStore.hasSendableAttachments,
-                hasPendingImages: chatStore.hasPendingDraftImages,
-                onAttachTap: onAttachTap,
-                onSendTap: {
-                    if chatStore.hasSendableContent {
-                        isFocused.wrappedValue = false
-                    }
-                    chatStore.send(.send)
-                },
-                onStopTap: {
-                    chatStore.send(.stopGenerating)
-                }
-            )
-            .onGeometryChange(for: CGFloat.self) { proxy in
-                round(proxy.size.height)
-            } action: { _, newHeight in
-                guard newHeight > 0 else { return }
-                onBaseComposerHeightChanged(newHeight + Self.verticalPadding)
-            }
-        }
-        .animation(ComposerMotion.expansionAnimation(reduceMotion: reduceMotion), value: hasAttachments)
-        .padding(.horizontal, 16)
-        .padding(.top, Self.topPadding)
-        .padding(.bottom, effectiveBottomPadding)
-        .frame(maxWidth: 720)
-        .frame(maxWidth: .infinity)
-        #if os(iOS)
-        .background(alignment: .bottom) {
-            WindowHostProbeView { window in
-                keyboardObserver.attachWindow(window)
-            }
-            .frame(width: 0, height: 0)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { notification in
-            guard shouldTrackKeyboard else { return }
-            keyboardObserver.handleKeyboardNotification(notification, isHiding: false)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
-            guard shouldTrackKeyboard else { return }
-            keyboardObserver.handleKeyboardNotification(notification, isHiding: false)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { notification in
-            keyboardObserver.handleKeyboardNotification(notification, isHiding: true)
-        }
-        #endif
     }
 }

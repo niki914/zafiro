@@ -171,43 +171,6 @@ extension ChatListContentView {
         }
     }
 
-    @ViewBuilder
-    func scrollToBottomButton(proxy: ScrollViewProxy) -> some View {
-        let action = {
-            shouldFollowBottom = true
-            hasPendingUserScrollDecision = false
-            if reduceMotion {
-                proxy.scrollTo(Self.bottomAnchorID, anchor: .bottom)
-            } else {
-                withAnimation(.easeOut(duration: 0.25)) {
-                    proxy.scrollTo(Self.bottomAnchorID, anchor: .bottom)
-                }
-            }
-        }
-
-        if #available(iOS 26.0, macOS 26.0, *) {
-            Button(action: action) {
-                Image(systemName: "arrow.down")
-                    .font(.system(size: 14, weight: .semibold))
-                    .frame(width: 24, height: 24)
-            }
-            .buttonStyle(.glass)
-            .buttonBorderShape(.circle)
-            .accessibilityLabel(Text("chat.scroll_to_bottom"))
-        } else {
-            Button(action: action) {
-                Image(systemName: "arrow.down")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.primary)
-                    .frame(width: 36, height: 36)
-                    .background(.thinMaterial, in: Circle())
-                    .overlay(Circle().strokeBorder(.primary.opacity(0.08), lineWidth: 1))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text("chat.scroll_to_bottom"))
-        }
-    }
-
     func safeZoneMinHeight(for slot: ChatTurnSlot) -> CGFloat {
         guard slot.isLastTurn else { return 0 }
         guard effectiveViewportHeight > 0 else { return 0 }

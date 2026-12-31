@@ -60,6 +60,9 @@ struct ChatListView: View {
     let containerSize: CGSize
     let restingComposerHeight: CGFloat
     let liveComposerHeight: CGFloat
+    let shouldFollowBottom: Binding<Bool>
+    let isAtBottom: Binding<Bool>
+    let onScrollProxyAvailable: (ScrollViewProxy?) -> Void
     let onContentTap: () -> Void
 
     init(
@@ -67,12 +70,18 @@ struct ChatListView: View {
         containerSize: CGSize,
         restingComposerHeight: CGFloat = 0,
         liveComposerHeight: CGFloat = 0,
+        shouldFollowBottom: Binding<Bool> = .constant(true),
+        isAtBottom: Binding<Bool> = .constant(true),
+        onScrollProxyAvailable: @escaping (ScrollViewProxy?) -> Void = { _ in },
         onContentTap: @escaping () -> Void
     ) {
         self.chatStore = chatStore
         self.containerSize = containerSize
         self.restingComposerHeight = restingComposerHeight
         self.liveComposerHeight = liveComposerHeight
+        self.shouldFollowBottom = shouldFollowBottom
+        self.isAtBottom = isAtBottom
+        self.onScrollProxyAvailable = onScrollProxyAvailable
         self.onContentTap = onContentTap
     }
 
@@ -88,6 +97,9 @@ struct ChatListView: View {
             containerSize: containerSize,
             restingComposerHeight: restingComposerHeight,
             liveComposerHeight: liveComposerHeight,
+            shouldFollowBottom: shouldFollowBottom,
+            isAtBottom: isAtBottom,
+            onScrollProxyAvailable: onScrollProxyAvailable,
             onConsumeViewportAnchor: { token in
                 chatStore.send(.consumeViewportAnchor(token))
             },
@@ -135,8 +147,6 @@ final class TurnHeightCache {
 }
 
 struct ChatListContentView: View {
-    @Environment(\.accessibilityReduceMotion) var reduceMotion
-
     let turnSlots: [ChatTurnSlot]
     let conversationId: String?
     let isLoadingConversation: Bool
@@ -147,6 +157,9 @@ struct ChatListContentView: View {
     var containerSize: CGSize = .zero
     var restingComposerHeight: CGFloat = 0
     var liveComposerHeight: CGFloat = 0
+    @Binding var shouldFollowBottom: Bool
+    @Binding var isAtBottom: Bool
+    let onScrollProxyAvailable: (ScrollViewProxy?) -> Void
     let onConsumeViewportAnchor: (Int) -> Void
     let onContentTap: () -> Void
     let onToggleActionRow: (Int, ChatActionSource) -> Void
@@ -172,6 +185,9 @@ struct ChatListContentView: View {
         containerSize: CGSize = .zero,
         restingComposerHeight: CGFloat = 0,
         liveComposerHeight: CGFloat = 0,
+        shouldFollowBottom: Binding<Bool> = .constant(true),
+        isAtBottom: Binding<Bool> = .constant(true),
+        onScrollProxyAvailable: @escaping (ScrollViewProxy?) -> Void = { _ in },
         onConsumeViewportAnchor: @escaping (Int) -> Void,
         onContentTap: @escaping () -> Void,
         onToggleActionRow: @escaping (Int, ChatActionSource) -> Void,
@@ -196,6 +212,9 @@ struct ChatListContentView: View {
         self.containerSize = containerSize
         self.restingComposerHeight = restingComposerHeight
         self.liveComposerHeight = liveComposerHeight
+        self._shouldFollowBottom = shouldFollowBottom
+        self._isAtBottom = isAtBottom
+        self.onScrollProxyAvailable = onScrollProxyAvailable
         self.onConsumeViewportAnchor = onConsumeViewportAnchor
         self.onContentTap = onContentTap
         self.onToggleActionRow = onToggleActionRow
@@ -212,8 +231,6 @@ struct ChatListContentView: View {
     }
 
     @State var scrollPhase: ScrollPhase = .idle
-    @State var shouldFollowBottom: Bool = true
-    @State var isAtBottom: Bool = true
     @State var hasPendingUserScrollDecision: Bool = false
     @State var isApplyingAnchor: Bool = false
     @State var applyingAnchorToken: Int? = nil
@@ -256,10 +273,6 @@ struct ChatListContentView: View {
         max(0, resolvedContainerHeight - restingComposerHeight)
     }
 
-    var scrollToBottomButtonBottomPadding: CGFloat {
-        max(restingComposerHeight, liveComposerHeight) + 10
-    }
-
     var maxBubbleWidth: CGFloat {
         let columnWidth = min(resolvedOuterWidth, maxContentColumnWidth)
         let innerWidth = max(0, columnWidth - contentHorizontalPadding * 2)
@@ -284,10 +297,6 @@ struct ChatListContentView: View {
         isGenerating && canFollowBottomBase
     }
 
-    var showScrollToBottomButton: Bool {
-        !isLoadingConversation && !turnSlots.isEmpty && !shouldFollowBottom && !isAtBottom
-    }
-
     var body: some View {
         ScrollViewReader { scrollProxy in
             ZStack(alignment: .bottom) {
@@ -300,20 +309,13 @@ struct ChatListContentView: View {
                             localOuterSize = newSize
                         }
                     }
-
-                if showScrollToBottomButton {
-                    scrollToBottomButton(proxy: scrollProxy)
-                        .padding(.bottom, scrollToBottomButtonBottomPadding)
-                        .animation(
-                            ComposerMotion.expansionAnimation(reduceMotion: reduceMotion),
-                            value: scrollToBottomButtonBottomPadding
-                        )
-                        .transition(.scale.combined(with: .opacity))
-                }
+            }
+            .onAppear {
+                onScrollProxyAvailable(scrollProxy)
             }
         }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: showScrollToBottomButton)
         .onDisappear {
+            onScrollProxyAvailable(nil)
             anchorTask?.cancel()
             anchorTask = nil
             followBottomTask?.cancel()

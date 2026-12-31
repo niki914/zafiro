@@ -19,10 +19,10 @@ enum KeyboardAnimation {
             case .easeInOut:
                 return .easeInOut(duration: duration)
             @unknown default:
-                return .spring(duration: max(duration, 0.40), bounce: 0.0)
+                return .easeInOut(duration: duration)
             }
         }
-        return .spring(duration: max(duration, 0.40), bounce: 0.0)
+        return .easeInOut(duration: duration)
     }
 }
 
