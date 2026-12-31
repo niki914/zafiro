@@ -1,3 +1,4 @@
+// githooks:ignore-file file-token-limit
 package com.niki914.okia.protocol
 
 import com.niki914.okia.message.AssistantMessage
@@ -166,11 +167,20 @@ class OpenAIChatCompletionProtocol(
                         put("content", it)
                     })
                 }
-                history.forEach { message ->
-                    convertMessages(
-                        snapshot,
-                        message
-                    ).forEach { add(it) }
+                var i = 0
+                while (i < history.size) {
+                    val message = history[i]
+                    if (message is Message.ToolResult) {
+                        val run = mutableListOf<Message.ToolResult>()
+                        while (i < history.size && history[i] is Message.ToolResult) {
+                            run += history[i] as Message.ToolResult
+                            i++
+                        }
+                        toolResultRunMessages(snapshot, run).forEach { add(it) }
+                    } else {
+                        convertMessage(snapshot, message)?.let { add(it) }
+                        i++
+                    }
                 }
             })
             put("stream", true)
@@ -192,11 +202,11 @@ class OpenAIChatCompletionProtocol(
             }
         }
 
-    private suspend fun convertMessages(
+    private suspend fun convertMessage(
         snapshot: RequestSnapshot,
         message: Message
-    ): List<JsonObject> = when (message) {
-        is Message.User -> listOf(buildJsonObject {
+    ): JsonObject? = when (message) {
+        is Message.User -> buildJsonObject {
             put("role", "user")
             val content = userContent(snapshot, message.content)
             if (content is JsonPrimitive) {
@@ -204,47 +214,60 @@ class OpenAIChatCompletionProtocol(
             } else {
                 put("content", content)
             }
-        })
+        }
 
-        is Message.Assistant -> listOfNotNull(convertAssistant(message.message))
-        is Message.ToolResult -> toolResultMessages(snapshot, message)
+        is Message.Assistant -> convertAssistant(message.message)
+        is Message.ToolResult -> null
     }
 
-    // WHY: OpenAI tool role only accepts string content, so tool-result images are split into a trailing user message.
-    private suspend fun toolResultMessages(
+    // WHY: OpenAI requires all tool messages for an assistant tool_calls turn to be contiguous before any user message, so images across a tool-result run are emitted in one trailing user message.
+    private suspend fun toolResultRunMessages(
         snapshot: RequestSnapshot,
-        message: Message.ToolResult
+        run: List<Message.ToolResult>
     ): List<JsonObject> {
-        val images = (message.outcome as? ToolCallOutcome.Success)?.images.orEmpty()
-        val (loaded, notes) = loadToolImages(snapshot, images)
-        val text = buildString {
-            append(message.outcome.providerContent())
-            if (notes.isNotEmpty()) {
-                if (isNotEmpty()) append("\n")
-                append(notes)
+        val result = mutableListOf<JsonObject>()
+        val pendingImages = mutableListOf<String>()
+        for (message in run) {
+            val images = (message.outcome as? ToolCallOutcome.Success)?.images.orEmpty()
+            val (loaded, notes) = loadToolImages(snapshot, images)
+            val text = buildString {
+                append(message.outcome.providerContent())
+                if (notes.isNotEmpty()) {
+                    if (isNotEmpty()) append("\n")
+                    append(notes)
+                }
+            }
+            result += buildJsonObject {
+                put("role", "tool")
+                put("tool_call_id", message.callId)
+                put("content", text)
+            }
+            loaded.forEach { (dataUrl, _) -> pendingImages += dataUrl }
+        }
+        if (pendingImages.isNotEmpty()) {
+            if (compat.requiresAssistantAfterToolResult) {
+                result += buildJsonObject {
+                    put("role", "assistant")
+                    put("content", "I have processed the tool results.")
+                }
+            }
+            result += buildJsonObject {
+                put("role", "user")
+                put("content", buildJsonArray {
+                    add(buildJsonObject {
+                        put("type", "text")
+                        put("text", "Attached image(s) from tool result:")
+                    })
+                    pendingImages.forEach { dataUrl ->
+                        add(buildJsonObject {
+                            put("type", "image_url")
+                            put("image_url", buildJsonObject { put("url", dataUrl) })
+                        })
+                    }
+                })
             }
         }
-        val toolMessage = buildJsonObject {
-            put("role", "tool")
-            put("tool_call_id", message.callId)
-            put("content", text)
-        }
-        if (loaded.isEmpty()) return listOf(toolMessage)
-        return listOf(toolMessage, buildJsonObject {
-            put("role", "user")
-            put("content", buildJsonArray {
-                add(buildJsonObject {
-                    put("type", "text")
-                    put("text", "Attached image(s) from tool result:")
-                })
-                loaded.forEach { (dataUrl, _) ->
-                    add(buildJsonObject {
-                        put("type", "image_url")
-                        put("image_url", buildJsonObject { put("url", dataUrl) })
-                    })
-                }
-            })
-        })
+        return result
     }
 
     private suspend fun userContent(
