@@ -2,8 +2,11 @@ package com.niki914.zafiro.backup
 
 import com.niki914.zafiro.api.util.tryOrNull
 import java.io.BufferedOutputStream
+import java.io.Closeable
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStream
+import java.io.OutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
@@ -18,6 +21,38 @@ internal fun writeZip(file: File, entries: List<ArchiveEntry>) {
             zip.closeEntry()
         }
     }
+}
+
+// WHY: writes one entry at a time straight to disk, so a whole archive is never assembled in memory first.
+internal class StreamingZipWriter(file: File) : Closeable {
+    private val zip = ZipOutputStream(BufferedOutputStream(FileOutputStream(file)))
+
+    suspend fun entry(name: String, write: suspend (OutputStream) -> Unit) {
+        check(zipPathSegments(name).none { it == ".." })
+        zip.putNextEntry(ZipEntry(name))
+        write(zip)
+        zip.closeEntry()
+    }
+
+    suspend fun bytesEntry(name: String, bytes: ByteArray) = entry(name) { it.write(bytes) }
+
+    override fun close() = zip.close()
+}
+
+// WHY: reads entries on demand by name; callers stream large entries instead of loading the whole archive.
+internal class StreamingZipReader(file: File) : Closeable {
+    private val zip = ZipFile(file)
+    val names: List<String> = zip.entries().toList().map { it.name }
+    val unsafe: Boolean = names.any { unsafeZipPath(it) }
+
+    fun stream(name: String): InputStream? = zip.getEntry(name)?.let { zip.getInputStream(it) }
+
+    fun bytes(name: String): ByteArray? = stream(name)?.use { it.readBytes() }
+
+    fun bytesByPrefix(prefix: String): Map<String, ByteArray> =
+        names.filter { it.startsWith(prefix) }.associateWith { bytes(it) ?: ByteArray(0) }
+
+    override fun close() = zip.close()
 }
 
 private val EMPTY_BYTES = ByteArray(0)

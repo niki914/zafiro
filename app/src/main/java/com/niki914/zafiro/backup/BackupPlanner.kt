@@ -179,35 +179,12 @@ private fun planConversations(
     val raw = entries[BackupPartition.Conversations.jsonName]?.toString(Charsets.UTF_8)
         ?: error("missing conversations")
     val document = backupJson.decodeFromString(ConversationDocument.serializer(), raw)
-    val replaceSame = restore || strategy == BackupStrategy.Overwrite
-    val localById = local.conversations.associateBy { it.id }
-    val importRows = document.conversations.distinctBy { it.id }
-    val importIds = importRows.map { it.id }.toSet()
-    val upserts = mutableListOf<ConversationBackup>()
-    var added = 0
-    var replaced = 0
-    var skipped = 0
-    importRows.forEach { row ->
-        val backup = row.toBackup()
-        when {
-            row.id !in localById -> {
-                added++
-                upserts += backup
-            }
-            replaceSame -> {
-                replaced++
-                upserts += backup
-            }
-            else -> skipped++
-        }
-    }
-    val deleteIds = mutableListOf<String>()
-    var untouched = 0
-    local.conversations.forEach { row ->
-        if (row.id in importIds) return@forEach
-        if (restore) deleteIds += row.id else untouched++
-    }
-    val upsertIds = upserts.map { it.id }.toSet()
+    val plan = conversationUpsertPlan(
+        document.conversations, local, restore || strategy == BackupStrategy.Overwrite, restore,
+    )
+    val upserts = plan.upserts
+    val deleteIds = plan.deleteIds
+    val upsertIds = plan.upsertIds
     val blobs = blobBytes(entries)
     val imageFiles = linkedMapOf<String, ByteArray>()
     val writtenEntries = document.entries
@@ -227,36 +204,10 @@ private fun planConversations(
         deleteIds = deleteIds,
         appStateJson = overlayConversationState(local.appStateJson, document),
         imageFiles = imageFiles,
-        counts = PartitionChangeCounts(added, replaced, skipped, untouched),
+        counts = plan.counts,
     )
 }
 
-private fun ConversationWire.toBackup(): ConversationBackup {
-    return ConversationBackup(
-        id = id,
-        title = title,
-        titleEdited = titleEdited,
-        createdAt = createdAt,
-        updatedAt = updatedAt,
-        lastMessagePreview = lastMessagePreview,
-        turnCount = turnCount,
-        leafId = leafId,
-        configId = configId,
-        hasUnread = hasUnread,
-        rootId = rootId.ifBlank { id },
-        parentId = parentId,
-        forkTurn = forkTurn,
-    )
-}
-
-private fun overlayConversationState(localJson: String, document: ConversationDocument): String {
-    val local = parseObjectOrNull(localJson) ?: JsonObject(emptyMap())
-    return local
-        .withKey("last_opened_conversation_id", JsonPrimitive(document.lastOpenedConversationId))
-        .withKey("draft_text", JsonPrimitive(document.draftText))
-        .withKey("pinned_conversations", document.pinnedConversations)
-        .toString()
-}
 
 private fun changeCounts(
     importIds: Set<String>,
@@ -489,7 +440,7 @@ private fun blobBytes(entries: Map<String, ByteArray>): Map<String, ByteArray> {
     }
 }
 
-private val blobRef = Regex("""blobs/([0-9a-f]{64})\.jpg""")
+internal val blobRef = Regex("""blobs/([0-9a-f]{64})\.jpg""")
 
 private fun rewriteBlobRefs(
     json: String,

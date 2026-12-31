@@ -391,6 +391,22 @@ class ConversationRepository(
         dao.applyBackupTransaction(deleteIds, conversations, entries)
     }
 
+    suspend fun backupConversations(): List<ConversationEntity> = dao.listAllConversations()
+
+    suspend fun backupEntryPage(
+        afterConversationId: String,
+        afterId: String,
+        limit: Int,
+    ): List<ConversationEntryEntity> = dao.listEntriesPageForBackup(afterConversationId, afterId, limit)
+
+    suspend fun applyBackupStreaming(
+        deleteIds: List<String>,
+        conversations: List<ConversationEntity>,
+        entryBatches: Flow<List<ConversationEntryEntity>>,
+    ) {
+        dao.applyBackupStreamingTransaction(deleteIds, conversations, entryBatches)
+    }
+
     private suspend fun readSnapshot(id: String, storedLeafId: String?): SessionSnapshot {
         val entries = dao.listEntries(id).mapNotNull { entity ->
             entity.toConversationEntry()

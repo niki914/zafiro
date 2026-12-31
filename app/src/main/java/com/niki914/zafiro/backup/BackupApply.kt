@@ -2,6 +2,7 @@ package com.niki914.zafiro.backup
 
 import android.content.Context
 import com.niki914.zafiro.api.util.runCatchingCancellable
+import com.niki914.zafiro.api.util.tryOrNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -120,48 +121,56 @@ internal object BackupImporter {
     ): BackupApplyResult {
         if (isCancelled()) return BackupApplyResult.Cancelled
         if (selectedGroups.isEmpty()) return BackupApplyResult.Report(emptyReport())
-        val includeBlobs = BackupGroup.Conversations in selectedGroups
-        val opened = openArchive(source, includeBlobs = includeBlobs)
-        if (opened is OpenArchive.Bad) return BackupApplyResult.Rejected(opened.reason)
-        val ready = opened as OpenArchive.Ready
-        val present = ready.summary.partitions.values.mapNotNull { BackupGroup.fromId(it.groupId) }.toSet()
-        if (!present.containsAll(selectedGroups)) {
-            return BackupApplyResult.Rejected(ApplyRejectReason.GroupNotInArchive)
-        }
-        val partitions = BackupPartition.entries.filter { partition ->
-            partition.group in selectedGroups && partition.id in ready.summary.partitions
-        }
-        if (isCancelled()) return BackupApplyResult.Cancelled
-        val initialSnapshot = runCatchingCancellable {
-            store.read(selectedGroups)
-        }.getOrElse { throwable ->
-            return BackupApplyResult.Report(
-                emptyReport(failure = failureOf(SNAPSHOT_PARTITION, throwable, rolledBack = false)),
+        val reader = tryOrNull { StreamingZipReader(source) }
+            ?: return BackupApplyResult.Rejected(ApplyRejectReason.NotAnArchive)
+        try {
+            if (reader.unsafe) return BackupApplyResult.Rejected(ApplyRejectReason.UnsafePath)
+            val inspected = inspectArchive(reader.names) { name -> reader.bytes(name) }
+            if (inspected is InspectResult.Rejected) {
+                return BackupApplyResult.Rejected(inspected.reason.toApply())
+            }
+            val summary = (inspected as InspectResult.Ok).summary
+            val present = summary.partitions.values.mapNotNull { BackupGroup.fromId(it.groupId) }.toSet()
+            if (!present.containsAll(selectedGroups)) {
+                return BackupApplyResult.Rejected(ApplyRejectReason.GroupNotInArchive)
+            }
+            val partitions = BackupPartition.entries.filter { partition ->
+                partition.group in selectedGroups && partition.id in summary.partitions
+            }
+            if (isCancelled()) return BackupApplyResult.Cancelled
+            val initialSnapshot = runCatchingCancellable {
+                store.readLight(selectedGroups)
+            }.getOrElse { throwable ->
+                return BackupApplyResult.Report(
+                    emptyReport(failure = failureOf(SNAPSHOT_PARTITION, throwable, rolledBack = false)),
+                )
+            }
+            if (isCancelled()) return BackupApplyResult.Cancelled
+            val snapshot = runCatchingCancellable {
+                writeSnapshot(store, initialSnapshot, selectedGroups, snapshotsDir, nowMillis)
+            }.getOrElse { throwable ->
+                return BackupApplyResult.Report(
+                    emptyReport(failure = failureOf(SNAPSHOT_PARTITION, throwable, rolledBack = false)),
+                )
+            }
+            if (isCancelled()) return BackupApplyResult.Cancelled
+            return applyPartitions(
+                reader = reader,
+                partitions = partitions,
+                strategy = strategy,
+                store = store,
+                snapshot = snapshot,
+                initialSnapshot = initialSnapshot,
+                sync = sync,
+                isCancelled = isCancelled,
             )
+        } finally {
+            reader.close()
         }
-        if (isCancelled()) return BackupApplyResult.Cancelled
-        val snapshot = runCatchingCancellable {
-            writeSnapshot(initialSnapshot, selectedGroups, snapshotsDir, nowMillis)
-        }.getOrElse { throwable ->
-            return BackupApplyResult.Report(
-                emptyReport(failure = failureOf(SNAPSHOT_PARTITION, throwable, rolledBack = false)),
-            )
-        }
-        if (isCancelled()) return BackupApplyResult.Cancelled
-        return applyPartitions(
-            entries = ready.entries,
-            partitions = partitions,
-            strategy = strategy,
-            store = store,
-            snapshot = snapshot,
-            initialSnapshot = initialSnapshot,
-            sync = sync,
-            isCancelled = isCancelled,
-        )
     }
 
     private suspend fun applyPartitions(
-        entries: Map<String, ByteArray>,
+        reader: StreamingZipReader,
         partitions: List<BackupPartition>,
         strategy: BackupStrategy,
         store: BackupStore,
@@ -178,18 +187,17 @@ internal object BackupImporter {
             for (partition in partitions) {
                 if (isCancelled()) return@applyPartitions onCancel(applied, counts, snapshot, store, current)
                 current = partition.id
-                val write = planPartition(
+                val (writeCounts, updated) = applyOnePartition(
+                    store = store,
+                    zip = reader,
                     partition = partition,
-                    entries = entries,
                     local = currentLocal,
                     strategy = strategy,
                     restore = false,
-                    imageDir = store.imageDir(),
                 )
-                applyWrite(store, write)
-                counts[partition.id] = write.counts
+                counts[partition.id] = writeCounts
                 applied += partition
-                currentLocal = updateLocalSnapshot(currentLocal, write)
+                currentLocal = updated
             }
             if (isCancelled()) return@applyPartitions onCancel(applied, counts, snapshot, store, current)
         }
@@ -250,24 +258,27 @@ internal object BackupImporter {
         store: BackupStore,
     ): Throwable? {
         val rollbackGroups = applied.map { it.group }.toSet()
-        val includeBlobs = BackupGroup.Conversations in rollbackGroups
-        val opened = openArchive(snapshot, includeBlobs = includeBlobs)
-        val ready = opened as? OpenArchive.Ready ?: return IllegalStateException("snapshot unreadable")
-        return runCatchingCancellable {
-            var currentLocal = store.read(rollbackGroups)
-            for (partition in applied.asReversed()) {
-                val write = planPartition(
-                    partition = partition,
-                    entries = ready.entries,
-                    local = currentLocal,
-                    strategy = BackupStrategy.Overwrite,
-                    restore = true,
-                    imageDir = store.imageDir(),
-                )
-                applyWrite(store, write)
-                currentLocal = updateLocalSnapshot(currentLocal, write)
-            }
-        }.exceptionOrNull()
+        val reader = tryOrNull { StreamingZipReader(snapshot) } ?: return IllegalStateException("snapshot unreadable")
+        if (reader.unsafe) {
+            reader.close()
+            return IllegalStateException("snapshot unreadable")
+        }
+        return reader.use {
+            runCatchingCancellable {
+                var currentLocal = store.readLight(rollbackGroups)
+                for (partition in applied.asReversed()) {
+                    val (_, updated) = applyOnePartition(
+                        store = store,
+                        zip = it,
+                        partition = partition,
+                        local = currentLocal,
+                        strategy = BackupStrategy.Overwrite,
+                        restore = true,
+                    )
+                    currentLocal = updated
+                }
+            }.exceptionOrNull()
+        }
     }
 }
 
@@ -345,7 +356,40 @@ private suspend fun applyWrite(store: BackupStore, write: PartitionWrite) {
     }
 }
 
-private fun writeSnapshot(
+private suspend fun applyOnePartition(
+    store: BackupStore,
+    zip: StreamingZipReader,
+    partition: BackupPartition,
+    local: BackupSnapshot,
+    strategy: BackupStrategy,
+    restore: Boolean,
+): Pair<PartitionChangeCounts, BackupSnapshot> {
+    if (partition == BackupPartition.Conversations) {
+        return applyConversationsStreaming(store, zip, local, strategy, restore)
+    }
+    val entries = partitionEntries(zip, partition)
+    val write = planPartition(
+        partition = partition,
+        entries = entries,
+        local = local,
+        strategy = strategy,
+        restore = restore,
+        imageDir = store.imageDir(),
+    )
+    applyWrite(store, write)
+    return write.counts to updateLocalSnapshot(local, write)
+}
+
+private fun partitionEntries(zip: StreamingZipReader, partition: BackupPartition): Map<String, ByteArray> {
+    return when (partition) {
+        BackupPartition.Skills -> zip.bytesByPrefix("partitions/skills/")
+        BackupPartition.Hooks -> zip.bytesByPrefix("partitions/hooks/")
+        else -> mapOf(partition.jsonName to (zip.bytes(partition.jsonName) ?: error("missing ${partition.id}")))
+    }
+}
+
+private suspend fun writeSnapshot(
+    store: BackupStore,
     snapshot: BackupSnapshot,
     groups: Set<BackupGroup>,
     dir: File,
@@ -356,15 +400,7 @@ private fun writeSnapshot(
     val file = File(dir, "$SNAPSHOT_PREFIX$stamp-$unique$SNAPSHOT_SUFFIX")
     val written = try {
         runCatchingCancellable {
-            BackupExporter.export(
-                BackupRequest(
-                    groups = groups,
-                    includeSecrets = true,
-                    createdAtMillis = nowMillis,
-                ),
-                snapshot,
-                file,
-            )
+            store.writeSnapshotFile(groups, nowMillis, snapshot, file)
             pruneSnapshots(dir)
         }
     } catch (cancelled: CancellationException) {
@@ -378,29 +414,6 @@ private fun writeSnapshot(
     if (written.isFailure) file.delete()
     written.getOrThrow()
     return file
-}
-
-private sealed interface OpenArchive {
-    data class Ready(
-        val entries: Map<String, ByteArray>,
-        val summary: BackupSummary,
-    ) : OpenArchive
-
-    data class Bad(val reason: ApplyRejectReason) : OpenArchive
-}
-
-private fun openArchive(
-    file: File,
-    includeBlobs: Boolean = true,
-): OpenArchive {
-    return when (val zip = readZip(file, shouldReadBytes = { includeBlobs || !it.startsWith("blobs/") })) {
-        null -> OpenArchive.Bad(ApplyRejectReason.NotAnArchive)
-        ZipRead.Unsafe -> OpenArchive.Bad(ApplyRejectReason.UnsafePath)
-        is ZipRead.Ok -> when (val inspected = inspectEntries(zip.entries)) {
-            is InspectResult.Rejected -> OpenArchive.Bad(inspected.reason.toApply())
-            is InspectResult.Ok -> OpenArchive.Ready(zip.entries, inspected.summary)
-        }
-    }
 }
 
 private fun RejectReason.toApply(): ApplyRejectReason {

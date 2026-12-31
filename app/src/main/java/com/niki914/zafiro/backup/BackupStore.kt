@@ -11,11 +11,48 @@ import com.niki914.zafiro.repo.SkillApi
 import com.niki914.zafiro.mod.dynamic.HookStore
 import com.niki914.zafiro.repo.XRepo
 import com.niki914.zafiro.service.requireService
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import java.io.File
 import java.nio.file.Files
 
+internal data class ConversationEntryBatch(
+    val entries: List<EntryBackup>,
+    val images: Map<String, ByteArray> = emptyMap(),
+)
+
 internal interface BackupStore {
     suspend fun read(groups: Set<BackupGroup> = BackupGroup.entries.toSet()): BackupSnapshot
+
+    suspend fun readLight(groups: Set<BackupGroup>): BackupSnapshot = read(groups)
+
+    suspend fun writeSnapshotFile(
+        groups: Set<BackupGroup>,
+        nowMillis: Long,
+        snapshot: BackupSnapshot,
+        file: File,
+    ) {
+        BackupExporter.export(
+            BackupRequest(groups = groups, includeSecrets = true, createdAtMillis = nowMillis),
+            snapshot,
+            file,
+        )
+    }
+
+    suspend fun writeConversationsStreaming(
+        conversations: List<ConversationBackup>,
+        deleteIds: List<String>,
+        appStateJson: suspend () -> String,
+        entries: Flow<ConversationEntryBatch>,
+    ) {
+        val collected = mutableListOf<EntryBackup>()
+        val images = linkedMapOf<String, ByteArray>()
+        entries.collect { batch ->
+            collected += batch.entries
+            images.putAll(batch.images)
+        }
+        writeConversations(conversations, collected, deleteIds, appStateJson(), images)
+    }
     fun imageDir(): File
     fun scratchDir(): File
     suspend fun writeDocument(partition: BackupPartition, json: String)
@@ -117,6 +154,42 @@ internal class LiveBackupStore(
     private val context: Context,
 ) : BackupStore {
     override suspend fun read(groups: Set<BackupGroup>): BackupSnapshot = BackupLiveSource.read(groups)
+
+    override suspend fun readLight(groups: Set<BackupGroup>): BackupSnapshot =
+        BackupLiveSource.read(groups, includeEntries = false)
+
+    override suspend fun writeSnapshotFile(
+        groups: Set<BackupGroup>,
+        nowMillis: Long,
+        snapshot: BackupSnapshot,
+        file: File,
+    ) {
+        BackupExporter.exportStreaming(
+            BackupRequest(groups = groups, includeSecrets = true, createdAtMillis = nowMillis),
+            snapshot,
+            BackupLiveSource.conversationPager(),
+            file,
+        )
+    }
+
+    override suspend fun writeConversationsStreaming(
+        conversations: List<ConversationBackup>,
+        deleteIds: List<String>,
+        appStateJson: suspend () -> String,
+        entries: Flow<ConversationEntryBatch>,
+    ) {
+        val repository = requireService<ConversationRepository>()
+        val entityBatches = entries.map { batch ->
+            batch.images.forEach { (path, bytes) -> writeImageIfAbsent(imageDir(), path, bytes) }
+            batch.entries.map { it.toEntity() }
+        }
+        repository.applyBackupStreaming(
+            deleteIds = deleteIds,
+            conversations = conversations.map { it.toEntity() },
+            entryBatches = entityBatches,
+        )
+        XRepo.writeJson(StoreDescriptorRegistry.APP_STATE_ID, appStateJson())
+    }
 
     override fun imageDir(): File = File(context.filesDir, IMAGE_CACHE_DIR)
 

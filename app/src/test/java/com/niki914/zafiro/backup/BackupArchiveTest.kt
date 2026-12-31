@@ -168,7 +168,7 @@ class BackupArchiveTest {
             readImage = { byteArrayOf(1, 2, 3) },
         )
 
-        val messages = messagesOf(inspected(archive(request(BackupGroup.Conversations), snapshot)))
+        val messages = messagesOf(archive(request(BackupGroup.Conversations), snapshot))
         val user = (messages[0] as Message.User).content.single() as ContentBlock.Image
         val tool = ((messages[1] as Message.ToolResult).outcome as ToolCallOutcome.Success).images.single()
 
@@ -182,10 +182,11 @@ class BackupArchiveTest {
             conversations = listOf(conversation("c1").copy(configId = "cfg-kept")),
             modelsJson = """{"active_id":"other","prompt":"","configs":[{"id":"other"}]}""",
         )
-        val result = inspected(archive(request(BackupGroup.Conversations), snapshot))
+        val file = archive(request(BackupGroup.Conversations), snapshot)
+        val result = inspected(file)
         val document = backupJson.decodeFromString(
             ConversationDocument.serializer(),
-            result.texts.getValue("conversations"),
+            conversationsText(file),
         )
 
         assertEquals("cfg-kept", document.conversations.single().configId)
@@ -319,10 +320,11 @@ class BackupArchiveTest {
     @Test
     fun conversationBoundStateLeavesPreferences() {
         val state = """{"draft_text":"keep-this-draft","last_opened_conversation_id":"conv-9","pinned_conversations":[{"id":"pin-1","pinned_at":1}],"theme_mode":"dark"}"""
-        val chats = inspected(archive(request(BackupGroup.Conversations), BackupSnapshot(appStateJson = state)))
+        val chatsFile = archive(request(BackupGroup.Conversations), BackupSnapshot(appStateJson = state))
+        inspected(chatsFile)
         val document = backupJson.decodeFromString(
             ConversationDocument.serializer(),
-            chats.texts.getValue("conversations"),
+            conversationsText(chatsFile),
         )
         val preferences = inspected(
             archive(request(BackupGroup.Config), BackupSnapshot(appStateJson = state)),
@@ -345,11 +347,12 @@ class BackupArchiveTest {
         val snapshot = BackupSnapshot(
             entries = listOf(entry("e1", Message.User(listOf(ContentBlock.Text(text))))),
         )
-        val result = inspected(archive(request(BackupGroup.Conversations), snapshot))
+        val file = archive(request(BackupGroup.Conversations), snapshot)
+        val result = inspected(file)
 
         assertEquals(1, result.summary.externalAttachmentPaths)
         assertTrue(result.blobNames.isEmpty())
-        assertTrue(result.texts.getValue("conversations").contains(path))
+        assertTrue(conversationsText(file).contains(path))
     }
 
     @Test
@@ -414,10 +417,14 @@ class BackupArchiveTest {
         return file
     }
 
-    private fun messagesOf(result: InspectResult.Ok): List<Message> {
+    private fun conversationsText(file: File): String =
+        (readZip(file) as ZipRead.Ok).entries.getValue("partitions/conversations.json")
+            .toString(Charsets.UTF_8)
+
+    private fun messagesOf(file: File): List<Message> {
         val document = backupJson.decodeFromString(
             ConversationDocument.serializer(),
-            result.texts.getValue("conversations"),
+            conversationsText(file),
         )
         return document.entries.map { entry ->
             backupJson.decodeFromJsonElement(Message.serializer(), entry.message)

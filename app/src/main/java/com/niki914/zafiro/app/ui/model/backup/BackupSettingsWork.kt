@@ -58,12 +58,12 @@ internal object LiveBackupSettingsWork : BackupSettingsWork {
         isCancelled: () -> Boolean,
     ): ExportPrep = withContext(Dispatchers.IO) {
         if (isCancelled()) return@withContext ExportPrep.Cancelled
-        val snapshot = BackupLiveSource.read(groups)
+        val snapshot = BackupLiveSource.read(groups, includeEntries = false)
         if (isCancelled()) return@withContext ExportPrep.Cancelled
         val context = XRepo.context()
         val file = File(context.cacheDir, "backup-export-${System.nanoTime()}.zafiro")
         val written = runCatchingCancellable {
-            BackupExporter.export(
+            BackupExporter.exportStreaming(
                 BackupRequest(
                     groups = groups,
                     includeSecrets = includeSecrets,
@@ -71,6 +71,7 @@ internal object LiveBackupSettingsWork : BackupSettingsWork {
                     appVersion = BuildConfig.VERSION_NAME,
                 ),
                 snapshot,
+                BackupLiveSource.conversationPager(),
                 file,
             )
         }
