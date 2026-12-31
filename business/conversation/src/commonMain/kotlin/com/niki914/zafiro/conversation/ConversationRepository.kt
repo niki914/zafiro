@@ -391,6 +391,70 @@ class ConversationRepository(
         dao.applyBackupTransaction(deleteIds, conversations, entries)
     }
 
+    suspend fun backupConversations(): List<ConversationEntity> = dao.listAllConversations()
+
+    suspend fun backupEntryPage(
+        afterConversationId: String,
+        afterId: String,
+        limit: Int,
+    ): List<ConversationEntryEntity> = dao.listEntriesPageForBackup(afterConversationId, afterId, limit)
+
+    suspend fun backupMediaEntryPage(
+        afterConversationId: String,
+        afterId: String,
+        limit: Int,
+    ): List<ConversationEntryEntity> = dao.listMediaEntriesPageForBackup(afterConversationId, afterId, limit)
+
+    suspend fun exportDatabaseSnapshot(targetPath: String) =
+        exportConversationDatabaseSnapshot(database, targetPath)
+
+    suspend fun checkpointWal() = checkpointConversationWal(database)
+
+    suspend fun applyBackupFromDb(
+        sourceDbPath: String,
+        deleteIds: List<String>,
+        replaceSame: Boolean,
+        conversations: List<ConversationEntity>,
+        streamEntries: (
+            emit: (
+                conversationId: String,
+                id: String,
+                parentId: String?,
+                timestamp: Long,
+                messageJson: String,
+            ) -> Unit,
+        ) -> Unit,
+    ) = applyConversationBackupHybrid(
+        database = database,
+        sourceDbPath = sourceDbPath,
+        deleteIds = deleteIds,
+        replaceSame = replaceSame,
+        conversations = conversations,
+        streamEntries = streamEntries,
+    )
+
+    suspend fun applyBackupPrepared(
+        deleteIds: List<String>,
+        conversations: List<ConversationEntity>,
+        streamEntries: (
+            emit: (
+                conversationId: String,
+                id: String,
+                parentId: String?,
+                timestamp: Long,
+                messageJson: String,
+            ) -> Unit,
+        ) -> Unit,
+    ) = applyConversationBackupPrepared(database, deleteIds, conversations, streamEntries)
+
+    suspend fun applyBackupStreaming(
+        deleteIds: List<String>,
+        conversations: List<ConversationEntity>,
+        entryBatches: Flow<List<ConversationEntryEntity>>,
+    ) {
+        dao.applyBackupStreamingTransaction(deleteIds, conversations, entryBatches)
+    }
+
     private suspend fun readSnapshot(id: String, storedLeafId: String?): SessionSnapshot {
         val entries = dao.listEntries(id).mapNotNull { entity ->
             entity.toConversationEntry()

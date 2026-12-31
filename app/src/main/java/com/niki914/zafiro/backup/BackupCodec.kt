@@ -14,7 +14,10 @@ internal val backupJson: Json = Json {
     encodeDefaults = true
 }
 
-internal const val FORMAT_VERSION: Int = 1
+// WHY: v2 packs conversations.db + conversations_state.json; importer still accepts v1 conversations.json.
+internal const val FORMAT_VERSION: Int = 2
+internal const val CONVERSATIONS_DB_ENTRY: String = "partitions/conversations.db"
+internal const val CONVERSATIONS_STATE_ENTRY: String = "partitions/conversations_state.json"
 internal const val DOWNLOADS_PLACEHOLDER: String = "__ZAFIRO_DOWNLOADS__"
 
 // WHY: onboarding_completed is exported with preferences; preserve local value if absent in archive.

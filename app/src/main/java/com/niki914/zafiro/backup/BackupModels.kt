@@ -287,13 +287,14 @@ enum class RejectReason {
     MissingManifest,
 }
 
+// WHY: lets the exporter stream conversations from the DB in pages instead of holding the whole table.
+internal interface ConversationPager {
+    suspend fun conversations(): List<ConversationBackup>
+    suspend fun forEachPage(block: suspend (List<EntryBackup>) -> Unit)
+}
+
 internal data class ArchiveEntry(
     val name: String,
     val bytes: ByteArray,
 )
 
-internal data class RewrittenEntries(
-    val messages: List<JsonElement>,
-    val blobs: Map<String, ByteArray>,
-    val externalAttachmentPaths: Int,
-)

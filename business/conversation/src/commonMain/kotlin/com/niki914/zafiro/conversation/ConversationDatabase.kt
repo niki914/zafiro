@@ -8,13 +8,14 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlin.coroutines.CoroutineContext
 
 const val DEFAULT_CONVERSATION_DB_NAME = "conversation_history.db"
+const val CONVERSATION_DB_VERSION = 4
 
 @Database(
     entities = [
         ConversationEntity::class,
         ConversationEntryEntity::class,
     ],
-    version = 4,
+    version = CONVERSATION_DB_VERSION,
     exportSchema = true,
 )
 @ConstructedBy(ConversationDatabaseConstructor::class)

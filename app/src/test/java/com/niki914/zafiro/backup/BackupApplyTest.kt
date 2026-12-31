@@ -297,7 +297,7 @@ class BackupApplyTest {
     fun rejectsNewerFormat() {
         val store = harness.memoryStore()
         val before = store.marker()
-        val file = harness.rawZip(mapOf("manifest.json" to """{"format_version":2,"secrets":"stripped"}"""))
+        val file = harness.rawZip(mapOf("manifest.json" to """{"format_version":${FORMAT_VERSION + 1},"secrets":"stripped"}"""))
 
         val result = harness.apply(file, setOf(BackupGroup.Config), BackupStrategy.Merge, store)
 

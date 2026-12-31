@@ -201,6 +201,39 @@ interface ConversationDao {
         insertEntries(entries)
     }
 
+    // WHY: keyset pagination stays stable (no dup/miss) when entries are appended while a backup streams.
+    @Query(
+        """
+        SELECT * FROM conversation_entry
+        WHERE conversation_id > :afterConversationId
+           OR (conversation_id = :afterConversationId AND id > :afterId)
+        ORDER BY conversation_id ASC, id ASC
+        LIMIT :limit
+        """,
+    )
+    suspend fun listEntriesPageForBackup(
+        afterConversationId: String,
+        afterId: String,
+        limit: Int,
+    ): List<ConversationEntryEntity>
+
+    // WHY: instr() performs case-sensitive C byte matching without LIKE's per-byte ASCII case folding.
+    @Query(
+        """
+        SELECT * FROM conversation_entry
+        WHERE (instr(message_json, '"mimeType"') > 0 OR instr(message_json, '<zfr-files') > 0)
+          AND (conversation_id > :afterConversationId
+               OR (conversation_id = :afterConversationId AND id > :afterId))
+        ORDER BY conversation_id ASC, id ASC
+        LIMIT :limit
+        """,
+    )
+    suspend fun listMediaEntriesPageForBackup(
+        afterConversationId: String,
+        afterId: String,
+        limit: Int,
+    ): List<ConversationEntryEntity>
+
     @Query("SELECT * FROM conversation")
     suspend fun listAllConversations(): List<ConversationEntity>
 
@@ -232,5 +265,20 @@ interface ConversationDao {
         conversations.forEach { row -> deleteEntriesOf(row.id) }
         if (conversations.isNotEmpty()) upsertConversations(conversations)
         if (entries.isNotEmpty()) insertEntries(entries)
+    }
+
+    // WHY: same semantics as applyBackupTransaction, but batches stream in so a huge restore never holds every row in memory.
+    @Transaction
+    suspend fun applyBackupStreamingTransaction(
+        deleteIds: List<String>,
+        conversations: List<ConversationEntity>,
+        entryBatches: Flow<List<ConversationEntryEntity>>,
+    ) {
+        deleteIds.forEach { id -> deleteConversation(id) }
+        conversations.forEach { row -> deleteEntriesOf(row.id) }
+        if (conversations.isNotEmpty()) upsertConversations(conversations)
+        entryBatches.collect { batch ->
+            if (batch.isNotEmpty()) insertEntries(batch)
+        }
     }
 }

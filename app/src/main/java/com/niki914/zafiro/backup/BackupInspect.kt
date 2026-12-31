@@ -1,6 +1,5 @@
 package com.niki914.zafiro.backup
 
-import com.niki914.okia.message.Message
 import com.niki914.zafiro.api.util.tryOrNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
@@ -8,8 +7,12 @@ import kotlinx.serialization.json.intOrNull
 private const val SKILLS_PREFIX = "partitions/skills"
 private const val HOOKS_PREFIX = "partitions/hooks"
 
-internal fun inspectEntries(entries: Map<String, ByteArray>): InspectResult {
-    val manifestBytes = entries["manifest.json"] ?: return InspectResult.Rejected(RejectReason.MissingManifest)
+// WHY: inspect never reads conversations.json; counts/external come from the manifest, so picking a huge file stays cheap.
+internal fun inspectArchive(
+    names: List<String>,
+    readEntry: (String) -> ByteArray?,
+): InspectResult {
+    val manifestBytes = readEntry("manifest.json") ?: return InspectResult.Rejected(RejectReason.MissingManifest)
     val manifestText = manifestBytes.toString(Charsets.UTF_8)
     val root = parseObjectOrNull(manifestText) ?: return InspectResult.Rejected(RejectReason.MissingManifest)
     val version = (root["format_version"] as? JsonPrimitive)?.intOrNull
@@ -26,11 +29,10 @@ internal fun inspectEntries(entries: Map<String, ByteArray>): InspectResult {
     val texts = linkedMapOf<String, String>()
     val partitions = linkedMapOf<String, PartitionSummary>()
     BackupPartition.entries.forEach { partition ->
-        val summary = summaryOf(partition, entries, texts) ?: return@forEach
+        val summary = summaryOf(partition, names, readEntry, manifest, texts) ?: return@forEach
         partitions[partition.id] = summary
     }
-    val external = texts["conversations"]?.let { countExternal(it) } ?: 0
-    val blobs = entries.keys.filter { it.startsWith("blobs/") && !it.endsWith("/") }.sorted()
+    val blobs = names.filter { it.startsWith("blobs/") && !it.endsWith("/") }.sorted()
     return InspectResult.Ok(
         summary = BackupSummary(
             formatVersion = version,
@@ -38,31 +40,42 @@ internal fun inspectEntries(entries: Map<String, ByteArray>): InspectResult {
             createdAtMillis = manifest.createdAt,
             secrets = secrets,
             partitions = partitions,
-            externalAttachmentPaths = external,
-            ignoredPartitions = ignoredPartitions(entries.keys),
+            externalAttachmentPaths = manifest.externalAttachmentPaths,
+            ignoredPartitions = ignoredPartitions(names),
         ),
         texts = texts,
         blobNames = blobs,
     )
 }
 
+internal fun inspectEntries(entries: Map<String, ByteArray>): InspectResult =
+    inspectArchive(entries.keys.toList()) { entries[it] }
+
 private fun summaryOf(
     partition: BackupPartition,
-    entries: Map<String, ByteArray>,
+    names: List<String>,
+    readEntry: (String) -> ByteArray?,
+    manifest: ManifestDocument,
     texts: MutableMap<String, String>,
 ): PartitionSummary? {
     val shape = if (partition == BackupPartition.Hooks) {
-        if (entries.keys.none { it.startsWith("$HOOKS_PREFIX/") }) return null
-        val count = entries.keys.count { it.startsWith("$HOOKS_PREFIX/") && it.endsWith("/hook.json") }
+        if (names.none { it.startsWith("$HOOKS_PREFIX/") }) return null
+        val count = names.count { it.startsWith("$HOOKS_PREFIX/") && it.endsWith("/hook.json") }
         val state = if (count == 0) PartitionState.Empty else PartitionState.Items
         ListShape(state, count)
     } else if (partition == BackupPartition.Skills) {
-        if (entries.keys.none { it.startsWith("$SKILLS_PREFIX/") }) return null
-        val count = entries.keys.count { it.startsWith("$SKILLS_PREFIX/") && it.endsWith("/SKILL.md") }
+        if (names.none { it.startsWith("$SKILLS_PREFIX/") }) return null
+        val count = names.count { it.startsWith("$SKILLS_PREFIX/") && it.endsWith("/SKILL.md") }
         val state = if (count == 0) PartitionState.Empty else PartitionState.Items
         ListShape(state, count)
+    } else if (partition == BackupPartition.Conversations) {
+        if (partition.jsonName !in names && CONVERSATIONS_DB_ENTRY !in names) return null
+        val wire = manifest.partitions[partition.id]
+        val state = wire?.let { w -> PartitionState.entries.firstOrNull { it.wire == w.state } }
+            ?: PartitionState.Document
+        ListShape(state, wire?.count ?: 0)
     } else {
-        val bytes = entries[partition.jsonName] ?: return null
+        val bytes = readEntry(partition.jsonName) ?: return null
         val text = bytes.toString(Charsets.UTF_8)
         texts[partition.id] = text
         listShape(text, partition)
@@ -77,23 +90,12 @@ private fun summaryOf(
     )
 }
 
-private fun countExternal(conversationsJson: String): Int {
-    val document = tryOrNull {
-        backupJson.decodeFromString(ConversationDocument.serializer(), conversationsJson)
-    } ?: return 0
-    return document.entries.sumOf { entry ->
-        val message = tryOrNull {
-            backupJson.decodeFromJsonElement(Message.serializer(), entry.message)
-        } ?: return@sumOf 0
-        externalAttachmentCount(message)
-    }
-}
-
 private fun ignoredPartitions(names: Collection<String>): List<String> {
     val known = BackupPartition.entries.map { it.id }.toSet()
     val ignored = linkedSetOf<String>()
     names.forEach { name ->
         if (name == "manifest.json" || name.startsWith("blobs/")) return@forEach
+        if (name == CONVERSATIONS_DB_ENTRY || name == CONVERSATIONS_STATE_ENTRY) return@forEach
         if (!name.startsWith("partitions/")) {
             val top = name.substringBefore("/").ifBlank { name }
             if (top.isNotEmpty()) ignored += top

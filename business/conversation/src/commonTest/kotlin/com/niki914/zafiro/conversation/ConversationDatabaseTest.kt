@@ -129,6 +129,39 @@ class ConversationDatabaseTest {
         assertEquals(listOf("new-e1"), snapshot.entries.map { it.id })
     }
 
+    // WHY: keyset cursor prevents duplicate or skipped rows when new entries are inserted mid-backup.
+    @Test
+    fun backupEntryPageWalkCoversExistingRowsOnceDespiteInsertDuringWalk() = runTest {
+        dao.insertConversation(conversationEntity(id = "c1", rootId = "c1"))
+        dao.insertConversation(conversationEntity(id = "c2", rootId = "c2"))
+        dao.insertEntries(
+            listOf(
+                entryEntity(conversationId = "c1", id = "e1"),
+                entryEntity(conversationId = "c1", id = "e2"),
+                entryEntity(conversationId = "c2", id = "e1"),
+            ),
+        )
+
+        val seen = mutableListOf<String>()
+        var afterConversationId = ""
+        var afterId = ""
+        var firstPage = true
+        while (true) {
+            val page = dao.listEntriesPageForBackup(afterConversationId, afterId, limit = 2)
+            if (page.isEmpty()) break
+            if (firstPage) {
+                firstPage = false
+                dao.insertConversation(conversationEntity(id = "c0", rootId = "c0"))
+                dao.insertEntries(listOf(entryEntity(conversationId = "c0", id = "e0")))
+            }
+            seen += page.map { "${it.conversationId}/${it.id}" }
+            afterConversationId = page.last().conversationId
+            afterId = page.last().id
+        }
+
+        assertEquals(listOf("c1/e1", "c1/e2", "c2/e1"), seen)
+    }
+
     @Test
     fun migrationV2ToV4PreservesLegacyRowsAndBackfillsBranchColumns() = runTest {
         withMigratedV2TestDatabase(

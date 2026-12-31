@@ -19,3 +19,10 @@ fun createInMemoryConversationDatabase(): ConversationDatabase {
         .setDriver(BundledSQLiteDriver())
     return configureConversationDatabase(builder)
 }
+
+internal actual suspend fun applyConversationBackupNativeAttach(
+    database: ConversationDatabase,
+    sourceDbPath: String,
+    deleteIds: List<String>,
+    replaceSame: Boolean,
+): Boolean = applyConversationBackupAttachBundled(database, sourceDbPath, deleteIds, replaceSame)

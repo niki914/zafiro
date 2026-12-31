@@ -17,7 +17,11 @@ import java.io.File
 
 internal object BackupLiveSource {
 
-    suspend fun read(groups: Set<BackupGroup> = BackupGroup.entries.toSet()): BackupSnapshot = withContext(Dispatchers.IO) {
+    // WHY: includeEntries=false keeps conversation headers (small) but streams entries via conversationPager().
+    suspend fun read(
+        groups: Set<BackupGroup> = BackupGroup.entries.toSet(),
+        includeEntries: Boolean = true,
+    ): BackupSnapshot = withContext(Dispatchers.IO) {
         val context = XRepo.context()
         val includeConversations = BackupGroup.Conversations in groups
         val includeConfig = BackupGroup.Config in groups
@@ -29,8 +33,16 @@ internal object BackupLiveSource {
         val includeHooks = BackupGroup.Hooks in groups
 
         val (conversations, entries) = if (includeConversations) {
-            val table = requireService<ConversationRepository>().readConsistentForBackup()
-            table.conversations.map { it.toBackup() } to table.entries.map { it.toBackup() }
+            val repository = requireService<ConversationRepository>()
+            val headers = repository.backupConversations().map { it.toBackup() }
+            val rows = if (includeEntries) {
+                val collected = mutableListOf<EntryBackup>()
+                PageWalker(repository).forEachPage { page -> collected += page }
+                collected
+            } else {
+                emptyList()
+            }
+            headers to rows
         } else {
             emptyList<ConversationBackup>() to emptyList<EntryBackup>()
         }
@@ -59,6 +71,26 @@ internal object BackupLiveSource {
             pyInstallApkDir = File(context.filesDir, "downloads/py_install_apk").absolutePath,
             pyDownloadFileDir = File(context.filesDir, "downloads/py_download_file").absolutePath,
         )
+    }
+
+    fun conversationPager(): ConversationPager = PageWalker(requireService<ConversationRepository>())
+
+    private class PageWalker(private val repository: ConversationRepository) : ConversationPager {
+        override suspend fun conversations(): List<ConversationBackup> =
+            repository.backupConversations().map { it.toBackup() }
+
+        override suspend fun forEachPage(block: suspend (List<EntryBackup>) -> Unit) {
+            var afterConversationId = ""
+            var afterId = ""
+            while (true) {
+                val page = repository.backupEntryPage(afterConversationId, afterId, PAGE_SIZE)
+                if (page.isEmpty()) return
+                block(page.map { it.toBackup() })
+                val last = page.last()
+                afterConversationId = last.conversationId
+                afterId = last.id
+            }
+        }
     }
 
     private suspend fun readJsonIf(include: Boolean, id: String): String =
@@ -140,6 +172,7 @@ internal object BackupLiveSource {
     }
 }
 
+private const val PAGE_SIZE = 256
 private const val IMAGE_CACHE_DIR = "image_cache"
 private const val SKILL_ASSET_DIR = "skills"
 private const val STATUS_FILE = "status.json"
