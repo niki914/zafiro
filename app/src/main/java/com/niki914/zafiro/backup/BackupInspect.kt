@@ -69,7 +69,7 @@ private fun summaryOf(
         val state = if (count == 0) PartitionState.Empty else PartitionState.Items
         ListShape(state, count)
     } else if (partition == BackupPartition.Conversations) {
-        if (partition.jsonName !in names) return null
+        if (partition.jsonName !in names && CONVERSATIONS_DB_ENTRY !in names) return null
         val wire = manifest.partitions[partition.id]
         val state = wire?.let { w -> PartitionState.entries.firstOrNull { it.wire == w.state } }
             ?: PartitionState.Document
@@ -95,6 +95,7 @@ private fun ignoredPartitions(names: Collection<String>): List<String> {
     val ignored = linkedSetOf<String>()
     names.forEach { name ->
         if (name == "manifest.json" || name.startsWith("blobs/")) return@forEach
+        if (name == CONVERSATIONS_DB_ENTRY || name == CONVERSATIONS_STATE_ENTRY) return@forEach
         if (!name.startsWith("partitions/")) {
             val top = name.substringBefore("/").ifBlank { name }
             if (top.isNotEmpty()) ignored += top

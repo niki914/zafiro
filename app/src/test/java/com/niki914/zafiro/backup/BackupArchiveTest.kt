@@ -196,7 +196,7 @@ class BackupArchiveTest {
     @Test
     fun newerFormatIsRejected() {
         val file = rawZip(
-            mapOf("manifest.json" to """{"format_version":2,"secrets":{"mode":"later"}}"""),
+            mapOf("manifest.json" to """{"format_version":${FORMAT_VERSION + 1},"secrets":{"mode":"later"}}"""),
         )
 
         val result = BackupExporter.inspect(file)

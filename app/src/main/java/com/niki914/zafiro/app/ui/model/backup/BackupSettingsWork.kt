@@ -12,7 +12,9 @@ import com.niki914.zafiro.backup.BackupLiveSource
 import com.niki914.zafiro.backup.BackupRequest
 import com.niki914.zafiro.backup.BackupStrategy
 import com.niki914.zafiro.backup.InspectResult
+import com.niki914.zafiro.backup.LiveConversationDbExporter
 import com.niki914.zafiro.repo.XRepo
+import com.niki914.zafiro.service.requireService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -61,18 +63,21 @@ internal object LiveBackupSettingsWork : BackupSettingsWork {
         val snapshot = BackupLiveSource.read(groups, includeEntries = false)
         if (isCancelled()) return@withContext ExportPrep.Cancelled
         val context = XRepo.context()
+        val dbExporter = LiveConversationDbExporter(context, requireService())
         val file = File(context.cacheDir, "backup-export-${System.nanoTime()}.zafiro")
         val written = runCatchingCancellable {
             BackupExporter.exportStreaming(
-                BackupRequest(
+                request = BackupRequest(
                     groups = groups,
                     includeSecrets = includeSecrets,
                     createdAtMillis = System.currentTimeMillis(),
                     appVersion = BuildConfig.VERSION_NAME,
                 ),
-                snapshot,
-                BackupLiveSource.conversationPager(),
-                file,
+                snapshot = snapshot,
+                pager = null,
+                output = file,
+                dbExporter = dbExporter,
+                scratchDir = context.cacheDir,
             )
         }
         val error = written.exceptionOrNull()

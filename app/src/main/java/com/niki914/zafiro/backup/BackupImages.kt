@@ -27,10 +27,17 @@ internal class BlobCollector(private val writeBlob: suspend (String, ByteArray) 
     }
 }
 
+// WHY: ContentBlock.Image always serializes non-default mimeType; skipping non-matching rows avoids decoding >99% of messages.
+internal fun mightHaveImage(raw: String): Boolean = raw.contains("\"mimeType\"")
+
+internal fun mightHaveMediaOrAttachments(raw: String): Boolean =
+    mightHaveImage(raw) || raw.contains("<zfr-files")
+
 internal fun rewriteEntryMessageJson(
     raw: String,
     pathToRef: Map<String, String>,
 ): String {
+    if (!mightHaveImage(raw)) return raw
     val message = tryOrNull { backupJson.decodeFromString(Message.serializer(), raw) }
         ?: return fallbackMessageJson(raw, pathToRef)
     if (imagePaths(message).isEmpty()) return raw

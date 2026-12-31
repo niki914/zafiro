@@ -15,12 +15,14 @@ internal object BackupExporter {
         runBlocking { exportStreaming(request, snapshot, pager = null, output) }
     }
 
-    // WHY: streams page by page into the zip; the archive (and its JSON) never exists whole in memory.
+    // WHY: streams conversations.db (live DB) or paged JSON (in-memory tests) straight to the zip without holding the table in RAM.
     suspend fun exportStreaming(
         request: BackupRequest,
         snapshot: BackupSnapshot,
         pager: ConversationPager?,
         output: File,
+        dbExporter: ConversationDbExporter? = null,
+        scratchDir: File? = null,
     ) {
         val source = pager ?: SnapshotPager(snapshot)
         val secrets = if (request.includeSecrets) SecretsMode.Included else SecretsMode.Stripped
@@ -29,53 +31,85 @@ internal object BackupExporter {
 
         StreamingZipWriter(output).use { zip ->
             if (BackupGroup.Conversations in request.groups) {
-                val conversations = source.conversations()
-                // WHY: ZipOutputStream allows only one open entry at a time, so blobs must be written before conversations.json.
-                val blobs = BlobCollector { ref, bytes -> zip.bytesEntry(ref, bytes) }
-                source.forEachPage { page ->
-                    page.forEach { entry ->
-                        val message = tryOrNull {
-                            backupJson.decodeFromString(Message.serializer(), entry.messageJson)
-                        }
-                        if (message != null) {
-                            externalPaths += externalAttachmentCount(message)
-                            imagePaths(message).forEach { blobs.remember(it, snapshot.readImage) }
+                if (dbExporter != null) {
+                    val blobs = BlobCollector { ref, bytes -> zip.bytesEntry(ref, bytes) }
+                    dbExporter.forEachMediaPage { page ->
+                        page.forEach { entry ->
+                            if (!mightHaveMediaOrAttachments(entry.messageJson)) return@forEach
+                            val message = tryOrNull {
+                                backupJson.decodeFromString(Message.serializer(), entry.messageJson)
+                            }
+                            if (message != null) {
+                                externalPaths += externalAttachmentCount(message)
+                                imagePaths(message).forEach { blobs.remember(it, snapshot.readImage) }
+                            }
                         }
                     }
-                }
-                zip.entry(BackupPartition.Conversations.jsonName) { out ->
-                    val writer = BufferedWriter(OutputStreamWriter(out, Charsets.UTF_8))
-                    writer.write("""{"conversations":[""")
-                    conversations.forEachIndexed { index, row ->
-                        if (index > 0) writer.write(",")
-                        writer.write(backupJson.encodeToString(ConversationWire.serializer(), row.toWire()))
+                    val tempRoot = scratchDir ?: output.parentFile ?: File(".")
+                    val tempDb = File(tempRoot, "export-${System.nanoTime()}.db")
+                    try {
+                        dbExporter.exportSnapshotTo(tempDb)
+                        rewriteExportedDbImages(tempDb, blobs.pathToRef)
+                        zip.fileEntry(CONVERSATIONS_DB_ENTRY, tempDb)
+                    } finally {
+                        deleteSqliteFiles(tempDb)
                     }
-                    writer.write("""],"entries":[""")
-                    var first = true
+                    zip.bytesEntry(CONVERSATIONS_STATE_ENTRY, conversationStateJson(snapshot.appStateJson).toByteArray())
+                    val count = dbExporter.conversationCount()
+                    shapes[BackupPartition.Conversations] = ListShape(
+                        if (count == 0) PartitionState.Empty else PartitionState.Items,
+                        count,
+                    )
+                } else {
+                    val conversations = source.conversations()
+                    // WHY: ZipOutputStream allows only one open entry at a time, so blobs must be written before conversations.json.
+                    val blobs = BlobCollector { ref, bytes -> zip.bytesEntry(ref, bytes) }
                     source.forEachPage { page ->
                         page.forEach { entry ->
-                            val messageJson = rewriteEntryMessageJson(entry.messageJson, blobs.pathToRef)
-                            if (!first) writer.write(",")
-                            first = false
-                            writer.write(entryHeader(entry))
-                            writer.write(messageJson)
-                            writer.write("}")
+                            if (!mightHaveMediaOrAttachments(entry.messageJson)) return@forEach
+                            val message = tryOrNull {
+                                backupJson.decodeFromString(Message.serializer(), entry.messageJson)
+                            }
+                            if (message != null) {
+                                externalPaths += externalAttachmentCount(message)
+                                imagePaths(message).forEach { blobs.remember(it, snapshot.readImage) }
+                            }
                         }
                     }
-                    writer.write("]")
-                    writer.write(",\"last_opened_conversation_id\":")
-                    writer.write(JsonPrimitive(appStateText(snapshot.appStateJson, "last_opened_conversation_id")).toString())
-                    writer.write(",\"draft_text\":")
-                    writer.write(JsonPrimitive(appStateText(snapshot.appStateJson, "draft_text")).toString())
-                    writer.write(",\"pinned_conversations\":")
-                    writer.write(appStateElement(snapshot.appStateJson, "pinned_conversations").toString())
-                    writer.write("}")
-                    writer.flush()
+                    zip.entry(BackupPartition.Conversations.jsonName) { out ->
+                        val writer = BufferedWriter(OutputStreamWriter(out, Charsets.UTF_8))
+                        writer.write("""{"conversations":[""")
+                        conversations.forEachIndexed { index, row ->
+                            if (index > 0) writer.write(",")
+                            writer.write(backupJson.encodeToString(ConversationWire.serializer(), row.toWire()))
+                        }
+                        writer.write("""],"entries":[""")
+                        var first = true
+                        source.forEachPage { page ->
+                            page.forEach { entry ->
+                                val messageJson = rewriteEntryMessageJson(entry.messageJson, blobs.pathToRef)
+                                if (!first) writer.write(",")
+                                first = false
+                                writer.write(entryHeader(entry))
+                                writer.write(messageJson)
+                                writer.write("}")
+                            }
+                        }
+                        writer.write("]")
+                        writer.write(",\"last_opened_conversation_id\":")
+                        writer.write(JsonPrimitive(appStateText(snapshot.appStateJson, "last_opened_conversation_id")).toString())
+                        writer.write(",\"draft_text\":")
+                        writer.write(JsonPrimitive(appStateText(snapshot.appStateJson, "draft_text")).toString())
+                        writer.write(",\"pinned_conversations\":")
+                        writer.write(appStateElement(snapshot.appStateJson, "pinned_conversations").toString())
+                        writer.write("}")
+                        writer.flush()
+                    }
+                    shapes[BackupPartition.Conversations] = ListShape(
+                        if (conversations.isEmpty()) PartitionState.Empty else PartitionState.Items,
+                        conversations.size,
+                    )
                 }
-                shapes[BackupPartition.Conversations] = ListShape(
-                    if (conversations.isEmpty()) PartitionState.Empty else PartitionState.Items,
-                    conversations.size,
-                )
                 zip.bytesEntry(BackupPartition.Memory.jsonName, snapshot.memoryJson.toByteArray())
                 shapes[BackupPartition.Memory] = listShape(snapshot.memoryJson, BackupPartition.Memory)
             }

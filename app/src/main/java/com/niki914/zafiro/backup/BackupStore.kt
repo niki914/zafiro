@@ -53,6 +53,21 @@ internal interface BackupStore {
         }
         writeConversations(conversations, collected, deleteIds, appStateJson(), images)
     }
+    fun contextForDb(): Context? = null
+    suspend fun writeConversationsFromDb(
+        conversations: List<ConversationBackup>,
+        deleteIds: List<String>,
+        appStateJson: String,
+        streamEntries: (
+            emit: (
+                conversationId: String,
+                id: String,
+                parentId: String?,
+                timestamp: Long,
+                messageJson: String,
+            ) -> Unit,
+        ) -> Unit,
+    ): Unit = error("db import unsupported")
     fun imageDir(): File
     fun scratchDir(): File
     suspend fun writeDocument(partition: BackupPartition, json: String)
@@ -158,6 +173,8 @@ internal class LiveBackupStore(
     override suspend fun readLight(groups: Set<BackupGroup>): BackupSnapshot =
         BackupLiveSource.read(groups, includeEntries = false)
 
+    override fun contextForDb(): Context = context
+
     override suspend fun writeSnapshotFile(
         groups: Set<BackupGroup>,
         nowMillis: Long,
@@ -167,9 +184,33 @@ internal class LiveBackupStore(
         BackupExporter.exportStreaming(
             BackupRequest(groups = groups, includeSecrets = true, createdAtMillis = nowMillis),
             snapshot,
-            BackupLiveSource.conversationPager(),
-            file,
+            pager = null,
+            output = file,
+            dbExporter = LiveConversationDbExporter(context, requireService()),
+            scratchDir = scratchDir(),
         )
+    }
+
+    override suspend fun writeConversationsFromDb(
+        conversations: List<ConversationBackup>,
+        deleteIds: List<String>,
+        appStateJson: String,
+        streamEntries: (
+            emit: (
+                conversationId: String,
+                id: String,
+                parentId: String?,
+                timestamp: Long,
+                messageJson: String,
+            ) -> Unit,
+        ) -> Unit,
+    ) {
+        requireService<ConversationRepository>().applyBackupPrepared(
+            deleteIds = deleteIds,
+            conversations = conversations.map { it.toEntity() },
+            streamEntries = streamEntries,
+        )
+        XRepo.writeJson(StoreDescriptorRegistry.APP_STATE_ID, appStateJson)
     }
 
     override suspend fun writeConversationsStreaming(

@@ -399,6 +399,31 @@ class ConversationRepository(
         limit: Int,
     ): List<ConversationEntryEntity> = dao.listEntriesPageForBackup(afterConversationId, afterId, limit)
 
+    suspend fun backupMediaEntryPage(
+        afterConversationId: String,
+        afterId: String,
+        limit: Int,
+    ): List<ConversationEntryEntity> = dao.listMediaEntriesPageForBackup(afterConversationId, afterId, limit)
+
+    suspend fun exportDatabaseSnapshot(targetPath: String) =
+        exportConversationDatabaseSnapshot(database, targetPath)
+
+    suspend fun checkpointWal() = checkpointConversationWal(database)
+
+    suspend fun applyBackupPrepared(
+        deleteIds: List<String>,
+        conversations: List<ConversationEntity>,
+        streamEntries: (
+            emit: (
+                conversationId: String,
+                id: String,
+                parentId: String?,
+                timestamp: Long,
+                messageJson: String,
+            ) -> Unit,
+        ) -> Unit,
+    ) = applyConversationBackupPrepared(database, deleteIds, conversations, streamEntries)
+
     suspend fun applyBackupStreaming(
         deleteIds: List<String>,
         conversations: List<ConversationEntity>,

@@ -217,6 +217,23 @@ interface ConversationDao {
         limit: Int,
     ): List<ConversationEntryEntity>
 
+    // WHY: pre-filter in SQLite native C so export Pass 1 only decodes rows that can hold images or <zfr-files>.
+    @Query(
+        """
+        SELECT * FROM conversation_entry
+        WHERE (message_json LIKE '%"mimeType"%' OR message_json LIKE '%<zfr-files%')
+          AND (conversation_id > :afterConversationId
+               OR (conversation_id = :afterConversationId AND id > :afterId))
+        ORDER BY conversation_id ASC, id ASC
+        LIMIT :limit
+        """,
+    )
+    suspend fun listMediaEntriesPageForBackup(
+        afterConversationId: String,
+        afterId: String,
+        limit: Int,
+    ): List<ConversationEntryEntity>
+
     @Query("SELECT * FROM conversation")
     suspend fun listAllConversations(): List<ConversationEntity>
 

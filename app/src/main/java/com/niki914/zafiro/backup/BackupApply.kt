@@ -365,6 +365,10 @@ private suspend fun applyOnePartition(
     restore: Boolean,
 ): Pair<PartitionChangeCounts, BackupSnapshot> {
     if (partition == BackupPartition.Conversations) {
+        val dbContext = store.contextForDb()
+        if (dbContext != null && zip.hasEntry(CONVERSATIONS_DB_ENTRY)) {
+            return applyConversationsFromDb(dbContext, store, zip, local, strategy, restore)
+        }
         return applyConversationsStreaming(store, zip, local, strategy, restore)
     }
     val entries = partitionEntries(zip, partition)
