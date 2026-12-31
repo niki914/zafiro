@@ -442,8 +442,6 @@
     <string name="update_dialog_text">v%1$s 已發佈，建議升級</string>
     <string name="update_dialog_confirm">前往更新</string>
     <string name="update_dialog_cancel">稍後</string>
-    <string name="conversation_fork_title">Fork · %1$s</string>
-    <string name="conversation_rewind_title">Rewind · %1$s</string>
     <!-- Tool display names -->
     <string name="ui_tool_display_shell">Shell</string>
     <string name="ui_tool_display_ssh">SSH</string>

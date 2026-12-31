@@ -18,8 +18,8 @@ import com.niki914.okia.tooling.ToolExposure
 import com.niki914.okia.tooling.ToolKind
 import com.niki914.okia.transport.HttpTimeouts
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.Test
 
 class RealAgentLoopExposureTest {
 

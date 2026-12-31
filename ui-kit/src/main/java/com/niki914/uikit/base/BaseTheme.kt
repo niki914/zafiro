@@ -67,19 +67,6 @@ fun resolveThemeColorScheme(
 // WHY: single source of truth for app dark mode; read this instead of isSystemInDarkTheme.
 val LocalAppDarkTheme = staticCompositionLocalOf { false }
 
-enum class ThemeStyle(val storageKey: String) {
-    LiquidGlass("liquid"),
-    Material3("md3"),
-    Material3Expressive("md3e");
-
-    companion object {
-        fun default(): ThemeStyle = Material3Expressive
-
-        fun fromStorageKey(value: String?): ThemeStyle =
-            entries.firstOrNull { it.storageKey == value } ?: default()
-    }
-}
-
 val LocalThemeStyle = staticCompositionLocalOf { ThemeStyle.default() }
 
 @Composable

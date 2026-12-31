@@ -31,9 +31,27 @@ def get_repo_root(cwd: str | Path | None = None) -> str:
 
 DEFAULT_EXCLUDE_PREFIXES = (
     "libs/libterm/",
-    "libs/logging/",
     "libs/shizuku/",
 )
+
+
+def path_in_scope(
+    path: str,
+    scope: list[str] | tuple[str, ...] | None,
+    allow_ancestor: bool = False,
+) -> bool:
+    if not scope:
+        return True
+    normalized = path.replace("\\", "/").rstrip("/")
+    for raw in scope:
+        entry = raw.replace("\\", "/").rstrip("/")
+        if not entry:
+            continue
+        if normalized == entry or normalized.startswith(f"{entry}/"):
+            return True
+        if allow_ancestor and entry.startswith(f"{normalized}/"):
+            return True
+    return False
 
 
 def _matches_path(
@@ -124,7 +142,7 @@ def get_untracked_files(
             continue
         if not _matches_path(p, target_suffix, exclude_prefixes, path_filter):
             continue
-        if scope and not any(p.startswith(s) for s in scope):
+        if not path_in_scope(p, scope):
             continue
         paths.append(p)
     return paths
@@ -208,7 +226,7 @@ def get_all_tracked_files(
             continue
         if not _matches_path(p, target_suffix, exclude_prefixes, path_filter):
             continue
-        if scope and not any(p.startswith(s) for s in scope):
+        if not path_in_scope(p, scope):
             continue
         paths.append(p)
     return paths

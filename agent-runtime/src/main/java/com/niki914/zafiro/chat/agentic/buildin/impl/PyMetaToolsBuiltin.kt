@@ -2,8 +2,8 @@ package com.niki914.zafiro.chat.agentic.buildin.impl
 
 import com.niki914.logging.Logger
 import com.niki914.zafiro.chat.agentic.ToolExecutionPreflight
+import com.niki914.zafiro.chat.AndroidBuiltinTools
 import com.niki914.zafiro.chat.agentic.buildin.BuiltinTool
-import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolRegistry
 import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolRequest
 import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolResult
 import com.niki914.zafiro.chat.agentic.python.CustomPyToolHarness
@@ -320,9 +320,9 @@ Store the result of a run by printing from main; stdout is returned.
         }
     }
 
-    // WHY: resolve lazily to avoid circular initialization between BuiltinToolRegistry.default() and PyMetaToolsBuiltin().
+    // WHY: resolve lazily to avoid circular initialization between AndroidBuiltinTools.all() and PyMetaToolsBuiltin().
     private fun effectiveReservedNames(): Set<String> {
-        return reservedNames ?: BuiltinToolRegistry.default().all().map { it.name }.toSet()
+        return reservedNames ?: AndroidBuiltinTools.all().map { it.name }.toSet()
     }
 
     private fun invalidArguments(message: String): BuiltinToolResult = BuiltinToolResult.failure(

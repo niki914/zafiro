@@ -3,6 +3,7 @@ package com.niki914.zafiro.mcp.service
 import android.util.Base64
 import com.niki914.logging.Logger
 import com.niki914.zafiro.api.util.runCatchingCancellable
+import com.niki914.zafiro.chat.AndroidBuiltinTools
 import com.niki914.zafiro.chat.LocalTool
 import com.niki914.zafiro.chat.agentic.AgentTenantContext
 import com.niki914.zafiro.chat.agentic.buildin.BuiltinTool
@@ -35,7 +36,7 @@ import kotlinx.serialization.json.contentOrNull
 import java.io.File
 
 class McpToolAdapter(
-    private val builtinRegistry: BuiltinToolRegistry = BuiltinToolRegistry.default(),
+    private val builtinRegistry: BuiltinToolRegistry = AndroidBuiltinTools.registry(),
     private val tenantId: String = "mcp-host",
     private val customPyToolExecutor: CustomPyToolExecutor = CustomPyToolExecutor(),
 ) {

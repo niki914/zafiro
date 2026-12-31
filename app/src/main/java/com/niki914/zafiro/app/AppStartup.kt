@@ -4,7 +4,7 @@ import android.app.Application
 import com.niki914.logging.Logger
 import com.niki914.zafiro.api.McpService
 import com.niki914.zafiro.api.util.runCatchingCancellable
-import com.niki914.zafiro.app.conversation.ConversationRepo
+import com.niki914.zafiro.conversation.ConversationRepository
 import com.niki914.zafiro.app.notification.ResidentNotificationManager
 import com.niki914.zafiro.app.notification.TurnNotificationManager
 import com.niki914.zafiro.app.overlay.FloatingBallOverlayManager
@@ -62,8 +62,9 @@ internal object AppStartup {
         }
         ioScope.launch(Dispatchers.IO) {
             delay(2_000L.milliseconds)
+            val conversationRepository = requireService<ConversationRepository>()
             runCatchingCancellable {
-                ConversationRepo.cleanAllOrphanImages()
+                conversationRepository.cleanAllOrphanImages()
             }
         }
     }

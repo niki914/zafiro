@@ -12,6 +12,7 @@ import com.niki914.zafiro.app.ui.settings.form.buildFormSpec
 import com.niki914.zafiro.repo.AvailableModelItem
 import com.niki914.zafiro.repo.AvailableModelSource
 import com.niki914.zafiro.repo.CloudModelFacts
+import com.niki914.zafiro.repo.EndpointInference
 import com.niki914.zafiro.repo.LlmConfigSanitizer
 import com.niki914.zafiro.repo.LlmConfigsDocument
 import com.niki914.zafiro.repo.ModelCatalog

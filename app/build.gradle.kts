@@ -2,13 +2,8 @@ import java.util.Properties
 
 plugins {
     id("com.android.application") version "9.1.1"
-    id("org.jetbrains.kotlin.plugin.compose") version "2.2.0"
-    id("org.jetbrains.kotlin.plugin.serialization") version "2.2.0"
-    id("com.google.devtools.ksp")
-}
-
-ksp {
-    arg("room.schemaLocation", "$projectDir/schemas")
+    id("org.jetbrains.kotlin.plugin.compose") version "2.4.21"
+    id("org.jetbrains.kotlin.plugin.serialization") version "2.4.21"
 }
 
 android {
@@ -107,6 +102,7 @@ dependencies {
     implementation(project(":accessibility"))
     implementation(project(":business:screen"))
     implementation(project(":business:api"))
+    implementation(project(":business:conversation"))
     implementation(project(":business:screen"))
     implementation(project(":business:agent"))
     implementation(project(":remote-view"))
@@ -115,15 +111,11 @@ dependencies {
     implementation(project(":libs:okia"))
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
-    implementation("androidx.room:room-runtime:2.7.2")
-    implementation("androidx.room:room-ktx:2.7.2")
-    ksp("androidx.room:room-compiler:2.7.2")
-
     compileOnly("de.robv.android.xposed:api:82")
 
     implementation("com.mikepenz:multiplatform-markdown-renderer-m3:0.41.0")
 
-    // WHY: pinned to the Kotlin 2.1 compatibility variant because 1.7.0+ requires Kotlin 2.4 while Zafiro uses 2.2.0.
+    // WHY: kept on 1.6.3-kt2.1.0 for now; upgrading to 1.7.0+ is deferred to a separate dependency PR.
     implementation("io.github.huarangmeng:latex-renderer:1.6.3-kt2.1.0")
     implementation("io.github.huarangmeng:latex-fonts-katex:1.6.3-kt2.1.0")
     implementation("com.google.android.material:material:1.12.0")

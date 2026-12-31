@@ -5,7 +5,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
-from core.git import DEFAULT_EXCLUDE_PREFIXES
+from core.git import DEFAULT_EXCLUDE_PREFIXES, path_in_scope
 from core.models import Category, CheckResult, Finding, Rule, Severity
 
 DIR_FILE_COUNT_RULE = Rule(
@@ -39,15 +39,18 @@ DIR_RULES: tuple[Rule, ...] = (
 )
 DIR_RULE_NAMES: frozenset[str] = frozenset(r.name for r in DIR_RULES)
 
-SOURCE_SUFFIXES = (".kt",)
+SOURCE_SUFFIXES = (".kt", ".swift")
 CODEGEN_NAME_PATTERNS = re.compile(
     r"(?:Binding|Directions|_Impl|\.generated|__generated__|_pb2|\.pb)\.kt$"
-    r"|^BuildConfig\.kt$|^R\.kt$",
+    r"|^BuildConfig\.kt$|^R\.kt$"
+    r"|(?:\.generated|__generated__|\.pb)\.swift$",
     re.IGNORECASE,
 )
 ANDROID_SRC_ROOT_RE = re.compile(
     r"^((?:business|libs)/[^/]+|[^/]+)/src/(main|test|androidTest)/(kotlin|java)/(.+)$"
 )
+APPLE_SRC_ROOT_RE = re.compile(r"^(appleApp/Zafiro)/(.+)$")
+EXCLUDED_SEGMENTS = ("/build/", "/.gradle/", "/DerivedData/", "/SourcePackages/", "/.swiftpm/")
 BASE_PKG_PREFIX_RE = re.compile(r"^com/niki914/[^/]+")
 
 DEFAULT_DIR_LIMIT = 12
@@ -62,6 +65,7 @@ class SourceLocation:
     dir_path: str
     dir_limit: int = DEFAULT_DIR_LIMIT
     module_limit: int = DEFAULT_MODULE_LIMIT
+    check_module_limit: bool = True
 
 
 def is_source_file(
@@ -69,7 +73,7 @@ def is_source_file(
     exclude_prefixes: tuple[str, ...] = DEFAULT_EXCLUDE_PREFIXES,
 ) -> bool:
     normalized = path.replace("\\", "/")
-    if "/build/" in f"/{normalized}" or "/.gradle/" in f"/{normalized}":
+    if any(seg in f"/{normalized}" for seg in EXCLUDED_SEGMENTS):
         return False
     if any(normalized.startswith(prefix) for prefix in exclude_prefixes):
         return False
@@ -87,8 +91,19 @@ def classify_source_location(
     if not is_source_file(normalized, exclude_prefixes):
         return None
 
+    apple_match = APPLE_SRC_ROOT_RE.match(normalized)
+    if apple_match and normalized.endswith(".swift"):
+        apple_root = apple_match.group(1)
+        dir_path = str(Path(normalized).parent).replace("\\", "/")
+        return SourceLocation(
+            module_root=apple_root,
+            logical_root=apple_root,
+            dir_path=dir_path,
+            check_module_limit=False,
+        )
+
     match = ANDROID_SRC_ROOT_RE.match(normalized)
-    if not match:
+    if not match or not normalized.endswith(".kt"):
         return None
 
     module_name, src_set, lang_dir, rel_path = match.groups()
@@ -146,16 +161,16 @@ def check_directory_layout(
             continue
         dir_files[loc.dir_path].append(normalized)
         dir_meta[loc.dir_path] = loc
-        module_files[loc.module_root].append(normalized)
-        module_limit_map[loc.module_root] = loc.module_limit
+        if loc.check_module_limit:
+            module_files[loc.module_root].append(normalized)
+            module_limit_map[loc.module_root] = loc.module_limit
         if added_paths is not None and normalized in added_paths:
             touched_dirs.add(loc.dir_path)
-            touched_modules.add(loc.module_root)
+            if loc.check_module_limit:
+                touched_modules.add(loc.module_root)
 
     def in_scope(path: str) -> bool:
-        if not scope:
-            return True
-        return any(path.startswith(s) or s.startswith(f"{path}/") for s in scope)
+        return path_in_scope(path, scope, allow_ancestor=True)
 
     findings: list[Finding] = []
 

@@ -28,7 +28,12 @@ from checks.strings_rules import (
 from core.git import parse_name_status
 
 
-STRING_RULE_NAMES = ("strings-alignment", "verbose-ui", "language-ui-registration")
+STRING_RULE_NAMES = (
+    "strings-alignment",
+    "verbose-ui",
+    "language-ui-registration",
+    "apple-strings-alignment",
+)
 
 
 def check_single_res_dir(

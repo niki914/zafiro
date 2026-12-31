@@ -20,7 +20,7 @@ import com.niki914.okia.protocol.RequestSnapshot
 import com.niki914.okia.tooling.DefaultToolRegistry
 import com.niki914.okia.tooling.ToolRegistry
 import com.niki914.okia.transport.HttpTimeouts
-import com.niki914.okia.transport.OkHttpEngine
+import com.niki914.okia.transport.createDefaultHttpEngine
 import com.niki914.okia.util.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -76,8 +76,8 @@ internal class RealOkia(
     // WHY: mutated only inside the active turn coroutine; cleared on commit before appearing in history.
     private var live: AssistantMessage? = null
 
-    // WHY: OkHttpEngine relies on idle connection pool eviction with no explicit close; proxy updates apply per request in buildLoopRequest.
-    private val defaultEngine by lazy { OkHttpEngine(proxyUrl = config.proxy) }
+    // WHY: default engine lives for the Okia instance; proxy updates apply per request in buildLoopRequest.
+    private val defaultEngine by lazy { createDefaultHttpEngine(proxyUrl = config.proxy) }
 
     private val defaultRegistry = DefaultToolRegistry()
 

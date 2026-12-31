@@ -7,7 +7,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from core.ignore import extract_file_ignores, is_rule_ignored, split_rules
+from core.ignore import (
+    IGNORE_DIRECTIVE,
+    extract_file_ignores,
+    extract_line_ignores,
+    is_rule_ignored,
+)
 from core.models import Category, CheckResult, Finding, Rule, Severity
 
 STRINGS_PATTERN = re.compile(r"^(.*?/res)/values([^/]*)/strings\.xml$")
@@ -26,8 +31,8 @@ KNOWN_LOCALES = (
 )
 
 RE_ALLOWED_PARENS = re.compile(
-    r"\(\s*%\d*\$?[a-zA-Z]\s*\)"
-    r"|（\s*%\d*\$?[a-zA-Z]\s*）"
+    r"\(\s*%\d*\$?(?:\.\d+)?(?:hh|ll|h|l|q|j|z|t|L)?[@a-zA-Z]\s*\)"
+    r"|（\s*%\d*\$?(?:\.\d+)?(?:hh|ll|h|l|q|j|z|t|L)?[@a-zA-Z]\s*）"
     r"|\b[a-zA-Z_][a-zA-Z0-9_]*\([^)]*\)"
 )
 
@@ -55,6 +60,35 @@ LANGUAGE_UI_RULE = Rule(
     hint="请在 ThemeSettingsContent.kt 的 languageOptions() 中注册新增语言，或使用 <!-- githooks:ignore-file language-ui-registration --> 放行",
 )
 
+APPLE_STRINGS_ALIGNMENT_RULE = Rule(
+    name="apple-strings-alignment",
+    category=Category.I18N,
+    severity=Severity.BLOCK,
+    description="Apple .lproj/*.strings 存在语法错误、重复键、缺失基准/语种键、多余键、空译文或格式占位符不一致",
+    hint="修复 .strings 语法与重复键，以 en.lproj 为基准补齐/清理键集合并保持 printf 格式占位符一致",
+)
+
+APPLE_STRINGS_VERBOSE_HINT = (
+    "建议去掉多余解释括号；分号精简为短句或改用换行；确实需要时加 // githooks:ignore verbose-ui 放行"
+)
+
+APPLE_STRINGS_ANCHOR_LOCALE = "en"
+APPLE_STRINGS_PATTERN = re.compile(r"^(?:(.*)/)?([^/]+)\.lproj/([^/]+\.strings)$")
+APPLE_STRINGS_EXCLUDE_SEGMENTS = (
+    "/build/",
+    "/DerivedData/",
+    "/SourcePackages/",
+    "/.swiftpm/",
+    "/.git/",
+)
+
+PRINTF_SPEC_RE = re.compile(
+    r"%%"
+    r"|%(?:(?P<pos>\d+)\$)?[-+#0]*(?:\d+|\*)?(?P<prec>\.(?:\d+|\*))?"
+    r"(?P<len>hh|ll|h|l|q|j|z|t|L)?"
+    r"(?P<conv>[@dDiIuUxXoOfFeEgGaAcCsSp])"
+)
+
 
 @dataclass(frozen=True)
 class VerboseUiWarning:
@@ -62,6 +96,24 @@ class VerboseUiWarning:
     key: str
     text: str
     reasons: tuple[str, ...]
+    lineno: int | None = None
+
+
+@dataclass(frozen=True)
+class AppleStringEntry:
+    key: str
+    value: str
+    lineno: int
+    value_lineno: int
+    end_lineno: int
+
+
+@dataclass(frozen=True)
+class ParsedAppleStrings:
+    entries: tuple[AppleStringEntry, ...]
+    by_key: dict[str, AppleStringEntry]
+    duplicates: tuple[tuple[str, int], ...]
+    errors: tuple[tuple[int, str], ...]
 
 
 @dataclass(frozen=True)
@@ -149,6 +201,17 @@ def is_key_ignored(raw_content: str, key: str) -> bool:
     return re.search(pattern, raw_content, re.DOTALL) is not None
 
 
+def _find_verbose_ui_reasons(text: str) -> tuple[str, ...]:
+    reasons: list[str] = []
+    if "；" in text or ";" in text:
+        reasons.append("分号")
+
+    stripped = RE_ALLOWED_PARENS.sub("", text)
+    if any(p in stripped for p in ("（", "）", "(", ")")):
+        reasons.append("括号")
+    return tuple(reasons)
+
+
 def check_verbose_ui(content: str, path: str) -> list[VerboseUiWarning]:
     m = STRINGS_PATTERN.match(path)
     if not m:
@@ -182,21 +245,14 @@ def check_verbose_ui(content: str, path: str) -> list[VerboseUiWarning]:
                         texts.append(item.text)
 
             for text in texts:
-                reasons: list[str] = []
-                if "；" in text or ";" in text:
-                    reasons.append("分号")
-
-                stripped = RE_ALLOWED_PARENS.sub("", text)
-                if any(p in stripped for p in ("（", "）", "(", ")")):
-                    reasons.append("括号")
-
+                reasons = _find_verbose_ui_reasons(text)
                 if reasons:
                     warnings.append(
                         VerboseUiWarning(
                             path=path,
                             key=key,
                             text=text.strip().replace("\n", " "),
-                            reasons=tuple(reasons),
+                            reasons=reasons,
                         )
                     )
                     break
@@ -779,3 +835,544 @@ def reports_to_check_result(
         scanned_count=len(reports),
         notices=notices,
     )
+
+
+def parse_apple_strings_group(path: str) -> tuple[str, str, str] | None:
+    normalized = path.replace("\\", "/")
+    if any(seg in f"/{normalized}" for seg in APPLE_STRINGS_EXCLUDE_SEGMENTS):
+        return None
+    m = APPLE_STRINGS_PATTERN.match(normalized)
+    if not m:
+        return None
+    return (m.group(1) or "", m.group(2), m.group(3))
+
+
+def is_apple_strings_path(path: str) -> bool:
+    return parse_apple_strings_group(path) is not None
+
+
+def extract_printf_specifiers(text: str) -> tuple[dict[int, str], list[str]]:
+    specs: dict[int, str] = {}
+    errors: list[str] = []
+    has_positional = False
+    has_non_positional = False
+    next_pos = 1
+    for m in PRINTF_SPEC_RE.finditer(text):
+        if m.group(0) == "%%":
+            continue
+        prec = m.group("prec") or ""
+        length = m.group("len") or ""
+        conv = m.group("conv")
+        spec = f"{prec}{length}{conv}"
+        pos_raw = m.group("pos")
+        if pos_raw is not None:
+            has_positional = True
+            pos = int(pos_raw)
+            if pos == 0:
+                errors.append(f"无效的占位符索引 '{m.group(0)}' (位置参数须从 1 开始)")
+                continue
+        else:
+            has_non_positional = True
+            pos = next_pos
+            next_pos += 1
+
+        existing = specs.get(pos)
+        if existing is not None and existing != spec:
+            errors.append(
+                f"占位符索引 %{pos}$ 类型冲突: %{pos}${existing} 与 %{pos}${spec}"
+            )
+        else:
+            specs[pos] = spec
+
+    if has_positional and has_non_positional:
+        errors.append("不能混用位置占位符 (%1$@) 与非位置占位符 (%@)")
+    return specs, errors
+
+
+def _format_spec_counter(specs: dict[int, str]) -> str:
+    if not specs:
+        return "无"
+    return ", ".join(f"%{pos}${spec}" for pos, spec in sorted(specs.items()))
+
+
+def _apple_strings_finding(path: str, lineno: int | None, message: str) -> Finding:
+    return Finding(
+        path=path,
+        lineno=lineno,
+        rule=APPLE_STRINGS_ALIGNMENT_RULE.name,
+        category=APPLE_STRINGS_ALIGNMENT_RULE.category.value,
+        severity=APPLE_STRINGS_ALIGNMENT_RULE.severity.value,
+        message=message,
+        hint=APPLE_STRINGS_ALIGNMENT_RULE.hint,
+    )
+
+
+def _skip_strings_ws_and_comments(
+    content: str,
+    pos: int,
+    lineno: int,
+    errors: list[tuple[int, str]],
+) -> tuple[int, int]:
+    length = len(content)
+    while pos < length:
+        ch = content[pos]
+        if ch in " \t\f\v":
+            pos += 1
+        elif ch == "\r":
+            if pos + 1 < length and content[pos + 1] == "\n":
+                pos += 2
+            else:
+                pos += 1
+            lineno += 1
+        elif ch == "\n":
+            pos += 1
+            lineno += 1
+        elif ch == "/" and pos + 1 < length and content[pos + 1] == "/":
+            pos += 2
+            while pos < length and content[pos] not in ("\n", "\r"):
+                pos += 1
+        elif ch == "/" and pos + 1 < length and content[pos + 1] == "*":
+            start_line = lineno
+            pos += 2
+            closed = False
+            while pos < length:
+                c = content[pos]
+                if c == "*" and pos + 1 < length and content[pos + 1] == "/":
+                    pos += 2
+                    closed = True
+                    break
+                if c == "\r":
+                    if pos + 1 < length and content[pos + 1] == "\n":
+                        pos += 2
+                    else:
+                        pos += 1
+                    lineno += 1
+                elif c == "\n":
+                    pos += 1
+                    lineno += 1
+                else:
+                    pos += 1
+            if not closed:
+                errors.append((start_line, "未闭合的块注释 '/*'"))
+        else:
+            break
+    return pos, lineno
+
+
+def _read_strings_quoted(
+    content: str,
+    pos: int,
+    lineno: int,
+    errors: list[tuple[int, str]],
+) -> tuple[str | None, int, int, int]:
+    length = len(content)
+    start_line = lineno
+    pos += 1
+    chars: list[str] = []
+    simple_escapes = {
+        '"': '"',
+        "'": "'",
+        "\\": "\\",
+        "n": "\n",
+        "r": "\r",
+        "t": "\t",
+        "a": "\a",
+        "b": "\b",
+        "f": "\f",
+        "v": "\v",
+    }
+
+    while pos < length:
+        ch = content[pos]
+        if ch == '"':
+            return "".join(chars), pos + 1, lineno, lineno
+        if ch == "\\":
+            if pos + 1 >= length:
+                errors.append((lineno, "未闭合的转义序列"))
+                return None, pos + 1, lineno, lineno
+            nxt = content[pos + 1]
+            if nxt in simple_escapes:
+                chars.append(simple_escapes[nxt])
+                pos += 2
+            elif nxt == "\n":
+                pos += 2
+                lineno += 1
+            elif nxt == "\r":
+                if pos + 2 < length and content[pos + 2] == "\n":
+                    pos += 3
+                else:
+                    pos += 2
+                lineno += 1
+            elif nxt == "u":
+                hex_part = content[pos + 2 : pos + 6]
+                if len(hex_part) != 4 or not all(c in "0123456789abcdefABCDEF" for c in hex_part):
+                    errors.append((lineno, f"无效的 Unicode 转义 '\\u{hex_part}'"))
+                    pos += 2
+                else:
+                    chars.append(chr(int(hex_part, 16)))
+                    pos += 6
+            elif nxt == "U":
+                hex_part = content[pos + 2 : pos + 10]
+                if len(hex_part) != 8 or not all(c in "0123456789abcdefABCDEF" for c in hex_part):
+                    errors.append((lineno, f"无效的 Unicode 转义 '\\U{hex_part}'"))
+                    pos += 2
+                else:
+                    chars.append(chr(int(hex_part, 16)))
+                    pos += 10
+            elif nxt in "01234567":
+                oct_end = pos + 2
+                while oct_end < min(length, pos + 4) and content[oct_end] in "01234567":
+                    oct_end += 1
+                chars.append(chr(int(content[pos + 1 : oct_end], 8)))
+                pos = oct_end
+            else:
+                chars.append(nxt)
+                pos += 2
+        elif ch == "\r":
+            if pos + 1 < length and content[pos + 1] == "\n":
+                chars.append("\n")
+                pos += 2
+            else:
+                chars.append("\n")
+                pos += 1
+            lineno += 1
+        elif ch == "\n":
+            chars.append("\n")
+            pos += 1
+            lineno += 1
+        else:
+            chars.append(ch)
+            pos += 1
+
+    errors.append((start_line, "未闭合的字符串字面量"))
+    return None, pos, lineno, lineno
+
+
+def _sync_strings_recovery(content: str, pos: int, lineno: int) -> tuple[int, int]:
+    length = len(content)
+    while pos < length:
+        ch = content[pos]
+        if ch == ";":
+            return pos + 1, lineno
+        if ch == "\r":
+            if pos + 1 < length and content[pos + 1] == "\n":
+                return pos + 2, lineno + 1
+            return pos + 1, lineno + 1
+        if ch == "\n":
+            return pos + 1, lineno + 1
+        pos += 1
+    return pos, lineno
+
+
+def parse_apple_strings(content: str) -> ParsedAppleStrings:
+    if content.startswith("\ufeff"):
+        content = content[1:]
+
+    entries: list[AppleStringEntry] = []
+    by_key: dict[str, AppleStringEntry] = {}
+    duplicates: list[tuple[str, int]] = []
+    errors: list[tuple[int, str]] = []
+
+    pos = 0
+    lineno = 1
+    length = len(content)
+
+    while pos < length:
+        pos, lineno = _skip_strings_ws_and_comments(content, pos, lineno, errors)
+        if pos >= length:
+            break
+
+        if content[pos] != '"':
+            errors.append((lineno, f"语法错误: 期望字符串键的引号 '\"'，实际为 {content[pos]!r}"))
+            pos, lineno = _sync_strings_recovery(content, pos + 1, lineno)
+            continue
+
+        key_line = lineno
+        key, pos, lineno, _ = _read_strings_quoted(content, pos, lineno, errors)
+        if key is None:
+            break
+
+        pos, lineno = _skip_strings_ws_and_comments(content, pos, lineno, errors)
+        if pos >= length or content[pos] != "=":
+            actual = content[pos] if pos < length else "EOF"
+            errors.append((lineno, f"语法错误: 条目 [{key}] 缺少 '='，实际为 {actual!r}"))
+            pos, lineno = _sync_strings_recovery(content, pos, lineno)
+            continue
+        pos += 1
+
+        pos, lineno = _skip_strings_ws_and_comments(content, pos, lineno, errors)
+        if pos >= length or content[pos] != '"':
+            actual = content[pos] if pos < length else "EOF"
+            errors.append((lineno, f"语法错误: 条目 [{key}] 的值必须为双引号字符串，实际为 {actual!r}"))
+            pos, lineno = _sync_strings_recovery(content, pos, lineno)
+            continue
+
+        value_line = lineno
+        value, pos, lineno, value_end_line = _read_strings_quoted(content, pos, lineno, errors)
+        if value is None:
+            break
+
+        pos, lineno = _skip_strings_ws_and_comments(content, pos, lineno, errors)
+        if pos >= length or content[pos] != ";":
+            errors.append((value_end_line, f"语法错误: 条目 [{key}] 缺少结尾分号 ';'"))
+        else:
+            pos += 1
+
+        entry = AppleStringEntry(
+            key=key,
+            value=value,
+            lineno=key_line,
+            value_lineno=value_line,
+            end_lineno=value_end_line,
+        )
+        entries.append(entry)
+        if key in by_key:
+            duplicates.append((key, key_line))
+        else:
+            by_key[key] = entry
+
+    return ParsedAppleStrings(
+        entries=tuple(entries),
+        by_key=by_key,
+        duplicates=tuple(duplicates),
+        errors=tuple(errors),
+    )
+
+
+def discover_apple_strings_group_files(
+    root: str,
+    parent_dir: str,
+    table_name: str,
+    extra_paths: set[str] | None = None,
+    deleted_paths: set[str] | None = None,
+) -> dict[str, str]:
+    results: dict[str, str] = {}
+    base_dir = Path(root, parent_dir) if parent_dir else Path(root)
+    if base_dir.is_dir():
+        for p in base_dir.glob(f"*.lproj/{table_name}"):
+            if not p.is_file():
+                continue
+            try:
+                rel = p.relative_to(Path(root)).as_posix()
+            except ValueError:
+                continue
+            info = parse_apple_strings_group(rel)
+            if info and info[0] == parent_dir and info[2] == table_name:
+                results[info[1]] = rel
+
+    if extra_paths:
+        for rel in extra_paths:
+            info = parse_apple_strings_group(rel)
+            if info and info[0] == parent_dir and info[2] == table_name:
+                results[info[1]] = rel
+
+    if deleted_paths:
+        for rel in deleted_paths:
+            info = parse_apple_strings_group(rel)
+            if info and info[0] == parent_dir and info[2] == table_name:
+                results.pop(info[1], None)
+
+    return results
+
+
+def _apple_entry_ignored(lines: list[str], entry: AppleStringEntry, rule_name: str) -> bool:
+    if is_rule_ignored(rule_name, extract_line_ignores(lines, entry.lineno)):
+        return True
+    if entry.end_lineno != entry.lineno and 1 <= entry.end_lineno <= len(lines):
+        m = IGNORE_DIRECTIVE.search(lines[entry.end_lineno - 1])
+        if m and not m.group(1):
+            allowed = {t.strip() for t in re.split(r"[,\s]+", m.group(2)) if t.strip()}
+            if is_rule_ignored(rule_name, allowed):
+                return True
+    return False
+
+
+def check_apple_verbose_ui(
+    path: str,
+    content: str,
+    parsed: ParsedAppleStrings | None = None,
+) -> list[Finding]:
+    info = parse_apple_strings_group(path)
+    if not info or info[1] != "zh-Hans":
+        return []
+
+    lines = content.splitlines()
+    if is_rule_ignored(VERBOSE_UI_RULE.name, extract_file_ignores(lines)):
+        return []
+
+    parsed_data = parsed if parsed is not None else parse_apple_strings(content)
+    findings: list[Finding] = []
+    for entry in parsed_data.entries:
+        if _apple_entry_ignored(lines, entry, VERBOSE_UI_RULE.name):
+            continue
+        reasons = _find_verbose_ui_reasons(entry.value)
+        if not reasons:
+            continue
+        reasons_str = "与".join(reasons)
+        preview = entry.value.strip().replace("\n", " ")
+        findings.append(
+            Finding(
+                path=path,
+                lineno=entry.value_lineno,
+                rule=VERBOSE_UI_RULE.name,
+                category=VERBOSE_UI_RULE.category.value,
+                severity=VERBOSE_UI_RULE.severity.value,
+                message=f"条目 [{entry.key}] 包含{reasons_str}: \"{preview}\"",
+                hint=APPLE_STRINGS_VERBOSE_HINT,
+            )
+        )
+    return findings
+
+
+def check_apple_strings_group(
+    parent_dir: str,
+    table_name: str,
+    locale_files: dict[str, str],
+    content_provider: Callable[[str], str | None],
+    active_rules: set[str] | None = None,
+    read_errors: dict[str, str] | None = None,
+) -> list[Finding]:
+    if not locale_files:
+        return []
+
+    check_alignment = active_rules is None or APPLE_STRINGS_ALIGNMENT_RULE.name in active_rules
+    check_verbose = active_rules is None or VERBOSE_UI_RULE.name in active_rules
+    findings: list[Finding] = []
+    parsed_by_locale: dict[str, ParsedAppleStrings] = {}
+    errors_map = read_errors or {}
+
+    for locale, rel_path in sorted(locale_files.items()):
+        if rel_path in errors_map:
+            if check_alignment:
+                findings.append(_apple_strings_finding(rel_path, None, errors_map[rel_path]))
+            continue
+
+        content = content_provider(rel_path)
+        if content is None:
+            if check_alignment:
+                err_msg = errors_map.get(rel_path, f"无法读取文件: {rel_path}")
+                findings.append(_apple_strings_finding(rel_path, None, err_msg))
+            continue
+
+        parsed = parse_apple_strings(content)
+        parsed_by_locale[locale] = parsed
+
+        if check_alignment:
+            for err_line, err_msg in parsed.errors:
+                findings.append(_apple_strings_finding(rel_path, err_line, err_msg))
+            for dup_key, dup_line in parsed.duplicates:
+                findings.append(
+                    _apple_strings_finding(rel_path, dup_line, f"重复键 [{dup_key}]")
+                )
+
+        if check_verbose and locale == "zh-Hans":
+            findings.extend(check_apple_verbose_ui(rel_path, content, parsed))
+
+    if not check_alignment:
+        return findings
+
+    anchor_path = locale_files.get(APPLE_STRINGS_ANCHOR_LOCALE)
+    if anchor_path is None:
+        expected_anchor = (
+            f"{parent_dir}/{APPLE_STRINGS_ANCHOR_LOCALE}.lproj/{table_name}"
+            if parent_dir
+            else f"{APPLE_STRINGS_ANCHOR_LOCALE}.lproj/{table_name}"
+        )
+        findings.append(
+            _apple_strings_finding(
+                expected_anchor,
+                None,
+                f"缺少基准语言文件 ({APPLE_STRINGS_ANCHOR_LOCALE}.lproj/{table_name})",
+            )
+        )
+        return findings
+
+    anchor_parsed = parsed_by_locale.get(APPLE_STRINGS_ANCHOR_LOCALE)
+    if anchor_parsed is None or anchor_parsed.errors:
+        return findings
+
+    anchor_keys = set(anchor_parsed.by_key.keys())
+    anchor_specs: dict[str, dict[int, str]] = {}
+    anchor_spec_errors: set[str] = set()
+    for k, entry in anchor_parsed.by_key.items():
+        specs, spec_errors = extract_printf_specifiers(entry.value)
+        anchor_specs[k] = specs
+        if spec_errors:
+            anchor_spec_errors.add(k)
+            for err in spec_errors:
+                findings.append(
+                    _apple_strings_finding(
+                        anchor_path,
+                        entry.lineno,
+                        f"条目 [{k}] ({APPLE_STRINGS_ANCHOR_LOCALE}.lproj) {err}",
+                    )
+                )
+
+    for locale, rel_path in sorted(locale_files.items()):
+        if locale == APPLE_STRINGS_ANCHOR_LOCALE:
+            continue
+        parsed = parsed_by_locale.get(locale)
+        if parsed is None or parsed.errors:
+            continue
+
+        target_keys = set(parsed.by_key.keys())
+        for missing_key in sorted(anchor_keys - target_keys):
+            findings.append(
+                _apple_strings_finding(
+                    rel_path,
+                    None,
+                    f"{locale}.lproj 缺少键 [{missing_key}]",
+                )
+            )
+
+        for extra_key in sorted(target_keys - anchor_keys):
+            entry = parsed.by_key[extra_key]
+            findings.append(
+                _apple_strings_finding(
+                    rel_path,
+                    entry.lineno,
+                    f"{locale}.lproj 存在多余键 [{extra_key}]",
+                )
+            )
+
+        for key in sorted(anchor_keys & target_keys):
+            anchor_entry = anchor_parsed.by_key[key]
+            target_entry = parsed.by_key[key]
+            if anchor_entry.value != "" and target_entry.value == "":
+                findings.append(
+                    _apple_strings_finding(
+                        rel_path,
+                        target_entry.lineno,
+                        f"条目 [{key}] ({locale}.lproj) 译文为空",
+                    )
+                )
+                continue
+
+            actual_specs, actual_spec_errors = extract_printf_specifiers(target_entry.value)
+            if actual_spec_errors:
+                for err in actual_spec_errors:
+                    findings.append(
+                        _apple_strings_finding(
+                            rel_path,
+                            target_entry.lineno,
+                            f"条目 [{key}] ({locale}.lproj) {err}",
+                        )
+                    )
+                continue
+
+            if key in anchor_spec_errors:
+                continue
+
+            expected_specs = anchor_specs[key]
+            if actual_specs != expected_specs:
+                findings.append(
+                    _apple_strings_finding(
+                        rel_path,
+                        target_entry.lineno,
+                        f"条目 [{key}] ({locale}.lproj) 格式占位符不一致: "
+                        f"基准 ({APPLE_STRINGS_ANCHOR_LOCALE}) [{_format_spec_counter(expected_specs)}]，"
+                        f"当前 [{_format_spec_counter(actual_specs)}]",
+                    )
+                )
+
+    return findings

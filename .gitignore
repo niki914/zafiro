@@ -17,11 +17,13 @@
 *.md
 !/.agents/skills/**/*.md
 !/app/src/main/assets/skills/**/*.md
+!/appleApp/Zafiro/Resources/**/*.md
 !/docs/**/*.md
 
 ### Android / Gradle
 **/.gradle/
 **/build/
+**/.build/
 gradle/gradle-daemon-jvm.properties
 local.properties
 **/.externalNativeBuild/
@@ -57,3 +59,9 @@ media/
 nexus-res/
 *.mp4
 .tmp/
+
+### Apple / Xcode
+appleApp/Config/Signing.local.xcconfig
+appleApp/Zafiro.xcodeproj/xcuserdata/
+appleApp/Zafiro.xcodeproj/project.xcworkspace/xcuserdata/
+**/.swiftpm/

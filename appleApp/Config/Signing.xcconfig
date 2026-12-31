@@ -1,0 +1,8 @@
+// Shared signing defaults (tracked in Git).
+// Copy Signing.local.xcconfig.example -> Signing.local.xcconfig (gitignored) to set your personal Apple ID Team ID.
+
+PRODUCT_BUNDLE_IDENTIFIER = com.niki914.zafiro
+CODE_SIGN_STYLE = Automatic
+DEVELOPMENT_TEAM =
+
+#include? "Signing.local.xcconfig"

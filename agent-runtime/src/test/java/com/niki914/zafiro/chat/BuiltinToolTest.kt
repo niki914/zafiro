@@ -1,6 +1,5 @@
 package com.niki914.zafiro.chat
 
-import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolRegistry
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -33,13 +32,13 @@ class BuiltinToolTest {
                 "view_image",
                 "write",
             ),
-            BuiltinToolRegistry.default().all().map { it.name }.sorted(),
+            AndroidBuiltinTools.registry().all().map { it.name }.sorted(),
         )
     }
 
     @Test
     fun screenTools_areDefaultEnabled() {
-        val registry = BuiltinToolRegistry.default()
+        val registry = AndroidBuiltinTools.registry()
         listOf("screen_operation", "screenshot", "open", "screens").forEach { name ->
             assertEquals(true, registry.find(name)?.defaultEnabled)
         }
@@ -47,7 +46,7 @@ class BuiltinToolTest {
 
     @Test
     fun toolSchemas_areValidJsonSchema() {
-        BuiltinToolRegistry.default().all().forEach { tool ->
+        AndroidBuiltinTools.registry().all().forEach { tool ->
             assertTrue("description not blank: ${tool.name}", tool.description.isNotBlank())
             assertSchemaParsable(tool.inputSchemaJson, tool.name)
         }

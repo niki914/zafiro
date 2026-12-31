@@ -7,5 +7,7 @@ interface HttpEngine {
 
     suspend fun unary(request: HttpRequest): HttpResponse
 
+    fun updateProxy(proxyUrl: String): Unit = Unit
+
     fun close(): Unit
 }

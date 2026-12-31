@@ -21,7 +21,7 @@ internal class RepetitionDetector(
         if (chunk.isEmpty()) return false
         tail.append(chunk)
         if (tail.length > windowSize) {
-            tail.delete(0, tail.length - windowSize)
+            tail.deleteRange(0, tail.length - windowSize)
         }
         return detects()
     }

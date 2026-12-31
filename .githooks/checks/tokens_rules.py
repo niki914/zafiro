@@ -13,16 +13,24 @@ BYTES_PER_TOKEN = 4
 BYTE_LIMIT = TOKEN_LIMIT * BYTES_PER_TOKEN
 
 TARGET_SUFFIX = ".kt"
+TARGET_SUFFIXES = (".kt", ".swift")
 
 EXCLUDE_PREFIXES = (
-    "libs/",
+    "libs/libterm/",
+    "libs/shizuku/",
     "build/",
     ".gradle/",
+    "appleApp/build/",
+    "DerivedData/",
+    "SourcePackages/",
+    ".swiftpm/",
 )
+EXCLUDED_SEGMENTS = ("/build/", "/DerivedData/", "/SourcePackages/", "/.swiftpm/")
 
 CODEGEN_NAME_PATTERNS = re.compile(
     r"(?:Binding|Directions|_Impl|\.generated|__generated__|_pb2|\.pb)\.kt$"
-    r"|^BuildConfig\.kt$|^R\.kt$",
+    r"|^BuildConfig\.kt$|^R\.kt$"
+    r"|(?:\.generated|__generated__|\.pb)\.swift$",
     re.IGNORECASE,
 )
 
@@ -37,12 +45,16 @@ CODEGEN_HEADER_MARKERS = (
 
 RULE_NAME = "file-token-limit"
 
+SWIFT_TOKEN_HINT = (
+    f"Swift 文件禁止通过 githooks:ignore-file 豁免 {RULE_NAME}，必须按职责拆分为更小的文件"
+)
+
 TOKEN_RULE = Rule(
     name=RULE_NAME,
     category=Category.ARCHITECTURE,
     severity=Severity.BLOCK,
     description=f"单文件超出 {TOKEN_LIMIT:,} Tokens 限制 (上限 {BYTE_LIMIT:,} Bytes)",
-    hint=f"按领域职责合理拆分；确实无法拆解时在文件头部添加 // githooks:ignore-file {RULE_NAME}",
+    hint=f"按领域职责合理拆分；Kotlin 确实无法拆解时在文件头部添加 // githooks:ignore-file {RULE_NAME}（Swift 禁止豁免）",
 )
 
 
@@ -59,7 +71,10 @@ def calculate_tokens(bytes_size: int) -> int:
 
 
 def is_excluded_prefix(path: str, prefixes: tuple[str, ...] = EXCLUDE_PREFIXES) -> bool:
-    return any(path.startswith(prefix) for prefix in prefixes)
+    normalized = path.replace("\\", "/")
+    if any(normalized.startswith(prefix) for prefix in prefixes):
+        return True
+    return any(seg in f"/{normalized}" for seg in EXCLUDED_SEGMENTS)
 
 
 def is_codegen_filename(path: str) -> bool:
@@ -132,7 +147,8 @@ def check_token_limits(
             ignored_count += 1
             continue
 
-        if is_file_ignored(head, RULE_NAME):
+        is_swift = path.replace("\\", "/").endswith(".swift")
+        if not is_swift and is_file_ignored(head, RULE_NAME):
             ignored_count += 1
             continue
 
@@ -154,7 +170,7 @@ def check_token_limits(
                 category=TOKEN_RULE.category.value,
                 severity=TOKEN_RULE.severity.value,
                 message=msg,
-                hint=TOKEN_RULE.hint,
+                hint=SWIFT_TOKEN_HINT if is_swift else TOKEN_RULE.hint,
             )
         )
 

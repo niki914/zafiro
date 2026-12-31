@@ -1,0 +1,6 @@
+// Local signing overrides (copy to Signing.local.xcconfig; ignored by Git).
+// Fill in your personal Apple ID Team ID, or pick your Team in Xcode -> Signing & Capabilities.
+// If your personal Apple ID reports that com.niki914.zafiro is unavailable, also override PRODUCT_BUNDLE_IDENTIFIER.
+
+DEVELOPMENT_TEAM = YOUR_TEAM_ID
+// PRODUCT_BUNDLE_IDENTIFIER = com.yourname.zafiro

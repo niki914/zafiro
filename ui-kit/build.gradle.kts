@@ -1,6 +1,6 @@
 plugins {
     id("com.android.library") version "9.1.1"
-    id("org.jetbrains.kotlin.plugin.compose") version "2.2.0"
+    id("org.jetbrains.kotlin.plugin.compose") version "2.4.21"
 }
 
 android {
@@ -31,6 +31,7 @@ android {
 
 dependencies {
     implementation(project(":libs:logging"))
+    implementation(project(":store"))
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
 
     implementation("com.github.Kyant0:Capsule:2.1.0")

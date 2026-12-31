@@ -2,7 +2,7 @@ package com.niki914.zafiro.repo
 
 import androidx.annotation.StringRes
 import com.niki914.zafiro.app.R
-import com.niki914.zafiro.chat.agentic.buildin.BuiltinToolRegistry
+import com.niki914.zafiro.chat.AndroidBuiltinTools
 
 enum class BuiltinToolGroupMode {
     WHOLE,
@@ -20,7 +20,7 @@ data class BuiltinToolGroup(
 
 // WHY: group IDs are UI-only metadata and never persisted; storage only records per-tool booleans.
 object BuiltinToolGroups {
-    private val registry = BuiltinToolRegistry.default()
+    private val registry = AndroidBuiltinTools.registry()
 
     val all: List<BuiltinToolGroup> = listOf(
         BuiltinToolGroup(

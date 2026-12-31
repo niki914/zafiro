@@ -1,3 +1,4 @@
+// githooks:ignore-file file-token-limit
 package com.niki914.okia.loop
 
 import com.niki914.okia.event.TurnEvent
@@ -26,11 +27,11 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
 class RealAgentLoopToolingTest {
 
@@ -561,7 +562,7 @@ class RealAgentLoopToolingTest {
         val thinkingBlock = content.firstOrNull {
             it.jsonObject["type"]?.jsonPrimitive?.contentOrNull == "thinking"
         }
-        assertNotNull("thinking 块应保留（当前被转成 text 块）", thinkingBlock)
+        assertNotNull(thinkingBlock, "thinking 块应保留（当前被转成 text 块）")
         assertEquals("sig-123", thinkingBlock!!.jsonObject["signature"]!!.jsonPrimitive.content)
         assertEquals("reason", thinkingBlock.jsonObject["thinking"]!!.jsonPrimitive.content)
     }
@@ -730,7 +731,7 @@ class RealAgentLoopToolingTest {
         )
 
         assertEquals(TurnResult.Completed(CompletionReason.Length), result)
-        assertTrue("truncated tool call must not run", executor.calls.isEmpty())
+        assertTrue(executor.calls.isEmpty(), "truncated tool call must not run")
         // WHY: truncated Length turns must not execute partial tool calls yet must emit Failure ToolResults to close the turn.
         val toolResults = committed.flatten().filterIsInstance<Message.ToolResult>()
         assertEquals(listOf("call1"), toolResults.map { it.callId })

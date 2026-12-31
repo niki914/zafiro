@@ -1,5 +1,7 @@
 package com.niki914.zafiro.api.screen
 
+import kotlin.jvm.JvmInline
+
 @JvmInline
 value class ScreenId(val value: String)
 

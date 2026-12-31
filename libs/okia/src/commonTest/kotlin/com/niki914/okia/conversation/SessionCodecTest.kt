@@ -6,9 +6,9 @@ import com.niki914.okia.message.Message
 import com.niki914.okia.message.StopReason
 import com.niki914.okia.message.ToolCallOutcome
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.Test
 
 class SessionCodecTest {
 

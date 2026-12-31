@@ -1,5 +1,7 @@
 package com.niki914.zafiro.api.model
 
+import kotlin.jvm.JvmInline
+
 // WHY: aligned 1:1 with the okia session tree ID and Room conversation ID.
 @JvmInline
 value class ConversationId(val value: String)
@@ -15,6 +17,11 @@ data class Conversation(
 // WHY: not persisted in Room, so implementations must derive stable IDs across history restores for UI action targeting.
 @JvmInline
 value class TurnId(val value: String)
+
+// WHY: positional IDs are shared between stream reduction and history restore so streaming and restored histories match.
+fun turnIdAt(turnIndex: Int): TurnId = TurnId("t$turnIndex")
+
+fun blockIdAt(turnIndex: Int, blockIndex: Int): String = "t$turnIndex:$blockIndex"
 
 data class ConversationTurn(
     val id: TurnId,

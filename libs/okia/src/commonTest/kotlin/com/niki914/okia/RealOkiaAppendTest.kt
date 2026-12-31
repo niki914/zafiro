@@ -19,12 +19,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertThrows
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RealOkiaAppendTest {
@@ -102,14 +103,12 @@ class RealOkiaAppendTest {
         }
 
         while (okia.conversation.value.history.isEmpty()) {
-            kotlinx.coroutines.delay(10)
+            delay(10)
         }
 
         try {
-            assertThrows(IllegalStateException::class.java) {
-                kotlinx.coroutines.runBlocking {
-                    okia.append(user("concurrent"))
-                }
+            assertFailsWith<IllegalStateException> {
+                okia.append(user("concurrent"))
             }
         } finally {
             suspendGate.complete(Unit)
@@ -123,10 +122,8 @@ class RealOkiaAppendTest {
         val okia = openOkia(CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler)))
         okia.close()
 
-        assertThrows(IllegalStateException::class.java) {
-            runTest {
-                okia.append(user("dead"))
-            }
+        assertFailsWith<IllegalStateException> {
+            okia.append(user("dead"))
         }
     }
 }

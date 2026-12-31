@@ -38,13 +38,18 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.concurrent.atomics.decrementAndFetch
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
-@OptIn(ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, ExperimentalAtomicApi::class)
 class RealOkiaTest {
 
     private fun user(text: String) = Message.User(listOf(ContentBlock.Text(text)))
@@ -257,21 +262,22 @@ class RealOkiaTest {
             loop = loop
         )
         // WHY: barrier waits until all 24 sends start and the 23 losers fail before releasing the winner at gate.
-        val allStarted = java.util.concurrent.CountDownLatch(24)
+        val remaining = AtomicInt(24)
+        val allStarted = CompletableDeferred<Unit>()
         val attempts = (1..24).map { n ->
             async(Dispatchers.Default) {
-                allStarted.countDown()
+                if (remaining.decrementAndFetch() == 0) allStarted.complete(Unit)
                 runCatchingCancellable { okia.send("t$n") { } }
             }
         }
         allStarted.await()
-        val deadline = System.currentTimeMillis() + 10_000
-        while (attempts.count { it.isCompleted } < 23 && System.currentTimeMillis() < deadline) {
+        val deadline = TimeSource.Monotonic.markNow() + 10.seconds
+        while (attempts.count { it.isCompleted } < 23 && deadline.hasNotPassedNow()) {
             delay(1)
         }
         assertTrue(
-            "24 个 send 中应有 23 个败者先落定（胜者阻塞在 gate）",
-            attempts.count { it.isCompleted } >= 23
+            attempts.count { it.isCompleted } >= 23,
+            "24 个 send 中应有 23 个败者先落定（胜者阻塞在 gate）"
         )
         gate.complete(Unit)
         val outcomes = attempts.awaitAll()

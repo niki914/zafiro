@@ -1,5 +1,6 @@
 package com.niki914.logging
 
+// githooks:ignore-file log-api 本类本身即 Android 日志后端实现
 import android.util.Log
 
 object LogcatBackend : Backend {

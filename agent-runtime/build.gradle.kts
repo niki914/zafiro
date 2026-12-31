@@ -1,6 +1,6 @@
 plugins {
     id("com.android.library") version "9.1.1"
-    id("org.jetbrains.kotlin.plugin.serialization") version "2.2.0"
+    id("org.jetbrains.kotlin.plugin.serialization") version "2.4.21"
 
     id("com.chaquo.python") version "17.0.0"
 }
@@ -43,12 +43,14 @@ chaquopy {
 }
 
 dependencies {
+    api(project(":agent-runtime-core"))
     implementation(project(":xposed-api"))
     implementation(project(":libs:logging"))
     implementation(project(":libs:okia"))
     implementation(project(":libs:codemode"))
     implementation(project(":libs:libterm-runtime"))
     implementation(project(":business:api"))
+    implementation(project(":store"))
     implementation(project(":business:screen"))
     implementation(project(":business:permission"))
     implementation(project(":business:notification"))

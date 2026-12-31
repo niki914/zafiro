@@ -20,20 +20,27 @@ from checks.code_rules import (
 from checks.dir_rules import DIR_RULE_NAMES, check_directory_layout
 from checks.strings_rules import (
     APP_MAIN_RES_DIR,
+    APPLE_STRINGS_ALIGNMENT_RULE,
     LANGUAGE_UI_RULE,
     STRINGS_PATTERN,
     THEME_SETTINGS_PATH,
+    VERBOSE_UI_RULE,
+    check_apple_strings_group,
     check_res_dir,
     check_ui_language_registration,
+    discover_apple_strings_group_files,
     discover_locale_files,
     get_effective_locales,
+    is_apple_strings_path,
+    parse_apple_strings_group,
     reports_to_check_result,
 )
 from checks.tokens_rules import (
     EXCLUDE_PREFIXES as TOKEN_EXCLUDE_PREFIXES,
-    TARGET_SUFFIX as TOKEN_SUFFIX,
+    TARGET_SUFFIXES as TOKEN_SUFFIXES,
     check_token_limits,
     format_splitting_recipes,
+    is_excluded_prefix as is_token_excluded_prefix,
 )
 from core.git import (
     collect_repo_tree_state,
@@ -47,6 +54,7 @@ from core.git import (
     get_worktree_line_candidates,
     git_exec,
     parse_name_status,
+    path_in_scope,
 )
 from core.models import Category, CheckResult, Finding, Severity
 from core.reporter import print_findings, print_rules_catalog, print_stat
@@ -89,6 +97,10 @@ def run_checks(
         r in ("strings-alignment", "verbose-ui", "language-ui-registration")
         for r in active_rules
     )
+    need_apple_strings = any(
+        r in (APPLE_STRINGS_ALIGNMENT_RULE.name, VERBOSE_UI_RULE.name)
+        for r in active_rules
+    )
 
     if need_code or need_tokens:
         if mode == "all":
@@ -103,12 +115,18 @@ def run_checks(
                 if need_code
                 else []
             )
-            all_kt_files = (
-                [p for p in all_code_files if p.endswith(KT_SUFFIX)]
+            all_token_files = (
+                [p for p in all_code_files if p.endswith(TOKEN_SUFFIXES)]
                 if need_code
-                else get_all_tracked_files(root, KT_SUFFIX, CODE_EXCLUDE_PREFIXES, scope)
+                else get_all_tracked_files(
+                    root,
+                    TOKEN_SUFFIXES,
+                    TOKEN_EXCLUDE_PREFIXES,
+                    scope,
+                    path_filter=lambda p: p.endswith(TOKEN_SUFFIXES) and not is_token_excluded_prefix(p),
+                )
             )
-            scanned_count += len(all_code_files) if need_code else len(all_kt_files)
+            scanned_count += len(all_code_files) if need_code else len(all_token_files)
 
             if need_code:
                 files_content: dict[str, str] = {}
@@ -139,7 +157,7 @@ def run_checks(
                     except OSError:
                         return ""
 
-                token_res = check_token_limits(all_kt_files, fs_size, fs_content, active_rules)
+                token_res = check_token_limits(all_token_files, fs_size, fs_content, active_rules)
                 all_findings.extend(token_res.findings)
                 total_ignored += token_res.ignored
 
@@ -173,15 +191,18 @@ def run_checks(
                     root,
                     "-c", "core.quotePath=false",
                     "diff", "HEAD", "--name-only", "--diff-filter=ACMR",
-                    "--", f"*{TOKEN_SUFFIX}",
+                    "--", *[f"*{s}" for s in TOKEN_SUFFIXES],
                 )
                 diff_paths = [
                     p.strip()
                     for p in (res.stdout.splitlines() if isinstance(res.stdout, str) else [])
-                    if p.strip()
+                    if p.strip() and not is_token_excluded_prefix(p.strip())
                 ]
                 untracked_paths = get_untracked_files(
-                    root, TOKEN_SUFFIX, TOKEN_EXCLUDE_PREFIXES
+                    root,
+                    TOKEN_SUFFIXES,
+                    TOKEN_EXCLUDE_PREFIXES,
+                    path_filter=lambda p: p.endswith(TOKEN_SUFFIXES) and not is_token_excluded_prefix(p),
                 )
                 candidate_paths = sorted(set(diff_paths) | set(untracked_paths))
 
@@ -228,12 +249,12 @@ def run_checks(
                     root,
                     "-c", "core.quotePath=false",
                     "diff", "--cached", "--name-only", "--diff-filter=ACMR",
-                    "--", f"*{TOKEN_SUFFIX}",
+                    "--", *[f"*{s}" for s in TOKEN_SUFFIXES],
                 )
                 candidate_paths = [
                     p.strip()
                     for p in (res.stdout.splitlines() if isinstance(res.stdout, str) else [])
-                    if p.strip()
+                    if p.strip() and not is_token_excluded_prefix(p.strip())
                 ]
 
                 def stg_size(p: str) -> int:
@@ -258,7 +279,7 @@ def run_checks(
             for p in Path(root).glob("**/res/values/strings.xml"):
                 try:
                     rel = p.relative_to(Path(root)).as_posix()
-                    if scope and not any(rel.startswith(s) for s in scope):
+                    if not path_in_scope(rel, scope):
                         continue
                     m = STRINGS_PATTERN.match(rel)
                     if m:
@@ -390,6 +411,118 @@ def run_checks(
         if strings_res.notices:
             notices.extend(strings_res.notices)
 
+    if need_apple_strings:
+        apple_groups: set[tuple[str, str]] = set()
+        staged_apple_contents: dict[str, str] = {}
+        apple_read_errors: dict[str, str] = {}
+        deleted_apple_paths: set[str] = set()
+
+        def _read_apple_fs(rel_path: str) -> str | None:
+            file_path = Path(root, rel_path)
+            if not file_path.is_file():
+                return None
+            try:
+                return file_path.read_text(encoding="utf-8", errors="strict")
+            except UnicodeDecodeError as e:
+                apple_read_errors[rel_path] = f"UTF-8 解码失败: {e}"
+                return None
+            except OSError as e:
+                apple_read_errors[rel_path] = f"无法读取文件: {e}"
+                return None
+
+        if mode == "all":
+            tracked_apple = get_all_tracked_files(
+                root,
+                target_suffix=".strings",
+                exclude_prefixes=(),
+                scope=scope,
+                path_filter=is_apple_strings_path,
+            )
+            for p in tracked_apple:
+                info = parse_apple_strings_group(p)
+                if info:
+                    apple_groups.add((info[0], info[2]))
+
+            def apple_content_provider(rel_path: str) -> str | None:
+                return _read_apple_fs(rel_path)
+
+        elif mode == "worktree":
+            staged_diff = git_exec(
+                root, "-c", "core.quotePath=false", "diff", "--cached", "--name-status", "-z"
+            ).stdout
+            unstaged_diff = git_exec(
+                root, "-c", "core.quotePath=false", "diff", "--name-status", "-z"
+            ).stdout
+            untracked_out = git_exec(
+                root, "-c", "core.quotePath=false", "ls-files", "--others", "--exclude-standard", "-z"
+            ).stdout
+            entries = parse_name_status(staged_diff) + parse_name_status(unstaged_diff)
+            for p in (untracked_out.split("\0") if isinstance(untracked_out, str) else []):
+                if p:
+                    entries.append(("A", p))
+            for _status, path in entries:
+                info = parse_apple_strings_group(path)
+                if info:
+                    apple_groups.add((info[0], info[2]))
+
+            def apple_content_provider(rel_path: str) -> str | None:
+                return _read_apple_fs(rel_path)
+
+        else:
+            raw_diff = git_exec(
+                root, "-c", "core.quotePath=false", "diff", "--cached", "--name-status", "-z"
+            ).stdout
+            entries = parse_name_status(raw_diff)
+            for status, path in entries:
+                info = parse_apple_strings_group(path)
+                if not info:
+                    continue
+                apple_groups.add((info[0], info[2]))
+                if status.startswith("D"):
+                    deleted_apple_paths.add(path)
+                    staged_apple_contents.pop(path, None)
+                    apple_read_errors.pop(path, None)
+                else:
+                    deleted_apple_paths.discard(path)
+                    raw = git_exec(root, "show", f":{path}", text=False)
+                    if raw.returncode == 0 and isinstance(raw.stdout, bytes):
+                        try:
+                            staged_apple_contents[path] = raw.stdout.decode("utf-8")
+                        except UnicodeDecodeError as e:
+                            apple_read_errors[path] = f"UTF-8 解码失败: {e}"
+
+            def apple_content_provider(rel_path: str) -> str | None:
+                if rel_path in staged_apple_contents:
+                    return staged_apple_contents[rel_path]
+                if rel_path in deleted_apple_paths or rel_path in apple_read_errors:
+                    return None
+                return _read_apple_fs(rel_path)
+
+        extra_apple_paths = (
+            set(staged_apple_contents.keys()) | set(apple_read_errors.keys())
+            if mode == "staged"
+            else None
+        )
+        for parent_dir, table_name in sorted(apple_groups):
+            locale_files = discover_apple_strings_group_files(
+                root,
+                parent_dir,
+                table_name,
+                extra_paths=extra_apple_paths,
+                deleted_paths=deleted_apple_paths if mode == "staged" else None,
+            )
+            scanned_count += len(locale_files)
+            all_findings.extend(
+                check_apple_strings_group(
+                    parent_dir,
+                    table_name,
+                    locale_files,
+                    apple_content_provider,
+                    active_rules=active_rules,
+                    read_errors=apple_read_errors,
+                )
+            )
+
     if need_dir:
         all_paths, added_paths = collect_repo_tree_state(root, mode)
         dir_res = check_directory_layout(
@@ -399,7 +532,7 @@ def run_checks(
             scope=scope if mode == "all" else None,
         )
         all_findings.extend(dir_res.findings)
-        if not (need_code or need_tokens or need_strings):
+        if not (need_code or need_tokens or need_strings or need_apple_strings):
             scanned_count += dir_res.scanned_count
 
     return CheckResult(

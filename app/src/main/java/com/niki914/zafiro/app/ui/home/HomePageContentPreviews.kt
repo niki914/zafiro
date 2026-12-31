@@ -15,7 +15,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.niki914.uikit.base.BaseTheme
 import com.niki914.uikit.screen.ProvideZafiroScreenContentForPreview
-import com.niki914.zafiro.app.conversation.TurnBranchState
+import com.niki914.zafiro.conversation.TurnBranchState
 import com.niki914.zafiro.app.ui.chat.composable.section.CompactedDividerItem
 import com.niki914.zafiro.app.ui.chat.composable.spacing.LocalChatSpacingDebug
 import com.niki914.zafiro.app.ui.chat.composable.text.AssistantOutputText

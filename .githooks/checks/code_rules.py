@@ -12,11 +12,11 @@ from core.models import Category, CheckResult, Finding, Rule, Severity
 
 EXCLUDE_PREFIXES = (
     "libs/libterm/",
-    "libs/logging/",
     "libs/shizuku/",
 )
 TARGET_SUFFIX = ".kt"
-GENERAL_CODE_SUFFIXES = (".kt", ".kts", ".py", ".sh")
+GENERAL_CODE_SUFFIXES = (".kt", ".kts", ".py", ".sh", ".swift")
+BUILD_EXCLUDE_SEGMENTS = ("/build/", "/DerivedData/", "/SourcePackages/", "/.swiftpm/")
 
 LOG_TAG_PREFIX = "niki914_zafiro_"
 TAGISH_NAMES = ("tag", "log_tag", "logtag", "logging_tag")
@@ -36,6 +36,35 @@ IMPORT = re.compile(r"^\s*import\s+([\w.]+)")
 MONITOR_LOCK = re.compile(r"\bsynchronized\s*\(|@Synchronized\b")
 FQN = re.compile(
     r"(?<![\w.])(?:com|org|android|androidx|java|kotlin|javax)\.(?:[a-z]\w*\.)+([A-Z]\w*)"
+)
+SWIFT_IMPORT = re.compile(
+    r"^\s*(?:@[\w()]+(?:\s+))?(?:(?:public|internal|private|package)\s+)?import\s+(?:(?:typealias|struct|class|enum|protocol|let|var|func)\s+)?([\w.]+)"
+)
+SWIFT_FQN = re.compile(
+    r"(?<![\w.])(?:SwiftUI|Foundation|UIKit|AppKit|Combine|ZafiroCore|Observation|CoreGraphics|UniformTypeIdentifiers|OSLog)\.([A-Z]\w*)"
+)
+SWIFT_OSLOG_IMPORT = re.compile(
+    r"^\s*(?:@[\w()]+(?:\s+))?(?:(?:public|internal|private|package)\s+)?import\s+(?:OSLog|os\.log)\b"
+)
+SWIFT_OS_IMPORT = re.compile(
+    r"^\s*(?:@[\w()]+(?:\s+))?(?:(?:public|internal|private|package)\s+)?import\s+(?:OSLog|os(?:\.log)?)\b"
+)
+SWIFT_LOG_CALL = re.compile(
+    r"(?<![\w.])(?:Swift\.)?(?:print|debugPrint|dump)\s*\("
+    r"|(?<![\w.])(?:Foundation\.)?NSLog\s*\("
+    r"|(?<![\w.])(?:os\.)?os_log\s*\("
+    r"|(?<![\w.])(?:os|OSLog)\.Logger\b"
+)
+SWIFT_OSLOG_LOGGER_CALL = re.compile(r"(?<![\w.])Logger\s*\(")
+SWIFT_MONITOR_LOCK = re.compile(
+    r"\b(?:NSLock|NSRecursiveLock|os_unfair_lock|OSAllocatedUnfairLock"
+    r"|objc_sync_enter|objc_sync_exit|DispatchSemaphore)\b"
+    r"|\bDispatchQueue(?:\.(?:main|global\([^)]*\))|\([^)]*\))\s*\.sync\s*[\(\{]"
+)
+SWIFT_QUEUE_SYNC_CALL = re.compile(r"\b(\w+)\??\.sync\s*[\(\{]")
+SWIFT_QUEUE_DECL = re.compile(
+    r"\b(?:let|var)\s+(\w+)\s*(?::\s*DispatchQueue\??)?\s*=\s*DispatchQueue\b"
+    r"|\b(\w+)\s*:\s*DispatchQueue\b"
 )
 STRING_LITERAL = re.compile(
     r'""".*?"""|\'\'\'.*?\'\'\'|"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\''
@@ -154,6 +183,8 @@ def is_general_code_path(path: str) -> bool:
     normalized = path.replace("\\", "/")
     if any(normalized.startswith(prefix) for prefix in EXCLUDE_PREFIXES):
         return False
+    if any(seg in f"/{normalized}" for seg in BUILD_EXCLUDE_SEGMENTS):
+        return False
     if normalized.endswith(GENERAL_CODE_SUFFIXES):
         return True
     return normalized == ".githooks/pre-commit" or normalized.endswith("/.githooks/pre-commit")
@@ -188,6 +219,9 @@ class LineContext:
     is_shell: bool = False
     in_block_comment: bool = False
     py_docstrings: frozenset[int] = frozenset()
+    is_swift: bool = False
+    os_log: bool = False
+    dispatch_queues: frozenset[str] = frozenset()
 
 
 def is_comment(
@@ -203,11 +237,137 @@ def is_comment(
     return stripped.startswith(("//", "/*"))
 
 
-def strip_strings(line: str) -> str:
+def _match_swift_string_start(text: str, i: int) -> tuple[int, str, int] | None:
+    n = len(text)
+    if text[i] == "#":
+        j = i
+        while j < n and text[j] == "#":
+            j += 1
+        hash_count = j - i
+        if text[j : j + 3] == '"""':
+            return j + 3, '"""', hash_count
+        if j < n and text[j] == '"':
+            return j + 1, '"', hash_count
+        return None
+    if text[i : i + 3] == '"""':
+        return i + 3, '"""', 0
+    if text[i] == '"':
+        return i + 1, '"', 0
+    return None
+
+
+def _scan_swift_interpolation_end(text: str, start: int) -> int | None:
+    n = len(text)
+    i = start
+    depth = 1
+    while i < n:
+        ch = text[i]
+        if text[i : i + 2] == "//":
+            nl = text.find("\n", i)
+            if nl == -1:
+                return None
+            i = nl + 1
+            continue
+        if text[i : i + 2] == "/*":
+            comment_depth = 1
+            i += 2
+            while i < n and comment_depth > 0:
+                if text[i : i + 2] == "/*":
+                    comment_depth += 1
+                    i += 2
+                elif text[i : i + 2] == "*/":
+                    comment_depth -= 1
+                    i += 2
+                else:
+                    i += 1
+            continue
+        str_start = _match_swift_string_start(text, i)
+        if str_start is not None:
+            content_start, inner_quote, inner_hashes = str_start
+            inner_end = _scan_swift_string_end(text, content_start, inner_quote, inner_hashes)
+            if inner_end is None:
+                return None
+            i = inner_end
+            continue
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+        i += 1
+    return None
+
+
+def _scan_swift_string_end(text: str, start: int, quote: str, hash_count: int) -> int | None:
+    n = len(text)
+    i = start
+    escape_hashes = "#" * hash_count
+    close_token = quote + escape_hashes
+    while i < n:
+        if text[i] == "\\":
+            if text[i + 1 : i + 1 + hash_count] == escape_hashes:
+                after_hashes = i + 1 + hash_count
+                if after_hashes < n and text[after_hashes] == "(":
+                    interp_end = _scan_swift_interpolation_end(text, after_hashes + 1)
+                    if interp_end is None:
+                        return None
+                    i = interp_end
+                    continue
+                i += 2 + hash_count
+                continue
+        if text[i : i + len(close_token)] == close_token:
+            return i + len(close_token)
+        i += 1
+    return None
+
+
+def _strip_swift_strings_on_line(line: str) -> str:
+    out: list[str] = []
+    i = 0
+    n = len(line)
+    while i < n:
+        if line[i : i + 2] == "//":
+            out.append(line[i:])
+            break
+        if line[i : i + 2] == "/*":
+            depth = 1
+            j = i + 2
+            while j < n and depth > 0:
+                if line[j : j + 2] == "/*":
+                    depth += 1
+                    j += 2
+                elif line[j : j + 2] == "*/":
+                    depth -= 1
+                    j += 2
+                else:
+                    j += 1
+            out.append(line[i:j])
+            i = j
+            continue
+        str_start = _match_swift_string_start(line, i)
+        if str_start is not None:
+            content_start, quote, hash_count = str_start
+            end = _scan_swift_string_end(line, content_start, quote, hash_count)
+            out.append('""')
+            i = n if end is None else end
+            continue
+        out.append(line[i])
+        i += 1
+    return "".join(out)
+
+
+def strip_strings(line: str, is_swift: bool = False) -> str:
+    if is_swift:
+        return _strip_swift_strings_on_line(line)
     return STRING_LITERAL.sub('""', line)
 
 
-def collect_block_comment_lines(lines: list[str], raw: set[int]) -> frozenset[int]:
+def collect_block_comment_lines(
+    lines: list[str],
+    raw: set[int],
+    is_swift: bool = False,
+) -> frozenset[int]:
     depth = 0
     result: set[int] = set()
     for lineno, line in enumerate(lines, 1):
@@ -215,7 +375,7 @@ def collect_block_comment_lines(lines: list[str], raw: set[int]) -> frozenset[in
             result.add(lineno)
         if lineno in raw and depth == 0:
             continue
-        clean = strip_strings(line) if depth == 0 else line
+        clean = strip_strings(line, is_swift=is_swift) if depth == 0 else line
         i = 0
         n = len(clean)
         while i < n:
@@ -228,7 +388,7 @@ def collect_block_comment_lines(lines: list[str], raw: set[int]) -> frozenset[in
                 depth -= 1
                 i += 2
                 if depth == 0:
-                    clean = clean[:i] + strip_strings(clean[i:])
+                    clean = clean[:i] + strip_strings(clean[i:], is_swift=is_swift)
                     n = len(clean)
             else:
                 i += 1
@@ -241,6 +401,7 @@ def extract_comment_segment(
     lineno: int = 0,
     is_shell: bool = False,
     in_block_comment: bool = False,
+    is_swift: bool = False,
 ) -> str | None:
     stripped = line.strip()
     if is_hash_lang:
@@ -258,7 +419,7 @@ def extract_comment_segment(
         return stripped or "/*"
     if stripped.startswith(("//", "/*")):
         return stripped
-    clean = strip_strings(line)
+    clean = strip_strings(line, is_swift=is_swift)
     idx = clean.find("//")
     bidx = clean.find("/*")
     if idx != -1 and (bidx == -1 or idx < bidx):
@@ -268,8 +429,12 @@ def extract_comment_segment(
     return None
 
 
-def strip_inline_comment(line: str, is_hash_lang: bool = False) -> str:
-    clean = strip_strings(line)
+def strip_inline_comment(
+    line: str,
+    is_hash_lang: bool = False,
+    is_swift: bool = False,
+) -> str:
+    clean = strip_strings(line, is_swift=is_swift)
     marker = "#" if is_hash_lang else "//"
     idx = clean.find(marker)
     if idx != -1:
@@ -277,7 +442,62 @@ def strip_inline_comment(line: str, is_hash_lang: bool = False) -> str:
     return clean
 
 
-def raw_lines(lines: list[str], source: str = "", is_python: bool = False) -> set[int]:
+def _swift_raw_lines(lines: list[str]) -> set[int]:
+    text = "\n".join(lines)
+    n = len(text)
+    i = 0
+    lineno = 1
+    block_depth = 0
+    raw: set[int] = set()
+
+    while i < n:
+        ch = text[i]
+        if block_depth > 0:
+            if ch == "\n":
+                lineno += 1
+                i += 1
+            elif text[i : i + 2] == "/*":
+                block_depth += 1
+                i += 2
+            elif text[i : i + 2] == "*/":
+                block_depth -= 1
+                i += 2
+            else:
+                i += 1
+            continue
+        if ch == "\n":
+            lineno += 1
+            i += 1
+            continue
+        if text[i : i + 2] == "//":
+            nl = text.find("\n", i)
+            i = n if nl == -1 else nl
+            continue
+        if text[i : i + 2] == "/*":
+            block_depth = 1
+            i += 2
+            continue
+        str_start = _match_swift_string_start(text, i)
+        if str_start is not None:
+            content_start, quote, hash_count = str_start
+            start_line = lineno
+            end = _scan_swift_string_end(text, content_start, quote, hash_count)
+            stop = n if end is None else end
+            lineno += text.count("\n", content_start, stop)
+            if lineno > start_line or (quote == '"""' and end is None):
+                raw.update(range(start_line, lineno + 1))
+            i = stop
+            continue
+        i += 1
+    return raw
+
+
+def raw_lines(
+    lines: list[str],
+    source: str = "",
+    is_python: bool = False,
+    is_swift: bool = False,
+) -> set[int]:
     if is_python and source:
         py_raw: set[int] = set()
         try:
@@ -288,6 +508,8 @@ def raw_lines(lines: list[str], source: str = "", is_python: bool = False) -> se
         except tokenize.TokenError:
             pass
         return py_raw
+    if is_swift:
+        return _swift_raw_lines(lines)
     inside = False
     raw: set[int] = set()
     for number, line in enumerate(lines, 1):
@@ -315,7 +537,18 @@ def collect_py_docstring_lines(source: str) -> frozenset[int]:
 
 
 def hit_monitor_lock(line: str, ctx: LineContext) -> bool:
-    if not ctx.is_kotlin or is_comment(line, in_block_comment=ctx.in_block_comment):
+    if is_comment(line, in_block_comment=ctx.in_block_comment):
+        return False
+    if ctx.is_swift:
+        clean = strip_inline_comment(line, is_swift=True)
+        if SWIFT_MONITOR_LOCK.search(clean):
+            return True
+        for m in SWIFT_QUEUE_SYNC_CALL.finditer(clean):
+            name = m.group(1)
+            if name in ctx.dispatch_queues or name.endswith(("queue", "Queue")):
+                return True
+        return False
+    if not ctx.is_kotlin:
         return False
     return MONITOR_LOCK.search(strip_inline_comment(line)) is not None
 
@@ -329,9 +562,12 @@ def hit_no_comment(line: str, ctx: LineContext) -> bool:
         ctx.lineno,
         is_shell=ctx.is_shell,
         in_block_comment=ctx.in_block_comment,
+        is_swift=ctx.is_swift,
     )
     if segment is None:
         return False
+    if ctx.is_swift and segment.startswith("///"):
+        return True
     return ALLOWED_COMMENT_PREFIX.match(segment) is None
 
 
@@ -342,6 +578,7 @@ def hit_legacy_comment(line: str, ctx: LineContext) -> bool:
         ctx.lineno,
         is_shell=ctx.is_shell,
         in_block_comment=ctx.in_block_comment,
+        is_swift=ctx.is_swift,
     )
     if segment is None:
         return False
@@ -349,9 +586,14 @@ def hit_legacy_comment(line: str, ctx: LineContext) -> bool:
 
 
 def hit_inline_fqn(line: str, ctx: LineContext) -> bool:
+    if is_comment(line, in_block_comment=ctx.in_block_comment):
+        return False
+    if ctx.is_swift:
+        if SWIFT_IMPORT.match(line) or line.strip().startswith("import "):
+            return False
+        return SWIFT_FQN.search(strip_inline_comment(line, is_swift=True)) is not None
     if (
         not ctx.is_kotlin
-        or is_comment(line, in_block_comment=ctx.in_block_comment)
         or line.strip().startswith(("import ", "package "))
     ):
         return False
@@ -361,7 +603,16 @@ def hit_inline_fqn(line: str, ctx: LineContext) -> bool:
 
 
 def hit_log_api(line: str, ctx: LineContext) -> bool:
-    if not ctx.is_kotlin or is_comment(line, in_block_comment=ctx.in_block_comment):
+    if is_comment(line, in_block_comment=ctx.in_block_comment):
+        return False
+    if ctx.is_swift:
+        clean = strip_inline_comment(line, is_swift=True)
+        if SWIFT_OSLOG_IMPORT.match(clean):
+            return True
+        if SWIFT_LOG_CALL.search(clean):
+            return True
+        return ctx.os_log and SWIFT_OSLOG_LOGGER_CALL.search(clean) is not None
+    if not ctx.is_kotlin:
         return False
     clean = strip_inline_comment(line)
     if ANDROID_LOG_IMPORT.match(clean) or ANDROID_LOG_FQN.search(clean):
@@ -797,6 +1048,37 @@ def file_context(lines: list[str]) -> LineContext:
     )
 
 
+def swift_file_context(
+    lines: list[str],
+    raw: set[int] | None = None,
+    block_comments: frozenset[int] = frozenset(),
+) -> LineContext:
+    os_log = False
+    dispatch_queues: set[str] = set()
+    raw_lines_set = raw or set()
+    for lineno, line in enumerate(lines, 1):
+        if lineno in raw_lines_set or lineno in block_comments:
+            continue
+        if is_comment(line):
+            continue
+        clean = strip_inline_comment(line, is_swift=True)
+        if SWIFT_OS_IMPORT.match(clean):
+            os_log = True
+        for m in SWIFT_QUEUE_DECL.finditer(clean):
+            name = m.group(1) or m.group(2)
+            if name:
+                dispatch_queues.add(name)
+    return LineContext(
+        imported=frozenset(),
+        android_log=False,
+        lines=tuple(lines),
+        is_kotlin=False,
+        is_swift=True,
+        os_log=os_log,
+        dispatch_queues=frozenset(dispatch_queues),
+    )
+
+
 def check_code_files(
     files: dict[str, str],
     candidates: dict[str, list[int]],
@@ -818,6 +1100,7 @@ def check_code_files(
         lines = source.splitlines()
         normalized_path = path.replace("\\", "/")
         is_kotlin = normalized_path.endswith(".kt")
+        is_swift = normalized_path.endswith(".swift")
         is_python = normalized_path.endswith(".py")
         is_shell = (
             normalized_path.endswith(".sh")
@@ -825,12 +1108,19 @@ def check_code_files(
             or normalized_path.endswith("/.githooks/pre-commit")
         )
         is_hash_lang = is_python or is_shell
-        ctx = file_context(lines) if is_kotlin else LineContext(frozenset(), False, tuple(lines))
         py_docstrings = collect_py_docstring_lines(source) if is_python else frozenset()
-        raw = raw_lines(lines, source=source, is_python=is_python)
+        raw = raw_lines(lines, source=source, is_python=is_python, is_swift=is_swift)
         block_comments = (
-            frozenset() if is_hash_lang else collect_block_comment_lines(lines, raw)
+            frozenset()
+            if is_hash_lang
+            else collect_block_comment_lines(lines, raw, is_swift=is_swift)
         )
+        if is_kotlin:
+            ctx = file_context(lines)
+        elif is_swift:
+            ctx = swift_file_context(lines, raw=raw, block_comments=block_comments)
+        else:
+            ctx = LineContext(frozenset(), False, tuple(lines))
         file_ignores = extract_file_ignores(lines)
 
         for lineno in linenos:
@@ -850,6 +1140,9 @@ def check_code_files(
                 is_shell=is_shell,
                 in_block_comment=lineno in block_comments,
                 py_docstrings=py_docstrings,
+                is_swift=is_swift,
+                os_log=ctx.os_log,
+                dispatch_queues=ctx.dispatch_queues,
             )
 
             for rule, hit_fn in target_rules:

@@ -3,7 +3,7 @@ package com.niki914.zafiro.app.ui.util
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import com.niki914.zafiro.app.conversation.SearchSnippetHelper
+import com.niki914.zafiro.conversation.SearchSnippetHelper
 
 object SearchHighlightHelper {
 

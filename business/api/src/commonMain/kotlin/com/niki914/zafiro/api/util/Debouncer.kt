@@ -1,5 +1,7 @@
 package com.niki914.zafiro.api.util
 
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -25,39 +27,40 @@ fun Debouncer(
 fun CoroutineScope.debouncer(defaultDelayMs: Long = 300L): Debouncer =
     Debouncer(this, defaultDelayMs)
 
+@OptIn(ExperimentalAtomicApi::class)
 private class RealDebouncer(
     private val scope: CoroutineScope,
     override val defaultDelayMs: Long,
 ) : Debouncer {
-    @Volatile
-    private var job: Job? = null
+    private val job = AtomicReference<Job?>(null)
 
-    @Volatile
-    private var pendingAction: (suspend () -> Unit)? = null
+    private val pendingAction = AtomicReference<(suspend () -> Unit)?>(null)
 
     override val isPending: Boolean
-        get() = job?.isActive == true
+        get() = job.load()?.isActive == true
 
     override fun debounce(delayMs: Long, action: suspend () -> Unit) {
-        pendingAction = action
-        job?.cancel()
-        job = scope.launch {
-            delay(delayMs)
-            val toRun = pendingAction ?: return@launch
-            pendingAction = null
-            toRun()
-        }
+        pendingAction.store(action)
+        job.load()?.cancel()
+        job.store(
+            scope.launch {
+                delay(delayMs)
+                val toRun = pendingAction.load() ?: return@launch
+                pendingAction.store(null)
+                toRun()
+            }
+        )
     }
 
     override fun cancel() {
-        job?.cancel()
-        job = null
-        pendingAction = null
+        job.load()?.cancel()
+        job.store(null)
+        pendingAction.store(null)
     }
 
     override fun flush() {
-        val toRun = pendingAction ?: return
+        val toRun = pendingAction.load() ?: return
         cancel()
-        job = scope.launch { toRun() }
+        job.store(scope.launch { toRun() })
     }
 }
