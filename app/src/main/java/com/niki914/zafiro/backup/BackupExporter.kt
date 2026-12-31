@@ -32,10 +32,14 @@ internal object BackupExporter {
         StreamingZipWriter(output).use { zip ->
             if (BackupGroup.Conversations in request.groups) {
                 if (dbExporter != null) {
+                    val imageEntries = ArrayList<Triple<String, String, String>>()
                     val blobs = BlobCollector { ref, bytes -> zip.bytesEntry(ref, bytes) }
                     dbExporter.forEachMediaPage { page ->
                         page.forEach { entry ->
                             if (!mightHaveMediaOrAttachments(entry.messageJson)) return@forEach
+                            if (mightHaveImage(entry.messageJson)) {
+                                imageEntries += Triple(entry.conversationId, entry.id, entry.messageJson)
+                            }
                             val message = tryOrNull {
                                 backupJson.decodeFromString(Message.serializer(), entry.messageJson)
                             }
@@ -47,14 +51,18 @@ internal object BackupExporter {
                     }
                     val tempRoot = scratchDir ?: output.parentFile ?: File(".")
                     val tempDb = File(tempRoot, "export-${System.nanoTime()}.db")
+                    val blobEntries: List<Pair<String, String>>
                     try {
                         dbExporter.exportSnapshotTo(tempDb)
-                        rewriteExportedDbImages(tempDb, blobs.pathToRef)
+                        blobEntries = rewriteExportedDbImages(tempDb, imageEntries, blobs.pathToRef)
                         zip.fileEntry(CONVERSATIONS_DB_ENTRY, tempDb)
                     } finally {
                         deleteSqliteFiles(tempDb)
                     }
-                    zip.bytesEntry(CONVERSATIONS_STATE_ENTRY, conversationStateJson(snapshot.appStateJson).toByteArray())
+                    zip.bytesEntry(
+                        CONVERSATIONS_STATE_ENTRY,
+                        conversationStateJson(snapshot.appStateJson, blobEntries).toByteArray(),
+                    )
                     val count = dbExporter.conversationCount()
                     shapes[BackupPartition.Conversations] = ListShape(
                         if (count == 0) PartitionState.Empty else PartitionState.Items,

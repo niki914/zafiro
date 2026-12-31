@@ -217,11 +217,11 @@ interface ConversationDao {
         limit: Int,
     ): List<ConversationEntryEntity>
 
-    // WHY: pre-filter in SQLite native C so export Pass 1 only decodes rows that can hold images or <zfr-files>.
+    // WHY: instr() performs case-sensitive C byte matching without LIKE's per-byte ASCII case folding.
     @Query(
         """
         SELECT * FROM conversation_entry
-        WHERE (message_json LIKE '%"mimeType"%' OR message_json LIKE '%<zfr-files%')
+        WHERE (instr(message_json, '"mimeType"') > 0 OR instr(message_json, '<zfr-files') > 0)
           AND (conversation_id > :afterConversationId
                OR (conversation_id = :afterConversationId AND id > :afterId))
         ORDER BY conversation_id ASC, id ASC

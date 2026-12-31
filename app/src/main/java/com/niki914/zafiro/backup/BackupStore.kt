@@ -55,6 +55,8 @@ internal interface BackupStore {
     }
     fun contextForDb(): Context? = null
     suspend fun writeConversationsFromDb(
+        sourceDb: File,
+        replaceSame: Boolean,
         conversations: List<ConversationBackup>,
         deleteIds: List<String>,
         appStateJson: String,
@@ -192,6 +194,8 @@ internal class LiveBackupStore(
     }
 
     override suspend fun writeConversationsFromDb(
+        sourceDb: File,
+        replaceSame: Boolean,
         conversations: List<ConversationBackup>,
         deleteIds: List<String>,
         appStateJson: String,
@@ -205,8 +209,10 @@ internal class LiveBackupStore(
             ) -> Unit,
         ) -> Unit,
     ) {
-        requireService<ConversationRepository>().applyBackupPrepared(
+        requireService<ConversationRepository>().applyBackupFromDb(
+            sourceDbPath = sourceDb.absolutePath,
             deleteIds = deleteIds,
+            replaceSame = replaceSame,
             conversations = conversations.map { it.toEntity() },
             streamEntries = streamEntries,
         )

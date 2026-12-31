@@ -410,6 +410,29 @@ class ConversationRepository(
 
     suspend fun checkpointWal() = checkpointConversationWal(database)
 
+    suspend fun applyBackupFromDb(
+        sourceDbPath: String,
+        deleteIds: List<String>,
+        replaceSame: Boolean,
+        conversations: List<ConversationEntity>,
+        streamEntries: (
+            emit: (
+                conversationId: String,
+                id: String,
+                parentId: String?,
+                timestamp: Long,
+                messageJson: String,
+            ) -> Unit,
+        ) -> Unit,
+    ) = applyConversationBackupHybrid(
+        database = database,
+        sourceDbPath = sourceDbPath,
+        deleteIds = deleteIds,
+        replaceSame = replaceSame,
+        conversations = conversations,
+        streamEntries = streamEntries,
+    )
+
     suspend fun applyBackupPrepared(
         deleteIds: List<String>,
         conversations: List<ConversationEntity>,

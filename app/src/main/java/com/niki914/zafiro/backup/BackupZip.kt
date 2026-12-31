@@ -27,8 +27,13 @@ internal fun writeZip(file: File, entries: List<ArchiveEntry>) {
 
 // WHY: writes one entry at a time straight to disk at BEST_SPEED so large DBs stream fast without OOM.
 internal class StreamingZipWriter(file: File) : Closeable {
-    private val zip = ZipOutputStream(BufferedOutputStream(FileOutputStream(file), ZIP_BUFFER_BYTES)).apply {
-        setLevel(Deflater.BEST_SPEED)
+    private val zip: ZipOutputStream
+
+    init {
+        file.parentFile?.mkdirs()
+        zip = ZipOutputStream(BufferedOutputStream(FileOutputStream(file), ZIP_BUFFER_BYTES)).apply {
+            setLevel(Deflater.BEST_SPEED)
+        }
     }
 
     suspend fun entry(name: String, write: suspend (OutputStream) -> Unit) {

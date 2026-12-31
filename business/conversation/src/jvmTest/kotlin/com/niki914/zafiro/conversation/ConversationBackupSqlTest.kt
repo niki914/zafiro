@@ -96,8 +96,10 @@ class ConversationBackupSqlTest {
                 val snapRepo = ConversationRepository(snapDb)
                 val incoming = snapRepo.backupConversations()
                 val snapEntries = snapRepo.backupEntryPage("", "", 100)
-                dstRepo.applyBackupPrepared(
+                dstRepo.applyBackupFromDb(
+                    sourceDbPath = snapshotFile.absolutePath,
                     deleteIds = listOf("c-drop"),
+                    replaceSame = true,
                     conversations = incoming,
                 ) { emit ->
                     snapEntries.forEach { row ->

@@ -42,6 +42,7 @@ internal class LiveConversationDbExporter(
                     )
                 },
             )
+            if (page.size < MEDIA_PAGE_SIZE) return
             val last = page.last()
             afterConversationId = last.conversationId
             afterId = last.id
@@ -64,56 +65,60 @@ internal class LiveConversationDbExporter(
     }
 }
 
-internal fun conversationStateJson(appStateJson: String): String {
-    val root = LinkedHashMap<String, kotlinx.serialization.json.JsonElement>(3)
+internal fun conversationStateJson(
+    appStateJson: String,
+    blobEntries: List<Pair<String, String>> = emptyList(),
+): String {
+    val root = LinkedHashMap<String, kotlinx.serialization.json.JsonElement>(4)
     root["last_opened_conversation_id"] = JsonPrimitive(appStateText(appStateJson, "last_opened_conversation_id"))
     root["draft_text"] = JsonPrimitive(appStateText(appStateJson, "draft_text"))
     root["pinned_conversations"] = appStateElement(appStateJson, "pinned_conversations")
+    root[BLOB_ENTRIES_KEY] = JsonArray(
+        blobEntries.map { (convId, entryId) ->
+            JsonArray(listOf(JsonPrimitive(convId), JsonPrimitive(entryId)))
+        },
+    )
     return JsonObject(root).toString()
 }
 
-internal fun rewriteExportedDbImages(dbFile: File, pathToRef: Map<String, String>) {
-    if (pathToRef.isEmpty()) return
+internal fun rewriteExportedDbImages(
+    dbFile: File,
+    imageEntries: List<Triple<String, String, String>>,
+    pathToRef: Map<String, String>,
+): List<Pair<String, String>> {
+    if (pathToRef.isEmpty() || imageEntries.isEmpty()) return emptyList()
+    val updates = ArrayList<Triple<String, String, String>>()
+    imageEntries.forEach { (convId, id, raw) ->
+        val rewritten = rewriteEntryMessageJson(raw, pathToRef)
+        if (rewritten != raw) updates += Triple(convId, id, rewritten)
+    }
+    if (updates.isEmpty()) return emptyList()
     val db = SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READWRITE)
     try {
         db.rawQuery("PRAGMA journal_mode = DELETE", null).use { it.moveToFirst() }
-        val updates = ArrayList<Triple<String, String, String>>()
-        db.rawQuery(
-            "SELECT conversation_id, id, message_json FROM conversation_entry WHERE message_json LIKE '%\"mimeType\"%'",
-            null,
-        ).use { cursor ->
-            while (cursor.moveToNext()) {
-                val convId = cursor.getString(0)
-                val id = cursor.getString(1)
-                val raw = cursor.getString(2)
-                val rewritten = rewriteEntryMessageJson(raw, pathToRef)
-                if (rewritten != raw) updates += Triple(convId, id, rewritten)
-            }
-        }
-        if (updates.isNotEmpty()) {
-            db.beginTransaction()
-            try {
-                val stmt = db.compileStatement(
-                    "UPDATE conversation_entry SET message_json = ? WHERE conversation_id = ? AND id = ?",
-                )
-                stmt.use {
-                    updates.forEach { (convId, id, rewritten) ->
-                        it.bindString(1, rewritten)
-                        it.bindString(2, convId)
-                        it.bindString(3, id)
-                        it.executeUpdateDelete()
-                        it.clearBindings()
-                    }
+        db.beginTransaction()
+        try {
+            val stmt = db.compileStatement(
+                "UPDATE conversation_entry SET message_json = ? WHERE conversation_id = ? AND id = ?",
+            )
+            stmt.use {
+                updates.forEach { (convId, id, rewritten) ->
+                    it.bindString(1, rewritten)
+                    it.bindString(2, convId)
+                    it.bindString(3, id)
+                    it.executeUpdateDelete()
+                    it.clearBindings()
                 }
-                db.setTransactionSuccessful()
-            } finally {
-                db.endTransaction()
             }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
         }
     } finally {
         db.close()
         deleteSqliteSidecars(dbFile)
     }
+    return updates.map { (convId, id, _) -> convId to id }
 }
 
 internal suspend fun applyConversationsFromDb(
@@ -134,14 +139,15 @@ internal suspend fun applyConversationsFromDb(
         val importRows = readConversationHeaders(tempDb)
         val replaceSame = restore || strategy == BackupStrategy.Overwrite
         val plan = conversationUpsertPlan(importRows, local, replaceSame, restore)
-        if (plan.upsertIds.isNotEmpty()) {
-            rewriteImportedDbBlobs(tempDb, zip, store.imageDir(), plan.upsertIds)
+        val stateJson = zip.bytes(CONVERSATIONS_STATE_ENTRY)?.toString(Charsets.UTF_8)
+        val indexedBlobEntries = parseBlobEntryKeys(stateJson)
+        if (plan.upsertIds.isNotEmpty() && zip.names.any { it.startsWith("blobs/") }) {
+            rewriteImportedDbBlobs(tempDb, zip, store.imageDir(), plan.upsertIds, indexedBlobEntries)
         }
-        val appStateJson = overlayConversationStateJson(
-            local.appStateJson,
-            zip.bytes(CONVERSATIONS_STATE_ENTRY)?.toString(Charsets.UTF_8),
-        )
+        val appStateJson = overlayConversationStateJson(local.appStateJson, stateJson)
         store.writeConversationsFromDb(
+            sourceDb = tempDb,
+            replaceSame = replaceSame,
             conversations = plan.upserts,
             deleteIds = plan.deleteIds,
             appStateJson = appStateJson,
@@ -256,40 +262,68 @@ private fun streamDbEntries(
     }
 }
 
+private fun parseBlobEntryKeys(stateJson: String?): List<Pair<String, String>>? {
+    if (stateJson == null) return null
+    val parsed = parseObjectOrNull(stateJson) ?: return null
+    val array = parsed[BLOB_ENTRIES_KEY] as? JsonArray ?: return null
+    return array.mapNotNull { item ->
+        val pair = item as? JsonArray ?: return@mapNotNull null
+        if (pair.size < 2) return@mapNotNull null
+        val convId = (pair[0] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+        val entryId = (pair[1] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+        convId to entryId
+    }
+}
+
 private fun rewriteImportedDbBlobs(
     dbFile: File,
     zip: StreamingZipReader,
     imageDir: File,
     upsertIds: Set<String>,
+    indexedKeys: List<Pair<String, String>>?,
 ) {
+    val targetKeys = indexedKeys?.filter { (convId, _) -> convId in upsertIds }
+    if (targetKeys != null && targetKeys.isEmpty()) return
     val db = SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READWRITE)
     try {
         db.rawQuery("PRAGMA journal_mode = DELETE", null).use { it.moveToFirst() }
         val blobPaths = HashMap<String, String>()
         val updates = ArrayList<Triple<String, String, String>>()
-        db.rawQuery(
-            "SELECT conversation_id, id, message_json FROM conversation_entry WHERE message_json LIKE '%blobs/%'",
-            null,
-        ).use { cursor ->
-            while (cursor.moveToNext()) {
-                val convId = cursor.getString(0)
-                if (convId !in upsertIds) continue
-                val id = cursor.getString(1)
-                val raw = cursor.getString(2)
-                var text = raw
-                blobRef.findAll(raw)
-                    .map { it.value to it.groupValues[1] }
-                    .distinctBy { it.first }
-                    .forEach { (ref, hash) ->
-                        val localPath = blobPaths[ref] ?: run {
-                            val bytes = zip.bytes(ref) ?: return@forEach
-                            val path = File(imageDir, "${hash.take(8)}.jpg").absolutePath
-                            writeImageIfAbsent(imageDir, path, bytes)
-                            path.also { blobPaths[ref] = it }
-                        }
-                        text = text.replace(ref, localPath)
+        fun collectRewrite(convId: String, id: String, raw: String) {
+            var text = raw
+            blobRef.findAll(raw)
+                .map { it.value to it.groupValues[1] }
+                .distinctBy { it.first }
+                .forEach { (ref, hash) ->
+                    val localPath = blobPaths[ref] ?: run {
+                        val bytes = zip.bytes(ref) ?: return@forEach
+                        val path = File(imageDir, "${hash.take(8)}.jpg").absolutePath
+                        writeImageIfAbsent(imageDir, path, bytes)
+                        path.also { blobPaths[ref] = it }
                     }
-                if (text != raw) updates += Triple(convId, id, text)
+                    text = text.replace(ref, localPath)
+                }
+            if (text != raw) updates += Triple(convId, id, text)
+        }
+        if (targetKeys != null) {
+            targetKeys.forEach { (convId, id) ->
+                db.rawQuery(
+                    "SELECT message_json FROM conversation_entry WHERE conversation_id = ? AND id = ?",
+                    arrayOf(convId, id),
+                ).use { cursor ->
+                    if (cursor.moveToFirst()) collectRewrite(convId, id, cursor.getString(0))
+                }
+            }
+        } else {
+            db.rawQuery(
+                "SELECT conversation_id, id, message_json FROM conversation_entry WHERE instr(message_json, 'blobs/') > 0",
+                null,
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    val convId = cursor.getString(0)
+                    if (convId !in upsertIds) continue
+                    collectRewrite(convId, cursor.getString(1), cursor.getString(2))
+                }
             }
         }
         if (updates.isNotEmpty()) {
@@ -342,4 +376,5 @@ internal fun deleteSqliteFiles(dbFile: File) {
     deleteSqliteSidecars(dbFile)
 }
 
+private const val BLOB_ENTRIES_KEY = "blob_entries"
 private const val MEDIA_PAGE_SIZE = 1000
