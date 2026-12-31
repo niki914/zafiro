@@ -15,8 +15,11 @@
 ├── .githooks/           # 提交前坏味道检查；规则、放行、清理方式见其 README.md
 ├── accessibility/       # 无障碍屏幕驱动：节点树提取、手势派发、虚拟屏幕
 ├── app/                 # 主应用：Compose UI、AgentRuntimeService、Xposed 钩子
+├── appleApp/            # SwiftUI 客户端
+├── shared-apple/        # Apple 桥接门面，SKIE 导出 ZafiroCore.xcframework
 ├── business/            # 业务核心层（契约与实现分离）
 │   ├── api/             # 业务对外公共契约接口
+│   ├── conversation/    # 会话与消息 Room 持久化
 │   ├── agent/           # Agent 核心逻辑、会话编排与状态流
 │   ├── files/           # 文件附件与路径解析
 │   ├── notification/    # 常驻通知、前台服务与通知渠道管理
@@ -24,7 +27,8 @@
 │   ├── application/     # 应用管理与生命周期
 │   ├── screen/          # 屏幕交互契约与 DisplayPort 抽象
 │   └── remote/          # 遥测上报与设备画像
-├── agent-runtime/       # Agent 运行时：LLM 调用、工具/Skill/MCP 执行、Python 运行时
+├── agent-runtime-core/  # KMP 共享 Agent 运行时
+├── agent-runtime/       # Android Agent 运行时：Python、MCP Server 与平台工具
 ├── xsettings/           # 轻量配置模块（业务按需依赖）
 ├── store/               # Store 持久化、IPC 桥（XIpcBridge）
 ├── ui-kit/              # 共享 Compose 组件（Zafiro* 元器件）、ZafiroScreen 壳、导航
@@ -40,9 +44,15 @@
     └── libterm/         # 终端库（含多个后端：libsu, shizuku, ssh 等）
 ```
 
+### KMP 与 Apple 端
+
+核心业务逻辑与运行时通过 KMP 共享，Apple 端经 `shared-apple` 由 SKIE 导出静态 `ZafiroCore.xcframework` 供 Swift 调用。改动跨端桥接接口时注意 SKIE 的方法重命名规则，同步检查 Swift 调用侧
+
+`appleApp/` 采用 SwiftUI，状态管理以各模块的 `*Store` 对应 Android 端的 MVI 心智，View 只读 Store 状态与派发动作，不直接承载业务逻辑。本地打包脚本见根目录 `build-ipa.sh`
+
 ### MVI 架构
 
-项目强制使用 MVI 心智：UI 只发意图、只读 VM 的 State，VM 通过更新 State 驱动 UI。基类见 ui-kit 的 ComposeMVIViewModel
+Android 端强制使用 MVI 心智：UI 只发意图、只读 VM 的 State，VM 通过更新 State 驱动 UI。基类见 ui-kit 的 ComposeMVIViewModel
 
 State 与 Effect 的区别是持久与一次性，分界的判据是「换个时间再读还成立吗」：列表数据、弹窗开关属于 State；Toast、聚焦、退出页面属于 Effect，只发生一次、没接住就没了
 
@@ -157,7 +167,7 @@ Zafiro Agent 的对话功能是限定在主进程之内的，虽然有一个宿�
 ### 实现代码
 
 - 参考多个类似业务的实现，尤其是设置页表单
-- 坏味道由 `.githooks/` 在提交前拦（监视器锁、变化叙述注释、内联全限定名、绕过 Logger 的日志、日志 TAG 前缀）；规则、放行标记、按模块清理方式见 `.githooks/README.md`。需要提交时，无须提前阅读 Hooks，正常提交即可，有问题会被 Hooks 扫出
+- 提交前 `.githooks/` 会拦截违规代码，写代码时提前避开高返工项：默认禁写一切注释，仅非显而易见的外部约束用 `// WHY:`；单文件上限 5k tokens，且 Swift 禁止豁免；Android 禁用原生 `RoundedCornerShape` 与业务页 `SettingsItemDivider`。其余规则提交时按提示修即可，详情见 `.githooks/README.md`
 - 不要使用后台任务进行编译或单测，使用同步方法
 - 禁止出现 [改两行 ui 字符串 -> 编译 -> 再改] 的行为，应该在确实需要时（比如做了重型重构后）编译
 - 开发过程中需要实现多语言。面向用户的文本放入 res，面向 Agent 的文本可硬编码

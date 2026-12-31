@@ -30,7 +30,7 @@
 
 ## 什么是 Zafiro？
 
-Zafiro 是一个运行在 Android 上的智能 [BYOK](https://www.ibm.com/think/topics/byok) Agent，拥有优雅的 UI 设计。
+Zafiro 是一个跨平台开源 [BYOK](https://www.ibm.com/think/topics/byok) Agent，使用 Kotlin Multiplatform 共享核心，支持 Android 与 iOS。
 
 Zafiro 不仅仅是一个聊天机器人——它可以通过 Phone-Use 跨应用执行任务，并完整支持 Skills、MCP 和记忆。它还可以原生运行 Shell 与 Python 3，并自行封装工具来执行网络搜索和文件下载等任务，或通过 SSH 连接到远程开发机。它甚至能为你的 App 编写 Xposed 代码并立即生效。
 
@@ -50,46 +50,26 @@ https://github.com/user-attachments/assets/88f0217d-9543-417b-9641-4e5e78a05a30
 
 ## 安装
 
-[在此下载](https://github.com/niki914/zafiro/releases/latest/download/zafiro-release.apk) 或 [从源码构建](#从源码构建)
+下载 [Android APK](https://github.com/niki914/zafiro/releases/latest/download/zafiro-release.apk) / [iOS IPA](https://github.com/niki914/zafiro/releases/latest/download/zafiro-release.ipa)，或[从源码构建](#从源码构建)
 
 ## 核心能力
 
-### Agent 系统
-
-- **开箱即用** - 对 OpenAI、Anthropic、Google Gemini、DeepSeek、OpenRouter 等提供 BYOK 支持
-- **随心扩展** - 完整支持 Skills、MCP、记忆与工作区
-- **CodeMode** - 先进的工具按需渐进式发现和链式工具调用，花销更低
-- **安全与隐私** - 敏感数据脱敏与逐条命令安全检查
-- **Agentic** - 查看上下文窗口占用、回退、分支、"/" 推荐等
-- **本地优先** - 会话保留在本地，提供安全的备份与恢复
-- **暴露为 MCP** - 将 Zafiro 作为 MCP 服务器开放给你的 Coding Agent
-
-### Phone-Use
-
-- **屏幕交互** - 打开应用、挑选音乐、点外卖——在后台为你完成一切
-- **虚拟屏幕（需要 [Shizuku](https://github.com/rikkaapps/shizuku)）** - 在后台静默执行任务，前台一切如常
-- **稳定性** - 利用无障碍树和截图等一切手段完成任务
-
-### 工具
-
-- **Shell 与 SSH** - 运行 Shell 命令或连上你的 [Termux](https://github.com/termux/termux-app)
-- **动态 Hook（需要 Root）** - 为你的 App 编写 Xposed 代码，轻松实现去广告、定制需要
-- **Python** - 在设备上原生运行 Python 3
-- **快捷文本操作** - 一键让 Zafiro 为你处理任务
-- **Android** - 流畅地发送通知、启动应用和打开 URL
-- **可扩展工具集** - 网络搜索、网页读取，以及更多由 Py-Meta-Tool 构建的工具
-
-### 现代 UI 设计语言
-
-- **[Material 3 Expressive](https://m3.material.io/) 与 Apple Liquid Glass** - 你的专属 UI
-- **多语言支持** - English、中文、日本語、Español、Русский 以及 RTL 语言
-- **后台交互** - 流畅的悬浮气泡与通知栏 UI，便于跟进每个进展
-
-### 语音助手接管（需要 Root）
-
-通过 [LSPosed](https://github.com/lsposed/lsposed) 框架，Zafiro 可以接管系统语音助手——唤醒 Breeno 或 XiaoAi，由 Zafiro 回答你的问题。
-
-提供灵活的设置让你决定何时调用 Zafiro，何时回退到默认助手。
+| 类别 | 能力 | 说明 | 平台 |
+|---|---|---|---| 
+| **跨平台** | Kotlin Multiplatform | 共享 Agent 核心、会话存储与工具运行时，macOS 开发中 | Android / iOS |
+| **Agent 系统** | 开箱即用 BYOK | 支持 OpenAI、Anthropic、Google Gemini、DeepSeek、OpenRouter 与兼容端点 | Android / iOS |
+| | 扩展生态 | 支持 Skills、MCP 客户端、本地记忆与工作区 | Android / iOS |
+| | CodeMode | QuickJS 沙箱与 BM25 按需渐进式工具发现，降低 Token 消耗 | Android / iOS |
+| | 安全与隐私 | 发往模型前本地敏感数据脱敏与逐条命令审批 | Android / iOS |
+| | Agentic 交互 | 上下文占用查看、回退、分支、`/` 快捷推荐与本地备份恢复 | Android / iOS |
+| | 暴露为 MCP | 内置 MCP Server，将手机开放给 Coding Agent | Android |
+| **Phone-Use** | 屏幕交互与后台虚拟屏 | 无障碍树与截图双模操作，配合 [Shizuku](https://github.com/rikkaapps/shizuku) 后台静默运行 | Android |
+| **工具** | 代码与终端 | 本地 Python 3、Py-Meta-Tool、Shell、[Termux](https://github.com/termux/termux-app) 与 SSH | Android |
+| | JavaScript 沙箱 | 内置 QuickJS `execute_js` 沙箱工具 | iOS |
+| | 动态 Hook | 编写 Xposed 代码并即时生效，需要 Root | Android |
+| | 快捷操作 | 全局划词快捷操作、发送通知、启动应用与打开 URL | Android |
+| **现代 UI** | 原生设计语言 | [Material 3 Expressive](https://m3.material.io/)、Apple Liquid Glass、SwiftUI 原生体验、多语言与悬浮气泡 | Android / iOS |
+| **语音助手接管** | 接管系统助手 | 通过 [LSPosed](https://github.com/lsposed/lsposed) 接管小布助手与小爱同学，按规则回退原生助手，需要 Root | Android |
 
 <details>
 <summary>演示</summary>
@@ -111,17 +91,17 @@ https://github.com/user-attachments/assets/88f0217d-9543-417b-9641-4e5e78a05a30
 
 | 主题 | 说明 |
 |---|---|
-| [为什么是 Zafiro](https://github.com/niki914/zafiro/blob/main/docs/zh/why-zafiro.md) | 能力全景、方案对比与免 Root 到 Root 权限阶梯 |
-| [动态 Hook](https://github.com/niki914/zafiro/blob/main/docs/zh/ai-xposed-dynamic-hooks.md) | 在手机上编写、编译 DEX 并通过虚拟屏自测 Xposed / LSPosed 模块 |
-| [CodeMode 与上下文管理](https://github.com/niki914/zafiro/blob/main/docs/zh/codemode-token-optimization.md) | QuickJS 沙箱、工具折叠与 BM25 渐进发现降低 Token 消耗 |
-| [Phone-Use 与后台虚拟屏](https://github.com/niki914/zafiro/blob/main/docs/zh/virtual-display-phone-use.md) | 基于 Shizuku / Sui 的后台虚拟屏与语义树/截图双模自动操作 |
-| [双向 MCP](https://github.com/niki914/zafiro/blob/main/docs/zh/two-way-mcp.md) | 连接外部 MCP 服务，或把手机暴露为 MCP Server 给 Coding Agent |
-| [系统语音助手接管](https://github.com/niki914/zafiro/blob/main/docs/zh/voice-assistant-takeover.md) | 通过 LSPosed 接管小布助手与小爱同学，日常指令秒回原生 |
-| [Python、Shell、SSH 与 Skills](https://github.com/niki914/zafiro/blob/main/docs/zh/python-shell-ssh-skills.md) | 设备端 Python 3、Py-Meta-Tool、SSH 保活与技能系统 |
-| [日常交互与记忆](https://github.com/niki914/zafiro/blob/main/docs/zh/daily-workflow.md) | 全局划词快捷操作、快速提示词、树状对话分支与内置预览 |
-| [安全与隐私](https://github.com/niki914/zafiro/blob/main/docs/zh/security-and-privacy.md) | 发往模型前本地脱敏与 Shell 四态命令审批策略 |
-| [本地备份与换机迁移](https://github.com/niki914/zafiro/blob/main/docs/zh/backup-and-restore.md) | 单一 `.zafiro` 文件的 8 个备份分组与默认密钥剥离 |
-| [常见问题解答](https://github.com/niki914/zafiro/blob/main/docs/zh/faq.md) | 高频问题汇总（FAQ） |
+| [为什么是 Zafiro](https://github.com/niki914/zafiro/blob/main/docs/android/zh/why-zafiro.md) | 能力全景、方案对比与免 Root 到 Root 权限阶梯 |
+| [动态 Hook](https://github.com/niki914/zafiro/blob/main/docs/android/zh/ai-xposed-dynamic-hooks.md) | 在手机上编写、编译 DEX 并通过虚拟屏自测 Xposed / LSPosed 模块 |
+| [CodeMode 与上下文管理](https://github.com/niki914/zafiro/blob/main/docs/android/zh/codemode-token-optimization.md) | QuickJS 沙箱、工具折叠与 BM25 渐进发现降低 Token 消耗 |
+| [Phone-Use 与后台虚拟屏](https://github.com/niki914/zafiro/blob/main/docs/android/zh/virtual-display-phone-use.md) | 基于 Shizuku / Sui 的后台虚拟屏与语义树/截图双模自动操作 |
+| [双向 MCP](https://github.com/niki914/zafiro/blob/main/docs/android/zh/two-way-mcp.md) | 连接外部 MCP 服务，或把手机暴露为 MCP Server 给 Coding Agent |
+| [系统语音助手接管](https://github.com/niki914/zafiro/blob/main/docs/android/zh/voice-assistant-takeover.md) | 通过 LSPosed 接管小布助手与小爱同学，日常指令秒回原生 |
+| [Python、Shell、SSH 与 Skills](https://github.com/niki914/zafiro/blob/main/docs/android/zh/python-shell-ssh-skills.md) | 设备端 Python 3、Py-Meta-Tool、SSH 保活与技能系统 |
+| [日常交互与记忆](https://github.com/niki914/zafiro/blob/main/docs/android/zh/daily-workflow.md) | 全局划词快捷操作、快速提示词、树状对话分支与内置预览 |
+| [安全与隐私](https://github.com/niki914/zafiro/blob/main/docs/android/zh/security-and-privacy.md) | 发往模型前本地脱敏与 Shell 四态命令审批策略 |
+| [本地备份与换机迁移](https://github.com/niki914/zafiro/blob/main/docs/android/zh/backup-and-restore.md) | 单一 `.zafiro` 文件的 8 个备份分组与默认密钥剥离 |
+| [常见问题解答](https://github.com/niki914/zafiro/blob/main/docs/android/zh/faq.md) | 高频问题汇总（FAQ） |
 
 ## 社区
 
@@ -140,8 +120,8 @@ https://github.com/user-attachments/assets/88f0217d-9543-417b-9641-4e5e78a05a30
 
 | 类别         | 技术                                                                   |
 |------------|----------------------------------------------------------------------|
-| 语言         | [Kotlin](https://kotlinlang.org/)                                    |
-| UI 框架      | [Jetpack Compose](https://developer.android.com/jetpack/compose)     |
+| 跨平台       | [Kotlin](https://kotlinlang.org/) Multiplatform / SKIE               |
+| UI 框架      | [Jetpack Compose](https://developer.android.com/jetpack/compose) / SwiftUI |
 | 设计语言       | [Material Design 3 Expressive](https://m3.material.io/)              |
 | 液态玻璃       | [Android Liquid Glass](https://github.com/Kyant0/AndroidLiquidGlass) |
 | Agent 运行时  | [Okia](https://github.com/niki914/okia)                              |
@@ -179,15 +159,30 @@ keytool -genkeypair -v -keystore my-release.jks \
 ```
 
 </details>
+<details>
+<summary>iOS 构建</summary>
+
+需要 macOS、Xcode 与 JDK 17+：
+
+```bash
+cp appleApp/Config/Signing.local.xcconfig.example appleApp/Config/Signing.local.xcconfig
+# 在 Signing.local.xcconfig 中填入你的 Apple Developer Team ID
+./build-ipa.sh debug --rebuild-kmp
+```
+
+</details>
 
 ## 项目结构
 
 ```
 ./
 ├── accessibility/       # 无障碍屏幕驱动：节点树提取、手势派发、虚拟屏幕
-├── app/                 # 主应用：Compose UI、AgentRuntimeService、Xposed 钩子
+├── app/                 # Android 主应用：Compose UI、AgentRuntimeService、Xposed 钩子
+├── appleApp/            # Apple 原生客户端：SwiftUI
+├── shared-apple/        # Apple 桥接层：SKIE 导出 ZafiroCore.xcframework
 ├── business/            # 业务核心层（契约与实现分离）
 │   ├── api/             # 业务对外公共契约接口
+│   ├── conversation/    # 会话与消息 Room KMP 持久化
 │   ├── agent/           # Agent 核心逻辑、会话编排与状态流
 │   ├── files/           # 文件附件、文档路径解析
 │   ├── notification/    # 常驻通知、前台服务与通知渠道管理
@@ -195,7 +190,8 @@ keytool -genkeypair -v -keystore my-release.jks \
 │   ├── application/     # 应用管理与生命周期
 │   ├── screen/          # 屏幕交互契约与 DisplayPort 抽象
 │   └── remote/          # 遥测上报与设备画像
-├── agent-runtime/       # Agent 运行时：LLM 调用、Tool/Skill/MCP 执行、Python 运行时
+├── agent-runtime-core/  # KMP 共享 Agent 运行时
+├── agent-runtime/       # Android Agent 运行时：Python、MCP Server 与平台工具
 ├── xsettings/           # 轻量配置模块（业务按需依赖）
 ├── store/               # Store 持久化、IPC 桥（XIpcBridge）
 ├── ui-kit/              # 共享 Compose 组件（Zafiro* 元器件）、ZafiroScreen 壳、导航
