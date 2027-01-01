@@ -58,7 +58,7 @@ fi
 TAG_NAME="v${VERSION_CODE}-${VERSION_NAME}"
 XPOSED_TAG="${VERSION_CODE}-${VERSION_NAME}"
 RELEASE_TITLE="Release - ${VERSION_NAME}"
-IPA_PATH="$REPO_ROOT/appleApp/build/zafiro-release.ipa"
+IPA_PATH="$REPO_ROOT/appleApp/build/zafiro-beta.ipa"
 
 echo "================================================="
 echo " Zafiro Automated Release Execution"

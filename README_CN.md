@@ -50,7 +50,7 @@ https://github.com/user-attachments/assets/88f0217d-9543-417b-9641-4e5e78a05a30
 
 ## 安装
 
-下载 [Android APK](https://github.com/niki914/zafiro/releases/latest/download/zafiro-release.apk) / [iOS IPA](https://github.com/niki914/zafiro/releases/latest/download/zafiro-release.ipa)，或[从源码构建](#从源码构建)
+下载 [Android APK](https://github.com/niki914/zafiro/releases/latest/download/zafiro-release.apk) / [iOS IPA](https://github.com/niki914/zafiro/releases/latest/download/zafiro-beta.ipa)，或[从源码构建](#从源码构建)
 
 ## 核心能力
 

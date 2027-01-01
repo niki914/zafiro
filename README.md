@@ -50,7 +50,7 @@ https://github.com/user-attachments/assets/4e8ca8cd-87db-4c41-9804-42c254d71ea7
 
 ## Installation
 
-Download [Android APK](https://github.com/niki914/zafiro/releases/latest/download/zafiro-release.apk) / [iOS IPA](https://github.com/niki914/zafiro/releases/latest/download/zafiro-release.ipa), or [build from source](#build-from-source)
+Download [Android APK](https://github.com/niki914/zafiro/releases/latest/download/zafiro-release.apk) / [iOS IPA](https://github.com/niki914/zafiro/releases/latest/download/zafiro-beta.ipa), or [build from source](#build-from-source)
 
 ## Core Capabilities
 

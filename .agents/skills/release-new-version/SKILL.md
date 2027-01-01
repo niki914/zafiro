@@ -16,7 +16,7 @@ Repos involved:
 
 CI builds and signs one APK when a tag is pushed to the main repo, stamps channel `github` into its APK Signing Block, and uploads that file as the GitHub Release asset. The Xposed repo has no CI; its release is automated by the release script via `tools/apk_channel.py stamp`. Never build the Android APK locally.
 
-iOS is the sole local-build exception: after CI succeeds, the release script builds one **unsigned** IPA on the release Mac via `./build-ipa.sh release --rebuild-kmp` and uploads it to the same GitHub Release as `zafiro-release.ipa`. Unsigned is deliberate — the iOS audience runs the app in LiveContainer or re-signs it (e.g. TrollStore); there is no App Store path, and a personal-team signature (7-day expiry, device-bound) would be useless on a public download. Skip only with `--no-ios`.
+iOS is the sole local-build exception: after CI succeeds, the release script builds one **unsigned** IPA on the release Mac via `./build-ipa.sh release --rebuild-kmp` and uploads it to the same GitHub Release as `zafiro-beta.ipa`. Unsigned is deliberate — the iOS audience runs the app in LiveContainer or re-signs it (e.g. TrollStore); there is no App Store path, and a personal-team signature (7-day expiry, device-bound) would be useless on a public download. Skip only with `--no-ios`.
 
 > [!IMPORTANT]
 > **Zero Manual File Editing During Release**: The release script (`release-exec.sh`) automatically updates `versionCode` and `versionName` in `app/build.gradle.kts`, `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `appleApp/Zafiro.xcodeproj/project.pbxproj` (both configurations), counts lines and updates badges in `README.md` and `README_CN.md`, commits, tags, and pushes. Do **NOT** manually edit `app/build.gradle.kts`, `project.pbxproj`, or `README.md` for a release.
@@ -104,14 +104,14 @@ The script automates:
 3. Committing `release: bump to <new name>` and pushing to `origin main`.
 4. Creating tag `v<code>-<name>` and pushing to `origin`.
 5. Waiting for GitHub Actions release build CI to succeed (`gh run watch`).
-6. Unless `--no-ios`: verifying local `HEAD` is the tag commit, building the unsigned IPA locally (`./build-ipa.sh release --rebuild-kmp -o appleApp/build/zafiro-release.ipa`), and uploading it to the GitHub Release (`gh release upload --clobber`).
+6. Unless `--no-ios`: verifying local `HEAD` is the tag commit, building the unsigned IPA locally (`./build-ipa.sh release --rebuild-kmp -o appleApp/build/zafiro-beta.ipa`), and uploading it to the GitHub Release (`gh release upload --clobber`).
 7. Updating the GitHub Release title to `Release - <name>` and replacing CI notes with approved bilingual notes.
 8. If `--xposed` is given: downloading the GitHub Release APK, stamping channel `xposed` (`tools/apk_channel.py stamp`), and creating the release on `Xposed-Modules-Repo/com.niki914.zafiro`.
 
 ## Known pitfalls
 
 - **Unsigned IPA will not install on stock iOS.** Expected, not a bug: users import it into LiveContainer or re-sign it themselves (TrollStore / SideStore). Never upload a personal-team-signed IPA instead — it expires in 7 days and is bound to your devices, so it is useless to anyone else.
-- **IPA step fails after CI succeeded.** The GitHub Release and APK are already intact, but the script has exited before updating release notes. Do **not** re-run `release-exec.sh` (the version is already bumped). Recover manually: `bash build-ipa.sh release --rebuild-kmp -o appleApp/build/zafiro-release.ipa && gh release upload <tag> appleApp/build/zafiro-release.ipa --clobber -R niki914/zafiro`, then update the release title/notes with `gh release edit`.
+- **IPA step fails after CI succeeded.** The GitHub Release and APK are already intact, but the script has exited before updating release notes. Do **not** re-run `release-exec.sh` (the version is already bumped). Recover manually: `bash build-ipa.sh release --rebuild-kmp -o appleApp/build/zafiro-beta.ipa && gh release upload <tag> appleApp/build/zafiro-beta.ipa --clobber -R niki914/zafiro`, then update the release title/notes with `gh release edit`.
 - **Release IPA containing the debug KMP.** `shared-apple/Package.swift` links the debug XCFramework path for every configuration. `./build-ipa.sh` rebuilds the selected variant, syncs it onto that path, and stamps the variant; a mismatched stamp forces a rebuild. Do not bypass `build-ipa.sh` (e.g. raw `xcodebuild`) for a release IPA.
 - **CI build failure: Aliyun Maven mirror 502.** Overseas GitHub Actions runners intermittently fail on the Aliyun mirror if it is ordered before `mavenCentral()` / `gradlePluginPortal()` in `settings.gradle.kts`. Standard sources go first, Aliyun after. If CI fails on dependency resolution, check the mirror order.
 - **Channel stamp rejected.** `tools/apk_channel.py stamp` exits non-zero when `apksigner` is missing, the APK has no v2/v3 signing block, `apksigner verify` fails, the signer certificate changes, or the channel does not read back. `apksigner` is `build-tools/<version>/apksigner` under `ANDROID_HOME`, or the `APKSIGNER` path.
