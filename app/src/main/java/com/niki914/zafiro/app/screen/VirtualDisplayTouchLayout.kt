@@ -21,7 +21,10 @@ internal class VirtualDisplayTouchLayout(
     context: Context,
     private val manager: WindowManager,
     private val params: WindowManager.LayoutParams,
+    private val safeTopPx: Int,
+    private val safeBottomPx: Int,
     private val onOutsideTouch: () -> Unit,
+    private val onPositionChanged: (Int, Int) -> Unit = { _, _ -> },
 ) : FrameLayout(context) {
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private var downRawX = 0f
@@ -41,16 +44,22 @@ internal class VirtualDisplayTouchLayout(
     private val screenHeight: Int get() = context.resources.displayMetrics.heightPixels
     private val widthPx: Int get() = (100 * density).toInt()
 
+    private val minMiniY: Int get() = safeTopPx
+    private val maxMiniY: Int
+        get() {
+            val viewH = height.takeIf { it > 0 } ?: (220 * density).toInt()
+            return (safeBottomPx - viewH).coerceAtLeast(minMiniY)
+        }
+
     fun getDockSide(): DockSide =
         FloatingBallGeometry.resolveDockSide(currentX.toFloat(), widthPx, screenWidth)
 
     fun syncPosition(newX: Int, newY: Int) {
-        val minY = (32 * density).toInt()
-        val maxY = (screenHeight - (220 * density).toInt() - minY).coerceAtLeast(minY)
         currentX = newX.coerceIn(0, (screenWidth - widthPx).coerceAtLeast(0))
-        currentY = newY.coerceIn(minY, maxY)
+        currentY = newY.coerceIn(minMiniY, maxMiniY)
         params.x = currentX
         params.y = currentY
+        onPositionChanged(currentX, currentY)
         if (isAttachedToWindow) {
             manager.updateViewLayout(this, params)
         }
@@ -95,8 +104,8 @@ internal class VirtualDisplayTouchLayout(
             screenWidthPx = screenWidth,
             ballWidthPx = widthPx,
             submergedPx = (16 * density).toInt(),
-            minBallY = (32 * density).toInt(),
-            maxBallY = (screenHeight - (220 * density).toInt() - (32 * density).toInt()).coerceAtLeast((32 * density).toInt()),
+            minBallY = minMiniY,
+            maxBallY = maxMiniY,
         )
     }
 
@@ -152,12 +161,11 @@ internal class VirtualDisplayTouchLayout(
                 val dy = event.rawY - lastRawY
                 lastRawX = event.rawX
                 lastRawY = event.rawY
-                val minY = (32 * density).toInt()
-                val maxY = (screenHeight - height - minY).coerceAtLeast(minY)
                 currentX += dx.toInt()
-                currentY = (currentY + dy.toInt()).coerceIn(minY, maxY)
+                currentY = (currentY + dy.toInt()).coerceIn(minMiniY, maxMiniY)
                 params.x = currentX
                 params.y = currentY
+                onPositionChanged(currentX, currentY)
                 if (isAttachedToWindow) manager.updateViewLayout(this, params)
                 return true
             }
@@ -182,9 +190,7 @@ internal class VirtualDisplayTouchLayout(
         } else {
             (screenWidth - width - margin).coerceAtLeast(margin)
         }
-        val minY = (32 * density).toInt()
-        val maxY = (screenHeight - height - minY).coerceAtLeast(minY)
-        val targetY = prediction.targetY.coerceIn(minY, maxY)
+        val targetY = prediction.targetY.coerceIn(minMiniY, maxMiniY)
 
         animator?.cancel()
         val startX = currentX
@@ -198,6 +204,7 @@ internal class VirtualDisplayTouchLayout(
                 currentY = (startY + (targetY - startY) * frac).toInt()
                 params.x = currentX
                 params.y = currentY
+                onPositionChanged(currentX, currentY)
                 if (isAttachedToWindow) manager.updateViewLayout(this@VirtualDisplayTouchLayout, params)
             }
             start()

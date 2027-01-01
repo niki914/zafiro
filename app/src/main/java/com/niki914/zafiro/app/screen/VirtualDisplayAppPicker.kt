@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -98,6 +99,13 @@ internal fun resolveRecentAppItems(
     if (recentPackages.isEmpty() || allApps.isEmpty()) return emptyList()
     val byPackage = allApps.associateBy(VirtualDisplayAppItem::packageName)
     return recentPackages.mapNotNull { byPackage[it] }
+}
+
+// WHY: picker state must survive overlay window handoffs during resize without sharing a live LazyGridState across two active compositions.
+internal object AppPickerSessionCache {
+    var apps: List<VirtualDisplayAppItem>? = null
+    var firstVisibleItemIndex: Int = 0
+    var firstVisibleItemScrollOffset: Int = 0
 }
 
 private object AppIconMemoryCache {
@@ -254,9 +262,15 @@ internal fun VirtualDisplayAppPicker(
         return
     }
 
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val recentTileWidth = if (compact) {
+            minOf(58.dp, ((maxWidth - 24.dp - 18.dp) / PICKER_GRID_COLUMNS).coerceAtLeast(0.dp))
+        } else {
+            72.dp
+        }
     ZafiroOverscrollContainer(
         overscrollController = overscrollController,
-        modifier = modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize(),
     ) {
         LazyVerticalGrid(
             state = gridState,
@@ -300,7 +314,7 @@ internal fun VirtualDisplayAppPicker(
                                 isLoading = loadingPackageName == app.packageName,
                                 dimmed = loadingPackageName != null && loadingPackageName != app.packageName,
                                 onClick = { onSelectApp(app.packageName) },
-                                modifier = Modifier.width(if (compact) 58.dp else 72.dp),
+                                modifier = Modifier.width(recentTileWidth),
                             )
                         }
                     }
@@ -340,6 +354,7 @@ internal fun VirtualDisplayAppPicker(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -352,14 +367,17 @@ private fun AppDesktopTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val iconSize = if (compact) 44.dp else 54.dp
-    val cornerRadius = if (compact) 12.dp else 15.dp
-    val iconShape = remember(cornerRadius) { G2CardShape(cornerRadius) }
     val colors = MaterialTheme.colorScheme
     val haptics = LocalHapticFeedback.current
 
+    BoxWithConstraints(modifier = modifier) {
+        val defaultIconSize = if (compact) 44.dp else 54.dp
+        val iconSize = minOf(defaultIconSize, (maxWidth - 4.dp).coerceAtLeast(0.dp))
+        val cornerRadius = iconSize * (if (compact) 12f / 44f else 15f / 54f)
+        val iconShape = remember(cornerRadius) { G2CardShape(cornerRadius) }
+
     Column(
-        modifier = modifier
+        modifier = Modifier.fillMaxWidth()
             .alpha(if (dimmed) 0.45f else 1f)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -406,5 +424,6 @@ private fun AppDesktopTile(
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )
+    }
     }
 }
