@@ -153,5 +153,9 @@
                 <action android:name="com.niki914.zafiro.runtime.BIND" />
             </intent-filter>
         </service>
+
+        <receiver
+            android:name="com.niki914.zafiro.app.notification.ResidentNotificationActionReceiver"
+            android:exported="false" />
     </application>
 </manifest>

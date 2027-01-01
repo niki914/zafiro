@@ -23,12 +23,10 @@ import com.niki914.zafiro.api.AgentManager
 import com.niki914.zafiro.api.TurnStart
 import com.niki914.zafiro.api.telemetry.Metrics
 import com.niki914.zafiro.api.model.AgentState
-import com.niki914.zafiro.api.model.ApprovalDecision
 import com.niki914.zafiro.api.model.TurnFailureCode
 import com.niki914.zafiro.api.model.isRunning
 import com.niki914.zafiro.app.MainActivity
 import com.niki914.zafiro.app.notification.ResidentNotificationBuilder
-import com.niki914.zafiro.app.notification.ResidentNotificationManager
 import com.niki914.zafiro.app.notification.TurnNotificationManager
 import com.niki914.zafiro.business.notification.NotificationChannelManager
 import com.niki914.zafiro.business.permission.Permission
@@ -54,6 +52,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration.Companion.milliseconds
 import com.niki914.zafiro.app.R as AppR
@@ -74,22 +73,10 @@ class AgentRuntimeService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Metrics.markColdStart("service")
-        when (intent?.action) {
-            ResidentNotificationBuilder.ACTION_STOP -> {
-                Logger.i(LOG_TAG, "Resident notification: Stop clicked")
-                agentControl.stop()
-            }
-
-            ResidentNotificationBuilder.ACTION_APPROVE -> {
-                Logger.i(LOG_TAG, "Resident notification: Approve clicked")
-                ResidentNotificationManager.resolveApproval(ApprovalDecision.Allow)
-            }
-
-            ResidentNotificationBuilder.ACTION_DECLINE -> {
-                Logger.i(LOG_TAG, "Resident notification: Decline clicked")
-                ResidentNotificationManager.resolveApproval(ApprovalDecision.Deny)
-            }
-
+        if (intent?.getStringExtra(EXTRA_INTERNAL_TOKEN) != internalToken) {
+            return START_STICKY
+        }
+        when (intent.action) {
             ACTION_START_RESIDENT -> {
                 isResidentRequested = true
                 updateResidentNotification()
@@ -107,10 +94,8 @@ class AgentRuntimeService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? {
-        if (!validateCaller()) return null
-        val callingPackages = packageManager.getPackagesForUid(Binder.getCallingUid())
-        val isHost = callingPackages?.any { HostApp.fromPackageName(it) != null } == true
-        Metrics.markColdStart(if (isHost) "assistant" else "service")
+        // WHY: Service.onBind runs outside an incoming Binder transaction, so caller auth is enforced inside Stub methods instead.
+        Metrics.markColdStart("service")
         boundClientsCount++
         return StubImpl()
     }
@@ -158,8 +143,17 @@ class AgentRuntimeService : Service() {
         private const val FRAME_THROTTLE_MS = 80L
         private const val STORE_CHANNEL_ID = "nexus_xservice_default_channel"
         private const val STORE_CHANNEL_NAME = "Zafiro"
+        private const val EXTRA_INTERNAL_TOKEN = "com.niki914.zafiro.extra.INTERNAL_TOKEN"
 
+        private val internalToken: String = UUID.randomUUID().toString()
         private var instance: AgentRuntimeService? = null
+
+        fun createResidentIntent(context: Context, action: String): Intent {
+            return Intent(context, AgentRuntimeService::class.java).apply {
+                this.action = action
+                putExtra(EXTRA_INTERNAL_TOKEN, internalToken)
+            }
+        }
 
         fun notifyUpdate() {
             instance?.updateResidentNotification()
@@ -194,6 +188,7 @@ class AgentRuntimeService : Service() {
         }
 
         override fun submit(query: String?, callback: IRenderFrameCallback?) {
+            requireValidCaller("submit")
             val q = query ?: return
             val cb = callback ?: return
 
@@ -302,6 +297,7 @@ class AgentRuntimeService : Service() {
         }
 
         override fun cancel() {
+            requireValidCaller("cancel")
             val turn = activeTurn.getAndSet(null)
             if (turn == null) {
                 Logger.i(LOG_TAG, "cancel ignored noActiveTurn=true")
@@ -319,6 +315,7 @@ class AgentRuntimeService : Service() {
         }
 
         override fun resetConversation() {
+            requireValidCaller("resetConversation")
             val isIsolated = runBlocking { XRepo.voiceAssistantIsolatedSession() }
             if (isIsolated) {
                 Logger.i(LOG_TAG, "reset conversation requested by host (isolated mode)")
@@ -624,6 +621,13 @@ class AgentRuntimeService : Service() {
         val turn = activeTurn.getAndSet(null) ?: return
         turn.job.cancel()
         Logger.i(LOG_TAG, "binder died, cancelled host frame collector without stopping agent")
+    }
+
+    private fun requireValidCaller(method: String) {
+        if (!validateCaller()) {
+            Logger.w(LOG_TAG, "$method rejected unauthorized uid=${Binder.getCallingUid()}")
+            throw SecurityException("Unauthorized caller")
+        }
     }
 
     private fun validateCaller(): Boolean {

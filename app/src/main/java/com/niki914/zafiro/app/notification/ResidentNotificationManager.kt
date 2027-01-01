@@ -1,7 +1,6 @@
 package com.niki914.zafiro.app.notification
 
 import android.content.Context
-import android.content.Intent
 import androidx.core.content.ContextCompat
 import com.niki914.logging.Logger
 import com.niki914.zafiro.api.AgentControl
@@ -59,9 +58,10 @@ object ResidentNotificationManager {
             approverRegistered = true
         }
 
-        val intent = Intent(context, AgentRuntimeService::class.java).apply {
-            action = AgentRuntimeService.ACTION_START_RESIDENT
-        }
+        val intent = AgentRuntimeService.createResidentIntent(
+            context,
+            AgentRuntimeService.ACTION_START_RESIDENT,
+        )
         try {
             ContextCompat.startForegroundService(context, intent)
         } catch (e: Throwable) {
@@ -81,9 +81,10 @@ object ResidentNotificationManager {
         activeApprovalRequest = null
         cont?.cancel()
 
-        val intent = Intent(context, AgentRuntimeService::class.java).apply {
-            action = AgentRuntimeService.ACTION_STOP_RESIDENT
-        }
+        val intent = AgentRuntimeService.createResidentIntent(
+            context,
+            AgentRuntimeService.ACTION_STOP_RESIDENT,
+        )
         try {
             context.startService(intent)
         } catch (e: Throwable) {
